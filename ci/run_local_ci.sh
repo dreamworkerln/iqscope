@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+stages=(environment gcc clang format tidy cppcheck complexity asan-ubsan tsan)
+run_build() {
+    local preset=$1
+    cmake --preset "$preset"
+    cmake --build --preset "$preset"
+    ctest --preset "$preset"
+}
+source_files() { find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) -print0; }
+run_stage() {
+    echo "=== $1 ==="
+    case "$1" in
+        environment) scripts/bootstrap.sh --check ;;
+        gcc|clang|asan-ubsan|tsan) run_build "$1" ;;
+        format) source_files | xargs -0 -r clang-format --dry-run --Werror ;;
+        tidy)
+            cmake --preset clang
+            find src tests -type f -name '*.cpp' -print0 | xargs -0 -r -n 1 clang-tidy -p build/clang
+            ;;
+        cppcheck)
+            cmake --preset gcc
+            cppcheck --project=build/gcc/compile_commands.json --enable=warning,style,performance,portability \
+                --inconclusive --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
+            ;;
+        complexity) lizard -l cpp -C 10 -L 80 -a 5 src include ;;
+        *) echo "Unknown stage: $1" >&2; return 2 ;;
+    esac
+}
+case "${1:---full}" in
+    --list-stages) printf '%s\n' "${stages[@]}" ;;
+    --stage) [[ $# == 2 ]] || exit 2; run_stage "$2" ;;
+    --full)
+        [[ $# -le 1 ]] || exit 2
+        for stage in "${stages[@]}"; do run_stage "$stage"; done
+        ;;
+    *) echo "Usage: $0 [--full|--list-stages|--stage NAME]" >&2; exit 2 ;;
+esac
