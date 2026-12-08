@@ -235,3 +235,13 @@ ADR-047: тестировать core GoogleTest, GUI Qt Test, запуск че�
 ASan/UBSan, TSan, статический анализ и benchmarks. Локальная CI и GDI worker
 используют общие presets и сценарии; GDI CI — отдельное разрешённое задание,
 не часть Git push. Не считать тесты выполненными без фактических результатов.
+
+ADR-048: измерять производительность Viewer отдельными benchmarks и внешними
+профилировщиками (perf, Heaptrack, Valgrind/Massif, Google Benchmark,
+OpenGL timer queries); встроенные счётчики через steady_clock и /proc.
+Режимы Normal / Diagnostic / Profiling, диагностическая панель; ограничивать
+накладные расходы и частоту обновления. Проверять реальные I/O, mmap, GPU,
+CPU, память, отзывчивость и shutdown на машине пользователя через отдельные
+GDI CI/work задания. Цели 60 FPS (16,67 мс), 100+ ГБ без полного чтения в RAM,
+ограниченные кэши; конкретные пороги throughput/latency после baseline.
+Не выдавать демонстрационные значения за измерения.
