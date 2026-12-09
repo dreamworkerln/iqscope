@@ -61,8 +61,19 @@
   Добавлены 7 GoogleTest (6 парсер, 1 интеграция с reader).
   Независимый smoke-test парсера (4 валидных + 25 невалидных примеров),
   регрессия mmap со sparse 40 ГиБ прошли GCC/Clang с -Werror и ASan/UBSan.
-  Полный GDI CI нового кода, ручной GUI-импорт, sidecar v1, тестовые
+  На `01a9987` добавлены явные guards optional в GoogleTest, устраняющие
+  `bugprone-unchecked-optional-access`. CI прошёл по подтверждению
+  пользователя; архив результата агентом не получен. Ручной GUI-импорт,
   динамические источники и logging ещё предстоят. См. docs/IO.md.
+
+- Sidecar v1, первый инкремент: docs/SIDECAR.md, `SidecarRecording`,
+  `RecordingGap`, `validateSidecarRecording`, строгие десятичные uint64/int64
+  строки. Плотные физические диапазоны raw, отдельные разрывы с неизвестной
+  длительностью, уникальные ID, валидные параметры, 7 новых GoogleTest.
+  Независимый smoke-test layout и числовых границ прошёл GCC/Clang
+  с -Werror и Clang ASan/UBSan; JSON-пример проверен стандартным Python
+  json.loads. Полный GoogleTest, статанализ и TSan ожидают GDI CI.
+  JSON codec/сохранение и typed view/markers ещё не реализованы.
 
 ## История проектирования
 
