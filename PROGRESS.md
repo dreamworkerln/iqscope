@@ -2,6 +2,17 @@
 
 ## Текущее состояние (2026-12-09)
 
+- Полный GDI CI `0ae22346b12f4a1293c5c11667e2e56d` на `f072083` — PASS:
+  GCC/Clang по 27/27, ASan/UBSan и TSan по 26/26; clang-format, clang-tidy,
+  Cppcheck и Lizard без замечаний. TSan worker восстановлен оператором.
+  Следующий инкремент: Qt app JSON codec Sidecar v1, проверка типов/версии,
+  дубликатов ключей, layout, сохранение расширений по стабильным ID,
+  отдельная диагностика view. Добавлены 8 GoogleTest в GUI-enabled target.
+  Локально GCC/Clang проверили syntax всех Qt-free IO translation units
+  с -Werror; Qt SDK, GoogleTest и анализаторы отсутствуют, компиляция codec
+  и выполнение его тестов пока не подтверждены. Файловая загрузка, проверка
+  размера IQ и QSaveFile/MetadataStore остаются следующими инкрементами.
+
 - ADR-001–050 утверждены; первая очередь — offline Viewer. Каркас сборки,
   семь presets, минимальное Qt-окно, Qt-free core и smoke-тесты опубликованы
   (`ec548e7`, PUBLISHED). Графические функции Viewer ещё не реализованы.

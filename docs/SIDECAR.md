@@ -1,8 +1,9 @@
 # Raw IQ sidecar v1: recording layout
 
 ADR-024/033/034/035/040. First increment: schema for the recording section,
-Qt-free types and validation. JSON I/O, session ownership and atomic save
-are subsequent increments, not implemented by this contract alone.
+Qt-free types and validation. Second increment: the Qt application-layer
+JSON codec. File I/O, session ownership and atomic save remain subsequent
+increments.
 
 ## Document envelope
 
@@ -62,11 +63,11 @@ Example (the second segment follows a loss of unknown length):
 ## Recording section rules
 
 All fields shown in `recording` are required for v1. Explicit JSON null is
-allowed only for the nullable fields below. The future codec must check the
-JSON type before decoding; numbers must not be coerced to strings or vice
-versa. Duplicate object keys are invalid by schema; loader enforcement of
-this rule is a remaining task (Qt JSON object parsing alone may collapse
-keys). No implicit timezone or UTC is derived from a GQRX filename.
+allowed only for the nullable fields below. The codec checks the JSON type before decoding; numbers are not coerced
+to strings or vice versa. Duplicate object keys are invalid at any nesting
+level. The codec validates syntax with Qt, then scans the original JSON for
+object keys (decoding escaped names with Qt) before accepting the document,
+because Qt JSON object parsing alone may collapse keys. No implicit timezone or UTC is derived from a GQRX filename.
 
 | Field | Type and semantics |
 | --- | --- |
@@ -112,10 +113,31 @@ samples (and report trailing bytes). A mismatch must be explicit, not treated
 as verified metadata for an unknown tail. The current raw reader still exposes
 one confirmed homogeneous segment, not a sidecar-driven segmented reader.
 
+## JSON codec
+
+`src/app/SidecarCodec` uses Qt Core only in the application layer. The codec
+accepts and returns JSON bytes, not file paths. `decodeSidecar` returns a typed
+`SidecarDocument` or `SidecarError` (malformed JSON, duplicate key, unsupported
+version, invalid recording). Missing view sections are defaulted. Wrong section
+types set `invalidViewState`; recording facts remain usable and invalid view
+values are retained rather than erased. `encodeSidecar` validates recording
+again, updates known fields in the preserved envelope, and matches existing
+segments/gaps by stable ID to keep their extension fields. Deleted records
+and their extensions are removed; new records do not inherit extensions by
+array position. Unknown JSON values are preserved at Qt JSON value semantics,
+not byte-for-byte formatting, object key order or arbitrary-precision numeric
+lexemes. Future exact integer fields must also use decimal strings.
+
+The codec is not a file loader or a recovery policy. An unsupported, malformed
+or invalid recording must not be replaced automatically; the future store is
+responsible for refusing writes after such a load failure, comparing sample
+count with the raw file, and preventing concurrent section writers. The eight
+codec tests are part of the GUI-enabled GCC/Clang test target (Qt Core, no
+window). Existing ASan/UBSan and TSan presets still test Qt-free core only.
+
 ## Next increments
 
-- JSON codec in the Qt application layer (Qt-free core remains independent),
-  strict type/version validation, unknown-field preservation, read errors.
+- File loader and explicit sample-count verification; typed read errors.
 - Session-owned metadata store: section-specific updates and atomic QSaveFile
   commit with direct-write fallback disabled, then debounced GUI integration.
 - Tests of real JSON round trips, unsupported versions, damaged metadata,
