@@ -89,7 +89,10 @@ TEST(RawIqFileTest, ReadsLittleEndianAndRange) {
 
 TEST(RawIqFileTest, FilenameHintsDoNotOverrideConfirmedMetadata) {
     const auto hints = parseGqrxFilename("gqrx_20261209_134500_469400000_2500000_fc.raw");
-    ASSERT_TRUE(hints.has_value());
+    if (!hints.has_value()) {
+        ADD_FAILURE() << "Expected GQRX filename hints";
+        return;
+    }
     const TempFile file;
     file.write(sample);
     const auto recording = openRawIqFile(file.path(), {"manual-source"},

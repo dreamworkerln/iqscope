@@ -10,7 +10,10 @@ namespace {
 
 TEST(GqrxFilenameTest, ExtractsHzHintsForViewerScenario) {
     const auto hints = parseGqrxFilename("gqrx_20261209_134500_469400000_2500000_fc.raw");
-    ASSERT_TRUE(hints.has_value());
+    if (!hints.has_value()) {
+        ADD_FAILURE() << "Expected GQRX filename hints";
+        return;
+    }
     EXPECT_DOUBLE_EQ(hints->sampleRateHz, 2'500'000.0);
     EXPECT_DOUBLE_EQ(hints->centerFrequencyHz, 469'400'000.0);
     EXPECT_EQ(hints->suggestedFormat, SampleFormat::Cf32Le);
@@ -18,10 +21,16 @@ TEST(GqrxFilenameTest, ExtractsHzHintsForViewerScenario) {
 
 TEST(GqrxFilenameTest, AcceptsZeroAndSignedCenter) {
     const auto zero = parseGqrxFilename("gqrx_20240229_000000_0_1_fc.raw");
-    ASSERT_TRUE(zero.has_value());
+    if (!zero.has_value()) {
+        ADD_FAILURE() << "Expected GQRX filename hints";
+        return;
+    }
     EXPECT_DOUBLE_EQ(zero->centerFrequencyHz, 0.0);
     const auto negative = parseGqrxFilename("gqrx_20240229_235959_-100_2000000_fc.raw");
-    ASSERT_TRUE(negative.has_value());
+    if (!negative.has_value()) {
+        ADD_FAILURE() << "Expected GQRX filename hints";
+        return;
+    }
     EXPECT_DOUBLE_EQ(negative->centerFrequencyHz, -100.0);
 }
 
@@ -63,7 +72,10 @@ TEST(GqrxFilenameTest, RejectsInvalidOrInexactHz) {
 
 TEST(GqrxFilenameTest, AcceptsExactIntegerBoundary) {
     const auto hints = parseGqrxFilename("gqrx_20261209_134500_9007199254740992_1_fc.raw");
-    ASSERT_TRUE(hints.has_value());
+    if (!hints.has_value()) {
+        ADD_FAILURE() << "Expected GQRX filename hints";
+        return;
+    }
     EXPECT_DOUBLE_EQ(hints->centerFrequencyHz, 9'007'199'254'740'992.0);
 }
 
