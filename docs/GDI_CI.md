@@ -67,68 +67,46 @@ docker run --rm --pull=never --network=none \
 ```
 
 Пересоздайте профиль из стандартного профиля при обновлении Docker. Файл читает
-`act` на хосте при создании контейнера, до checkout, поэтому в запрос передаётся
-абсолютный путь на машине воркера. Профиль применяется только к job `tsan`.
-Job `full` использует стандартный профиль Docker. Оба job обязательны.
+`act` на хосте при создании контейнера, до checkout. Профиль применяется только
+к job `tsan`. Job `full` использует стандартный профиль Docker. Оба job обязательны.
 
-## Подключить образ и запустить GDI CI
+## Подключить образ и профиль на каждом воркере
 
-1. В существующий объект `platforms` файла `~/.config/gdi/worker.json`
-   добавьте сопоставление `"iqscope-ci": "iqscope-ci:2"`, сохранив остальные
-   платформы. Образ должен быть доступен в локальном Docker Engine воркера.
-2. Выполните `gdi worker check --runtime`, затем запустите службу командой
-   `gdi worker start` или перезапустите работающую через `gdi worker restart`.
-   После смены образа отправляйте новый CI-запрос.
-3. Опубликуйте коммит IQScope. Отправьте CI для полученного publication ID.
-   Для текущего workflow подставьте абсолютный путь к профилю **на воркере**:
-
-   ```bash
-   gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
-     --event workflow_dispatch --input "tsan_seccomp=/absolute/path/on/worker/iqscope-tsan-seccomp.json"
-   gdi worker job logs -n 50 --follow
-   ```
-
-В логе job `full` проверяет окружение, запускает обычные сборки, статический
-анализ и ASan/UBSan. Затем job `tsan` использует preset с Clang и запускает
-тесты под ThreadSanitizer. Проверьте, что оба job завершились успешно и GDI
-опубликовал итоговый PASS.
-
-## Перенести путь к профилю seccomp в настройки воркера
-
-Настройте каждый хост, который будет выполнять CI IQScope:
-
-1. Обновите на хосте GDI до версии, поддерживающей `workflow_vars`.
-2. В `worker.json` добавьте в объект `workflow_vars` ключ
-   `IQSCOPE_TSAN_SECCOMP` с абсолютным путём к уже подготовленному профилю.
-   Пример фрагмента конфигурации одного воркера:
+1. Используйте GDI с поддержкой `workflow_vars`. Образ `iqscope-ci:2` должен
+   быть доступен в локальном Docker Engine каждого воркера.
+2. Добавьте в `worker.json` сопоставление образа и путь к профилю, сохранив
+   остальные настройки. Пример фрагмента конфигурации одного воркера:
 
    ```json
    {
+     "platforms": {
+       "iqscope-ci": "iqscope-ci:2"
+     },
      "workflow_vars": {
        "IQSCOPE_TSAN_SECCOMP": "/etc/gdi/iqscope-tsan-seccomp.json"
      }
    }
    ```
 
-   У каждого хоста может быть свой путь. Сохраните остальные настройки
-   воркера и используйте одно имя переменной на всех хостах.
+   Укажите абсолютный путь к подготовленному профилю на этом хосте. На другом
+   хосте путь может отличаться. Workflow читает `vars.IQSCOPE_TSAN_SECCOMP`.
 3. Проверьте запуск контейнера с этим профилем командой `setarch` из раздела
-   выше. Выполните `gdi worker check --runtime` и `gdi worker restart`,
-   чтобы воркер загрузил конфигурацию и опубликовал новую ревизию.
+   выше. Выполните `gdi worker check --runtime`, затем запустите службу
+   через `gdi worker start` или перезапустите её через `gdi worker restart`.
+   После изменения ревизии воркера отправляйте новый CI-запрос.
 
-Для завершения перехода в `.github/workflows/ci.yml` уберите объявление
-`workflow_dispatch.inputs.tsan_seccomp` и переведите
-`jobs.tsan.container.options` на переменную воркера:
+## Запустить GDI CI
 
-```yaml
-options: --security-opt "seccomp=${{ vars.IQSCOPE_TSAN_SECCOMP }}"
-```
-
-После публикации коммита с таким workflow отправляйте CI без параметра
-`tsan_seccomp`. Для обоих хостов команда отличается только значением
-`WORKER_ID`:
+Опубликуйте коммит IQScope и отправьте CI для полученного publication ID.
+Путь к профилю берётся из настроек выбранного воркера:
 
 ```bash
 gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
   --event workflow_dispatch
+gdi worker job logs -n 50 --follow
 ```
+
+В логе job `full` проверяет окружение, запускает обычные сборки, статический
+анализ и ASan/UBSan. Затем job `tsan` использует preset с Clang и запускает
+тесты под ThreadSanitizer. Проверьте, что оба job завершились успешно и GDI
+опубликовал итоговый PASS.

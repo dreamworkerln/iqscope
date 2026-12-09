@@ -2,11 +2,6 @@ name: IQScope CI
 on:
   push:
   workflow_dispatch:
-    inputs:
-      tsan_seccomp:
-        description: Absolute path to the IQScope TSan seccomp profile on the worker
-        required: true
-        type: string
 jobs:
   full:
     runs-on: iqscope-ci
@@ -19,7 +14,7 @@ jobs:
     runs-on: iqscope-ci
     container:
       image: iqscope-ci:2
-      options: --security-opt "seccomp=${{ github.event.inputs.tsan_seccomp }}"
+      options: --security-opt "seccomp=${{ vars.IQSCOPE_TSAN_SECCOMP }}"
     steps:
       - uses: actions/checkout@v5
       - name: ThreadSanitizer
