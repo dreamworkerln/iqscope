@@ -38,7 +38,8 @@ run_stage() {
             ;;
         cppcheck)
             cmake --preset gcc
-            cppcheck --project=build/gcc/compile_commands.json --enable=warning,style,performance,portability \
+            cppcheck --project=build/gcc/compile_commands.json --library=googletest \
+                --enable=warning,style,performance,portability \
                 --inconclusive --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
             ;;
         complexity) lizard -l cpp -C 10 -L 80 -a 5 src include ;;

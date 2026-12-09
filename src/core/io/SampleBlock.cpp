@@ -32,7 +32,8 @@ IqSample SampleBlock::at(std::uint64_t offsetInBlock) const {
     if (offsetInBlock >= size()) {
         throw std::out_of_range("IQ block sample offset");
     }
-    const auto* sample = bytes_.get() + static_cast<std::size_t>(offsetInBlock) * cf32LeSampleBytes;
+    const std::byte* const bytes = bytes_.get();
+    const auto* sample = bytes + static_cast<std::size_t>(offsetInBlock) * cf32LeSampleBytes;
     return {decodeFloat(sample), decodeFloat(sample + sizeof(float))};
 }
 

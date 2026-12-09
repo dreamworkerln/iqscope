@@ -39,6 +39,18 @@
   GQRX filename hints, sidecar, динамические тестовые источники и полный
   logging ещё открыты; этап 2 не закрыт.
 
+- GDI CI `f28f7510b3a24bdcaa8dd3f8553302bb` на `6cce70b` и
+  `ef4a8ac6528d430c8e40ba8ea4dda4a4` на `ffeb5fa`: GCC/Clang по 13/13,
+  clang-tidy PASS, одна неблокирующая диагностика формата, Cppcheck FAIL.
+  Новый вывод unified diff применён к RawIqFile.hpp. По отчёту локального
+  агента, в образе iqscope-ci:2 Cppcheck 2.13.0 ошибочно моделирует
+  shared_ptr::get как void*, а TEST требует --library=googletest.
+  Внесены отдельный типизированный указатель, явное создание filesystem::path
+  в тесте (устраняет последующую ложную danglingLifetime) и модель GoogleTest
+  в CI. По отчёту оператора, вместе эти правки на временной копии ffeb5fa
+  дали Cppcheck exit 0 и 13/13 тестов на GCC/Clang. Проверки не отключены.
+  Полный GDI CI для нового коммита ещё предстоит.
+
 ## История проектирования
 
 Создан каркас репозитория и добавлены рекомендации расширений VS Code.

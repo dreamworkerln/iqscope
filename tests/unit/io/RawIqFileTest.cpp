@@ -30,7 +30,7 @@ class TempFile {
         if (fd_ == -1) {
             throw std::system_error(errno, std::generic_category(), "mkstemp");
         }
-        path_ = name.data();
+        path_ = std::filesystem::path{name.data()};
     }
     ~TempFile() {
         (void)::close(fd_);

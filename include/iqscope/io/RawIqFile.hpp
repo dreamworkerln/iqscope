@@ -19,6 +19,7 @@ struct RawIqFile {
 // Empty files are valid completed sources with no samples. Invalid metadata
 // throws invalid_argument; OS resource errors throw system_error. The file
 // MUST remain immutable while any source/block is alive (truncation can SIGBUS).
-[[nodiscard]] RawIqFile openRawIqFile(const std::filesystem::path& path, SourceId id, RecordingMetadata metadata);
+[[nodiscard]] RawIqFile openRawIqFile(const std::filesystem::path& path, SourceId id,
+                                      RecordingMetadata metadata);
 
 } // namespace iqscope::io
