@@ -2,10 +2,8 @@ name: IQScope CI
 on: [push, workflow_dispatch]
 jobs:
   full:
-    runs-on: ubuntu-latest
+    runs-on: iqscope-ci
     steps:
       - uses: actions/checkout@v5
-      - name: Install build dependencies (CI container)
-        run: bash ci/install_dependencies.sh
-      - name: Local CI (GDI prepared checkout)
+      - name: Build and test
         run: bash ci/run_local_ci.sh --full

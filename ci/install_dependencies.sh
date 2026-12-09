@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Only for the disposable CI job container, not the worker host.
+# Run inside a CI job container or while building its Docker image.
 : "${GITHUB_PATH:?This installer requires the CI job GITHUB_PATH file}"
 : "${RUNNER_TEMP:?This installer requires the CI job RUNNER_TEMP directory}"
 cat /etc/os-release
