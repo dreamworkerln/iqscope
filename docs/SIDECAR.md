@@ -2,8 +2,8 @@
 
 ADR-024/033/034/035/040. First increment: schema for the recording section,
 Qt-free types and validation. Second increment: the Qt application-layer
-JSON codec. Third increment: read-only file preflight. Session ownership
-and atomic save remain subsequent increments.
+JSON codec. Third increment: read-only file preflight. Fourth increment:
+session-owned metadata store and atomic save. GUI integration follows.
 
 ## Document envelope
 
@@ -129,7 +129,7 @@ not byte-for-byte formatting, object key order or arbitrary-precision numeric
 lexemes. Future exact integer fields must also use decimal strings.
 
 The codec is not a file loader or a recovery policy. An unsupported, malformed
-or invalid recording must not be replaced automatically; the future store is
+or invalid recording must not be replaced automatically; the store is
 responsible for refusing writes after such a load failure, using the file preflight, and preventing concurrent section writers. The eight
 codec tests are part of the GUI-enabled GCC/Clang test target (Qt Core, no
 window). Existing ASan/UBSan and TSan presets still test Qt-free core only.
@@ -148,21 +148,54 @@ Absent raw file, missing sidecar, unreadable/non-regular sidecar, oversize
 sidecar and count mismatch have distinct file-level errors; codec errors
 remain distinct. Sidecar symlinks are refused (including dangling symlinks)
 to avoid ambiguous save ownership. A missing result from the read-only
-preflight is not authorization to create a file; the future writer must
+preflight is not authorization to create a file; the writer must
 recheck the destination and refuse implicit overwrite after any error.
 Metadata reading is capped at 16 MiB, with a second bound on the actual
 read to handle unexpected growth; this is a configurable-in-code v1
-resource limit, not a limit on the size of IQ data. Future writing must
-respect the same limit. The loader never writes either file. The eight
+resource limit, not a limit on the size of IQ data. Writing respects
+the same limit. The loader never writes either file. The eight
 additional GoogleTests cover path derivation, exact and partial-sample
 sizes, empty and 40 GiB sparse recordings, mismatch, missing/damaged/
 unsupported sidecar, directory/symlink and the metadata read limit.
 
+## Session-owned metadata store
+
+`RecordingMetadataStore` is a noncopyable app-layer owner for one offline
+session. Callers serialize its operations on the session owner thread; it
+is not a concurrent multi-writer API. No destructor write. `load` accepts a
+validated existing file; `initializeNew` is explicit and only accepts a
+missing sidecar with a valid recording matching the current IQ sample count.
+Malformed, unsupported, oversized and mismatched files cannot be implicitly
+replaced. The path is made absolute at construction. The store exposes value
+snapshots and dirty state; updates to recording, view and collections are
+separate. View patches replace only supplied top-level keys; an invalid view
+is not implicitly replaced. Markers/annotations can be explicitly replaced as
+whole collections; typed item edits and nested view updates will be defined
+with Coordinates and ViewState. Untouched sections and recording extensions
+survive saves. The recording model is authoritative; `original` is the
+preserved JSON envelope, not a second editable recording model.
+
+`save` validates/encodes the current document, bounds the serialized bytes,
+re-decodes to refresh the persisted envelope, and checks raw size and exact
+previous sidecar bytes (or continued absence for new metadata) before
+publishing. A changed destination or raw size refuses the save. QSaveFile
+writes a temporary file in the same directory and commits atomically with
+`setDirectWriteFallback(false)`. Failure leaves dirty state for retry; no
+alternate destination or non-atomic fallback. A clean save is a no-op.
+This is a best-effort external-change check, not an atomic compare-and-swap
+or cross-process lock. The single-writer and immutable raw-file assumptions
+remain necessary; no power-loss durability guarantee is made.
+
+Nine store tests exercise explicit creation, repeat save, independent
+section updates, preserved extensions, malformed/unsupported files, changed
+or removed destinations, raw-size changes, invalid recording and view,
+size limits, and atomic write refusal/retry (permission test can skip under
+privileged credentials). GUI-enabled GCC/Clang CI is required; locally Qt
+SDK is unavailable. The new Qt code is not yet verified by compilation.
+
 ## Next increments
 
-- Session-owned metadata store: section-specific updates and atomic QSaveFile
-  commit with direct-write fallback disabled, then debounced GUI integration.
-- Tests of real JSON round trips, unsupported versions, damaged metadata,
-  read-only directories, preservation of sections and unchanged raw IQ.
+- Attach store to RecordingSession and implement serialized, debounced GUI
+  autosave (500 ms), error presentation, and explicit recovery policies.
 - Typed view/markers when coordinate and view contracts are implemented.
   Active Recorder durability/recovery remains second queue.

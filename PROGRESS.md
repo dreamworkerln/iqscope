@@ -2,6 +2,17 @@
 
 ## Текущее состояние (2026-12-09)
 
+- `7e9689a` (SidecarFile) подтверждён GDI `PUBLISHED`, request
+  `726f2f9c6a5d4cc9aa8a4350e7bca0e5`. Добавлен `RecordingMetadataStore`:
+  один владелец, явное создание только отсутствующего sidecar, value snapshot,
+  раздельные обновления recording/view/markers/annotations, dirty state,
+  QSaveFile без direct-write fallback. Перед записью проверяются размер raw
+  и прежние байты sidecar; внешняя конкуренция не поддерживается (это не CAS).
+  Отказы не сбрасывают dirty. Добавлены 9 GoogleTest, включая тест отказа
+  записи в read-only каталог (может пропускаться под привилегированным UID).
+  Qt SDK здесь отсутствует; кодек, loader и store требуют общего GDI CI.
+  GUI autosave, typed view/markers и интеграция с RecordingSession предстоят.
+
 - `c4dccbd` (JSON codec) подтверждён GDI `PUBLISHED`, request
   `443c8fe13a4c4fc2ad3f6ead0122ea01`. По согласованию с пользователем
   отложен отдельный CI кодека до завершения ещё 1–2 связанных инкрементов.

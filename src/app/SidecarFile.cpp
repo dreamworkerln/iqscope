@@ -54,7 +54,7 @@ SidecarFileResult loadSidecarForRawFile(const QString& rawPath) {
         return SidecarFileError::RawFileUnavailable;
     }
     const auto rawBytes = static_cast<std::uint64_t>(raw.size());
-    const auto bytes = readSidecarBytes(sidecarPathFor(rawPath));
+    auto bytes = readSidecarBytes(sidecarPathFor(rawPath));
     if (const auto* error = std::get_if<SidecarFileError>(&bytes)) {
         return *error;
     }
@@ -66,7 +66,8 @@ SidecarFileResult loadSidecarForRawFile(const QString& rawPath) {
     if (document.recording.sampleCount != rawBytes / io::cf32LeSampleBytes) {
         return SidecarFileError::SampleCountMismatch;
     }
-    return LoadedSidecar{std::move(document), rawBytes, rawBytes % io::cf32LeSampleBytes};
+    return LoadedSidecar{std::move(document), rawBytes, rawBytes % io::cf32LeSampleBytes,
+                         std::move(std::get<QByteArray>(bytes))};
 }
 
 } // namespace iqscope::app

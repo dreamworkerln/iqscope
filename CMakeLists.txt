@@ -41,7 +41,12 @@ iqscope_target_options(iqscope_core)
 if(IQSCOPE_BUILD_GUI)
     find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets OpenGLWidgets)
     find_package(OpenGL REQUIRED)
-    add_executable(iqscope src/app/main.cpp src/app/SidecarCodec.cpp src/app/SidecarFile.cpp)
+    add_executable(iqscope
+        src/app/main.cpp
+        src/app/SidecarCodec.cpp
+        src/app/SidecarFile.cpp
+        src/app/RecordingMetadataStore.cpp
+    )
     target_link_libraries(iqscope PRIVATE iqscope_core Qt6::Widgets Qt6::OpenGLWidgets OpenGL::GL)
     iqscope_target_options(iqscope)
 endif()
@@ -63,8 +68,10 @@ if(BUILD_TESTING)
         target_sources(iqscope_tests PRIVATE
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
+            src/app/RecordingMetadataStore.cpp
             tests/unit/app/SidecarCodecTest.cpp
             tests/unit/app/SidecarFileTest.cpp
+            tests/unit/app/RecordingMetadataStoreTest.cpp
         )
         target_include_directories(iqscope_tests PRIVATE src/app)
         target_link_libraries(iqscope_tests PRIVATE Qt6::Core)

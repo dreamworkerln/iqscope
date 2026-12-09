@@ -21,6 +21,7 @@ struct LoadedSidecar {
     SidecarDocument document;
     std::uint64_t rawFileBytes{};
     std::uint64_t trailingBytes{};
+    QByteArray originalBytes;
 };
 
 using SidecarFileResult = std::variant<LoadedSidecar, SidecarFileError, SidecarError>;
