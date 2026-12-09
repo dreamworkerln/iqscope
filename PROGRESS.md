@@ -4,7 +4,7 @@
 
 - ADR-001–050 утверждены; первая очередь — offline Viewer. Каркас сборки,
   семь presets, минимальное Qt-окно, Qt-free core и smoke-тесты опубликованы
-  (`ec548e7`, PUBLISHED). Функции Viewer ещё не реализованы.
+  (`ec548e7`, PUBLISHED). Графические функции Viewer ещё не реализованы.
 - GDI CI подтверждён проверенными результатами: job `8f79e720ea424f67bb7abb1cf77081c6`
   упал до checkout (`bash: ci/run_local_ci.sh: No such file or directory`, 127).
   Коммит `5963f45` (PUBLISHED) добавил checkout; job
@@ -18,6 +18,19 @@
   прошли по 4 из 4 тестов, ASan/UBSan и отдельный Clang TSan — по 3 из 3.
   `clang-tidy`, Cppcheck и Lizard прошли, `clang-format` выдал неблокирующее
   предупреждение. Настройка образа и профиля TSan описана в docs/GDI_CI.md.
+
+- Первый IO-инкремент на базе `9e2cd4e`: добавлены `IIqDataSource`,
+  `SampleBlock`, `SourceSnapshot`, `SignalSegment`, `openRawIqFile`.
+  CF32_LE читается из read-only mmap с декодированием байтов без type punning;
+  lease сохраняет mapping после уничтожения источника. Пустые файлы, неполный
+  хвост, NaN/Inf, типизированные ошибки диапазона и отмена описаны в docs/IO.md.
+  Добавлены 9 GoogleTest; их прогон через GDI пока не выполнен. Независимый
+  локальный smoke-test с реальными mmap/файлами прошёл под GCC, Clang и
+  Clang ASan/UBSan, в том числе sparse 40 ГиБ, индекс 5 368 709 120,
+  одновременные чтения и доступ после уничтожения источника. Локальные
+  компиляторы приняли IO с -Werror; Qt/FFTW/GTest и статанализ здесь недоступны.
+  GQRX filename hints, sidecar, динамические тестовые источники и полный
+  logging ещё открыты; этап 2 не закрыт.
 
 ## История проектирования
 

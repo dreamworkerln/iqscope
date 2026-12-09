@@ -26,7 +26,11 @@ function(iqscope_target_options target)
     endif()
 endfunction()
 
-add_library(iqscope_core STATIC src/core/Version.cpp)
+add_library(iqscope_core STATIC
+    src/core/Version.cpp
+    src/core/io/SampleBlock.cpp
+    src/core/io/RawIqFile.cpp
+)
 target_include_directories(iqscope_core PUBLIC include)
 target_compile_definitions(iqscope_core PRIVATE IQSCOPE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(iqscope_core PRIVATE PkgConfig::FFTW3F spdlog::spdlog)
@@ -41,8 +45,12 @@ if(IQSCOPE_BUILD_GUI)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(iqscope_tests tests/unit/BuildSmokeTest.cpp)
-    target_link_libraries(iqscope_tests PRIVATE iqscope_core GTest::gtest_main PkgConfig::FFTW3F spdlog::spdlog)
+    find_package(Threads REQUIRED)
+    add_executable(iqscope_tests
+        tests/unit/BuildSmokeTest.cpp
+        tests/unit/io/RawIqFileTest.cpp
+    )
+    target_link_libraries(iqscope_tests PRIVATE iqscope_core GTest::gtest_main PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
     iqscope_target_options(iqscope_tests)
     # Run discovery at test time, avoiding instrumented binaries during build.
     include(GoogleTest)
