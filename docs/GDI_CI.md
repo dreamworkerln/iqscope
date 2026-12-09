@@ -1,24 +1,28 @@
 # GDI CI для IQScope
 
-## Собрать образ на машине воркера
+## Настройка окружения
 
-В образе `iqscope-ci:1` заранее устанавливаются APT-пакеты из
-`scripts/apt-packages.txt` и закреплённая версия Lizard. Сборка образа использует
-`ci/install_dependencies.sh`. Исходники приложения поступают из коммита во время
-checkout. При изменении зависимостей соберите образ под новым тегом и обновите
-сопоставление на воркере.
+### Собрать образ на машине воркера
+
+В образе `iqscope-ci:2` заранее устанавливаются APT-пакеты из
+`scripts/apt-packages.txt`, закреплённая версия Lizard и `libclang-rt-18-dev`
+для ThreadSanitizer. Сетевой доступ к APT и PyPI нужен при сборке образа.
+Во время CI инструменты и библиотеки уже доступны в контейнере. Исходники
+поступают из проверяемого коммита при checkout.
+
+При изменении зависимостей соберите образ под новым тегом. Обновите тег в
+`platforms.iqscope-ci` на воркере и в `jobs.tsan.container.image` в workflow.
 
 Из корня IQScope выполните:
 
 ```bash
-docker build --pull=false -f ci/Dockerfile -t iqscope-ci:1 .
-docker run --rm -v "$PWD:/workspace:ro" iqscope-ci:1 \
+docker build --pull=false -f ci/Dockerfile -t iqscope-ci:2 .
+docker run --rm --pull=never --network=none -v "$PWD:/workspace:ro" iqscope-ci:2 \
   bash /workspace/scripts/bootstrap.sh --check
 ```
 
 Dockerfile закрепляет базу по digest. При необходимости передайте
 `--build-arg BASE_IMAGE=...` с образом `act`, совместимым с текущим воркером.
-Для сборки образа нужен доступ к APT и PyPI.
 
 Если прокси доступен только на loopback хоста, используйте его через сеть
 хоста и передайте переменные из текущего окружения:
@@ -27,36 +31,64 @@ Dockerfile закрепляет базу по digest. При необходим�
 docker build --network=host --pull=false \
   --build-arg HTTP_PROXY --build-arg HTTPS_PROXY \
   --build-arg http_proxy --build-arg https_proxy \
-  -f ci/Dockerfile -t iqscope-ci:1 .
+  -f ci/Dockerfile -t iqscope-ci:2 .
 ```
 
-## Подключить образ к GDI
+### Подготовить профиль seccomp для TSan
 
-1. Убедитесь, что образ загружен в Docker Engine воркера. В
-   `~/.config/gdi/worker.json` добавьте в существующий объект `platforms`
-   сопоставление `"iqscope-ci": "iqscope-ci:1"`. Сохраните остальные платформы.
-2. Проверьте, что `.github/workflows/ci.yml` выбирает `runs-on: iqscope-ci`.
-   Workflow проекта выполняет checkout и запускает сборку:
+На Linux с `vm.mmap_rnd_bits=32` Clang TSan при несовместимом размещении
+памяти может перезапустить тест с ASLR, отключённым для его процесса.
+Для этого ему нужен `personality(PER_LINUX | ADDR_NO_RANDOMIZE)`. Добавьте
+в стандартный профиль seccomp установленной версии Docker одно правило
+для этого аргумента (262144). Глобальный параметр ядра менять не требуется.
 
-   ```yaml
-   runs-on: iqscope-ci
-   steps:
-     - uses: actions/checkout@v5
-     - name: Build and test
-       run: bash ci/run_local_ci.sh --full
-   ```
+На хосте воркера (проверено с Docker Engine 29.9.0):
 
-3. Запустите воркер командой `gdi worker start` или перезапустите работающую
-   службу через `gdi worker restart`. Воркер объявит новую конфигурацию и
-   закрепит локальный ID образа. После смены образа отправляйте новый CI-запрос.
-4. Опубликуйте коммит IQScope. Отправьте CI для полученного publication ID
-   на воркер с платформой `iqscope-ci`:
+```bash
+(
+  set -euo pipefail
+  docker_version=$(docker version --format '{{.Server.Version}}')
+  profile_dir=$(mktemp -d)
+  trap 'rm -rf "$profile_dir"' EXIT
+  curl -fsSL "https://raw.githubusercontent.com/moby/moby/docker-v${docker_version}/vendor/github.com/moby/profiles/seccomp/default.json" \
+    -o "$profile_dir/default.json"
+  jq -e '.syscalls += [{
+    "names": ["personality"],
+    "action": "SCMP_ACT_ALLOW",
+    "args": [{"index": 0, "value": 262144, "op": "SCMP_CMP_EQ"}]
+  }]' "$profile_dir/default.json" > "$profile_dir/iqscope-tsan-seccomp.json"
+  install -m 0644 "$profile_dir/iqscope-tsan-seccomp.json" \
+    "$HOME/.config/gdi/iqscope-tsan-seccomp.json"
+)
+
+docker run --rm --pull=never --network=none \
+  --security-opt "seccomp=$HOME/.config/gdi/iqscope-tsan-seccomp.json" \
+  iqscope-ci:2 setarch x86_64 -R /bin/true
+```
+
+Пересоздайте профиль из стандартного профиля при обновлении Docker. Файл читает
+`act` на хосте при создании контейнера, до checkout, поэтому в запрос передаётся
+абсолютный путь на машине воркера. Профиль применяется только к job `tsan`.
+Job `full` использует стандартный профиль Docker. Оба job обязательны.
+
+## Подключить образ и запустить GDI CI
+
+1. В существующий объект `platforms` файла `~/.config/gdi/worker.json`
+   добавьте сопоставление `"iqscope-ci": "iqscope-ci:2"`, сохранив остальные
+   платформы. Образ должен быть доступен в локальном Docker Engine воркера.
+2. Выполните `gdi worker check --runtime`, затем запустите службу командой
+   `gdi worker start` или перезапустите работающую через `gdi worker restart`.
+   После смены образа отправляйте новый CI-запрос.
+3. Опубликуйте коммит IQScope. Отправьте CI для полученного publication ID.
+   Если CLI и воркер на разных машинах, подставьте абсолютный путь **на воркере**:
 
    ```bash
-   gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full
+   gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
+     --input "tsan_seccomp=$HOME/.config/gdi/iqscope-tsan-seccomp.json"
    gdi worker job logs -n 50 --follow
    ```
 
-В логе сначала должен пройти checkout, затем этап `environment` должен найти
-инструменты и библиотеки в образе. Пакеты устанавливаются при сборке Docker-образа
-один раз. Текущие исходники компилируются и тестируются в каждом прогоне.
+В логе job `full` проверяет окружение, запускает обычные сборки, статический
+анализ и ASan/UBSan. Затем job `tsan` использует preset с Clang и запускает
+тесты под ThreadSanitizer. Проверьте, что оба job завершились успешно и GDI
+опубликовал итоговый PASS.

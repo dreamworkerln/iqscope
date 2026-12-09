@@ -71,12 +71,11 @@ asan-ubsan, tsan. В полном прогоне сбой `format` или `compl
 пороги ADR-050. Превышения разбираются вручную. Наличие инструментов для
 всех этапов проверяется на обязательном этапе `environment`.
 
-`.github/workflows/ci.yml` выбирает платформу `iqscope-ci` и запускает
-`actions/checkout@v5` перед сборкой. Воркер сопоставляет эту платформу
-с локальным Docker-образом, в который при его сборке устанавливаются
-пакеты APT и Lizard. В каждом job `bootstrap.sh --check` проверяет
-окружение. Публикация Git и CI выполняются отдельно: после подтверждения
-PUBLISHED отправьте CI на конкретный publication ID и проверьте отчёт GDI.
+`.github/workflows/ci.yml` выбирает платформу `iqscope-ci`. Job `full` делает
+checkout и вызывает `--full --skip-tsan`; обязательный job `tsan` запускает
+`--stage tsan` с Clang и отдельным профилем seccomp. В образе уже есть APT-пакеты,
+Lizard и runtime Clang TSan. Подготовка профиля и команда CI описаны
+в [настройке окружения GDI CI](GDI_CI.md#настройка-окружения).
 
 Первые реальные результаты GCC/Clang, CTest, инструментов качества, sanitizer
 и повторной сборки фиксируются в PROGRESS.md после получения отчёта worker.
