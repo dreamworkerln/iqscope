@@ -80,11 +80,11 @@ Job `full` использует стандартный профиль Docker. О
    `gdi worker start` или перезапустите работающую через `gdi worker restart`.
    После смены образа отправляйте новый CI-запрос.
 3. Опубликуйте коммит IQScope. Отправьте CI для полученного publication ID.
-   Если CLI и воркер на разных машинах, подставьте абсолютный путь **на воркере**:
+   Для текущего workflow подставьте абсолютный путь к профилю **на воркере**:
 
    ```bash
    gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
-     --input "tsan_seccomp=$HOME/.config/gdi/iqscope-tsan-seccomp.json"
+     --event workflow_dispatch --input "tsan_seccomp=/absolute/path/on/worker/iqscope-tsan-seccomp.json"
    gdi worker job logs -n 50 --follow
    ```
 
@@ -92,3 +92,43 @@ Job `full` использует стандартный профиль Docker. О
 анализ и ASan/UBSan. Затем job `tsan` использует preset с Clang и запускает
 тесты под ThreadSanitizer. Проверьте, что оба job завершились успешно и GDI
 опубликовал итоговый PASS.
+
+## Перенести путь к профилю seccomp в настройки воркера
+
+Настройте каждый хост, который будет выполнять CI IQScope:
+
+1. Обновите на хосте GDI до версии, поддерживающей `workflow_vars`.
+2. В `worker.json` добавьте в объект `workflow_vars` ключ
+   `IQSCOPE_TSAN_SECCOMP` с абсолютным путём к уже подготовленному профилю.
+   Пример фрагмента конфигурации одного воркера:
+
+   ```json
+   {
+     "workflow_vars": {
+       "IQSCOPE_TSAN_SECCOMP": "/etc/gdi/iqscope-tsan-seccomp.json"
+     }
+   }
+   ```
+
+   У каждого хоста может быть свой путь. Сохраните остальные настройки
+   воркера и используйте одно имя переменной на всех хостах.
+3. Проверьте запуск контейнера с этим профилем командой `setarch` из раздела
+   выше. Выполните `gdi worker check --runtime` и `gdi worker restart`,
+   чтобы воркер загрузил конфигурацию и опубликовал новую ревизию.
+
+Для завершения перехода в `.github/workflows/ci.yml` уберите объявление
+`workflow_dispatch.inputs.tsan_seccomp` и переведите
+`jobs.tsan.container.options` на переменную воркера:
+
+```yaml
+options: --security-opt "seccomp=${{ vars.IQSCOPE_TSAN_SECCOMP }}"
+```
+
+После публикации коммита с таким workflow отправляйте CI без параметра
+`tsan_seccomp`. Для обоих хостов команда отличается только значением
+`WORKER_ID`:
+
+```bash
+gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
+  --event workflow_dispatch
+```
