@@ -7,7 +7,7 @@
 namespace iqscope::app {
 
 // Bound the on-disk metadata read, independently of the size of the IQ file.
-inline constexpr qint64 maxSidecarFileBytes = 16 * 1024 * 1024;
+inline constexpr qint64 maxSidecarFileBytes = 16LL * 1024 * 1024;
 
 enum class SidecarFileError : std::uint8_t {
     RawFileUnavailable,

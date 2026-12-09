@@ -9,12 +9,7 @@
 
 namespace iqscope::app {
 
-enum class SidecarError : std::uint8_t {
-    MalformedJson,
-    DuplicateKey,
-    UnsupportedVersion,
-    InvalidRecording
-};
+enum class SidecarError : std::uint8_t { MalformedJson, DuplicateKey, UnsupportedVersion, InvalidRecording };
 
 // The original envelope is retained to preserve extension fields, including
 // fields in surviving segments/gaps. Only a successfully decoded document

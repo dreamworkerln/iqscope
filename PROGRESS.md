@@ -2,6 +2,20 @@
 
 ## Текущее состояние (2026-12-09)
 
+- `3488f76` (store) опубликован GDI, request
+  `3d082df9858a4c349fc785bbd9d9064c`. Общий CI трёх Qt-инкрементов,
+  job `707a956ce8b34d499dcd7d523f15d5c0`: GCC/Clang сборки PASS,
+  по 51 успешному тесту из 52, один штатно пропущен (права процесса
+  позволяют запись в read-only каталог). clang-format: 8 файлов;
+  clang-tidy FAIL на implicit widening лимита SidecarFile и const bytes,
+  препятствующем move. Последующие Cppcheck/Lizard/sanitizers не выполнены.
+  Применены 15 hunks из точного diff CI, лимит вычисляется в long long,
+  локальный QByteArray при возврате не const. Проверки не отключены.
+  GCC/Clang syntax Qt-free IO с -Werror и повторный запуск ранее собранных
+  дифференциальных регрессий (GCC, Clang, ASan/UBSan) прошли.
+  Qt SDK локально отсутствует; повторный полный CI обязателен, сценарий
+  отказа записи ещё нужно выполнить под непривилегированным пользователем.
+
 - `7e9689a` (SidecarFile) подтверждён GDI `PUBLISHED`, request
   `726f2f9c6a5d4cc9aa8a4350e7bca0e5`. Добавлен `RecordingMetadataStore`:
   один владелец, явное создание только отсутствующего sidecar, value snapshot,

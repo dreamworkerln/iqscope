@@ -29,7 +29,7 @@ SidecarBytesResult readSidecarBytes(const QString& path) {
     if (file.size() > maxSidecarFileBytes) {
         return SidecarFileError::TooLarge;
     }
-    const auto bytes = file.read(maxSidecarFileBytes + 1);
+    auto bytes = file.read(maxSidecarFileBytes + 1);
     if (file.error() != QFileDevice::NoError) {
         return SidecarFileError::Unreadable;
     }
@@ -44,9 +44,7 @@ SidecarBytesResult readSidecarBytes(const QString& path) {
 
 } // namespace
 
-QString sidecarPathFor(const QString& rawPath) {
-    return rawPath + QStringLiteral(".iqscope.json");
-}
+QString sidecarPathFor(const QString& rawPath) { return rawPath + QStringLiteral(".iqscope.json"); }
 
 SidecarFileResult loadSidecarForRawFile(const QString& rawPath) {
     const QFileInfo raw(rawPath);

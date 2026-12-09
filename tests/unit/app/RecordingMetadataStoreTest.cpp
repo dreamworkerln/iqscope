@@ -19,9 +19,7 @@ QByteArray readFile(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
 }
 
-io::SidecarRecording recording() {
-    return {2, {{{1}, {{0}, {2}}, {2'500'000.0, std::nullopt}, 0}}, {}};
-}
+io::SidecarRecording recording() { return {2, {{{1}, {{0}, {2}}, {2'500'000.0, std::nullopt}, 0}}, {}}; }
 
 QByteArray existingSidecar() {
     return R"json({"schema_version":1,"recording":{"sample_count":"2","segments":[{
@@ -30,9 +28,7 @@ QByteArray existingSidecar() {
         "extension":"keep"}],"gaps":[]},"view":{"future":42},"future_root":true})json";
 }
 
-bool succeeded(const MetadataStoreResult& result) {
-    return std::holds_alternative<std::monostate>(result);
-}
+bool succeeded(const MetadataStoreResult& result) { return std::holds_alternative<std::monostate>(result); }
 
 TEST(RecordingMetadataStoreTest, CreatesExplicitlyAndSavesSectionsWithoutChangingRaw) {
     const QTemporaryDir directory;
@@ -98,8 +94,10 @@ TEST(RecordingMetadataStoreTest, UpdatesIndependentSectionsAndPreservesExtension
     EXPECT_EQ(view.value(QStringLiteral("future")), QJsonValue(42));
     EXPECT_EQ(view.value(QStringLiteral("zoom")), QJsonValue(8));
     EXPECT_TRUE(state->original.value(QStringLiteral("future_root")).toBool());
-    const auto segments = state->original.value(QStringLiteral("recording")).toObject()
-                              .value(QStringLiteral("segments")).toArray();
+    const auto segments = state->original.value(QStringLiteral("recording"))
+                              .toObject()
+                              .value(QStringLiteral("segments"))
+                              .toArray();
     EXPECT_EQ(segments.at(0).toObject().value(QStringLiteral("extension")),
               QJsonValue(QStringLiteral("keep")));
 }
@@ -210,8 +208,9 @@ TEST(RecordingMetadataStoreTest, RejectsOversizedSaveAndKeepsOriginalBytes) {
     ASSERT_TRUE(writeFile(path, existingSidecar()));
     RecordingMetadataStore store(raw);
     ASSERT_TRUE(succeeded(store.load()));
-    ASSERT_TRUE(succeeded(store.patchView(
-        {{QStringLiteral("large"), QString(static_cast<qsizetype>(maxSidecarFileBytes), QLatin1Char('a'))}})));
+    ASSERT_TRUE(succeeded(
+        store.patchView({{QStringLiteral("large"),
+                          QString(static_cast<qsizetype>(maxSidecarFileBytes), QLatin1Char('a'))}})));
     EXPECT_EQ(store.save(), MetadataStoreResult{SidecarFileError::TooLarge});
     EXPECT_TRUE(store.dirty());
     EXPECT_EQ(readFile(path), existingSidecar());

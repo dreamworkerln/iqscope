@@ -106,9 +106,14 @@ TEST(SidecarCodecTest, PreservesExtensionsByIdentityAfterInsertion) {
     ASSERT_EQ(segments.size(), 3);
     EXPECT_FALSE(segments.at(1).toObject().contains(QStringLiteral("extension")));
     EXPECT_EQ(segments.at(2).toObject().value(QStringLiteral("extension")).toObject(),
-              doc->original.value(QStringLiteral("recording")).toObject()
-                  .value(QStringLiteral("segments")).toArray().at(1).toObject()
-                  .value(QStringLiteral("extension")).toObject());
+              doc->original.value(QStringLiteral("recording"))
+                  .toObject()
+                  .value(QStringLiteral("segments"))
+                  .toArray()
+                  .at(1)
+                  .toObject()
+                  .value(QStringLiteral("extension"))
+                  .toObject());
     const auto gap = layout.value(QStringLiteral("gaps")).toArray().at(0).toObject();
     EXPECT_EQ(gap.value(QStringLiteral("reason")).toString(), QStringLiteral("future"));
     EXPECT_EQ(gap.value(QStringLiteral("lost_samples")).toString(), QStringLiteral("17"));
@@ -136,9 +141,9 @@ TEST(SidecarCodecTest, RejectsMalformedAndUnsupportedDocuments) {
 }
 
 TEST(SidecarCodecTest, RejectsDuplicateKeysIncludingEscapedAndNestedKeys) {
-    for (const auto* json : {R"({"schema_version":1,"schema_version":1})",
-                            R"({"schema_version":1,"schema_\u0076ersion":1})",
-                            R"({"future":[{"x":1,"\u0078":2}],"schema_version":1})"}) {
+    for (const auto* json :
+         {R"({"schema_version":1,"schema_version":1})", R"({"schema_version":1,"schema_\u0076ersion":1})",
+          R"({"future":[{"x":1,"\u0078":2}],"schema_version":1})"}) {
         const auto decoded = decodeSidecar(json);
         const auto* error = std::get_if<SidecarError>(&decoded);
         ASSERT_NE(error, nullptr);

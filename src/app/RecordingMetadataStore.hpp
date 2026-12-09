@@ -20,7 +20,7 @@ using MetadataStoreResult = std::variant<std::monostate, MetadataStoreError, Sid
 // One owner per offline RecordingSession. Calls are serialized by the session;
 // neither this object nor its file is a concurrent multi-writer interface.
 class RecordingMetadataStore final {
-public:
+  public:
     explicit RecordingMetadataStore(const QString& rawPath);
     RecordingMetadataStore(const RecordingMetadataStore&) = delete;
     RecordingMetadataStore& operator=(const RecordingMetadataStore&) = delete;
@@ -39,7 +39,7 @@ public:
     [[nodiscard]] MetadataStoreResult replaceAnnotations(const QJsonArray& annotations);
     [[nodiscard]] MetadataStoreResult save();
 
-private:
+  private:
     struct State {
         SidecarDocument document;
         std::uint64_t rawFileBytes{};

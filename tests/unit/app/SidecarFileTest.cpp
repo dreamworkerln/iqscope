@@ -49,8 +49,11 @@ TEST(SidecarFileTest, LoadsRecordingAndReportsPartialLastSample) {
     EXPECT_EQ(loaded->rawFileBytes, 19U);
     EXPECT_EQ(loaded->trailingBytes, 3U);
     EXPECT_EQ(loaded->document.recording.sampleCount, 2U);
-    EXPECT_EQ(loaded->document.original.value(QStringLiteral("view")).toObject()
-                  .value(QStringLiteral("future")).toInt(), 42);
+    EXPECT_EQ(loaded->document.original.value(QStringLiteral("view"))
+                  .toObject()
+                  .value(QStringLiteral("future"))
+                  .toInt(),
+              42);
     QFile rawFile(raw);
     ASSERT_TRUE(rawFile.open(QIODevice::ReadOnly));
     EXPECT_EQ(rawFile.readAll(), originalRaw);

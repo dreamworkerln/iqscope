@@ -62,8 +62,8 @@ MetadataStoreResult RecordingMetadataStore::load() {
         return *error;
     }
     auto& loaded = std::get<LoadedSidecar>(result);
-    state_.emplace(State{std::move(loaded.document), loaded.rawFileBytes, std::move(loaded.originalBytes),
-                         false});
+    state_.emplace(
+        State{std::move(loaded.document), loaded.rawFileBytes, std::move(loaded.originalBytes), false});
     return std::monostate{};
 }
 
@@ -107,9 +107,7 @@ std::optional<SidecarDocument> RecordingMetadataStore::snapshot() const {
     return state_->document;
 }
 
-bool RecordingMetadataStore::dirty() const noexcept {
-    return state_.has_value() && state_->dirty;
-}
+bool RecordingMetadataStore::dirty() const noexcept { return state_.has_value() && state_->dirty; }
 
 MetadataStoreResult RecordingMetadataStore::updateRecording(io::SidecarRecording recording) {
     if (!state_) {

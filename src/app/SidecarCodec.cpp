@@ -122,8 +122,8 @@ std::optional<io::SignalSegment> decodeSegment(const QJsonObject& object) {
         return std::nullopt;
     }
     io::SignalSegment segment{{*id}, {{*first}, {*end}}, {*rate, std::nullopt}, std::nullopt};
-    if (!readNullable(object.value(QStringLiteral("center_frequency_hz")),
-                      segment.metadata.centerFrequencyHz, numberValue) ||
+    if (!readNullable(object.value(QStringLiteral("center_frequency_hz")), segment.metadata.centerFrequencyHz,
+                      numberValue) ||
         !readNullable(object.value(QStringLiteral("relative_start_ns")), segment.relativeStartNs,
                       signedValue)) {
         return std::nullopt;
@@ -189,9 +189,7 @@ bool validViewState(const QJsonObject& root) {
            (annotations.isUndefined() || annotations.isArray());
 }
 
-template <typename T> QString decimal(T value) {
-    return QString::fromStdString(std::to_string(value));
-}
+template <typename T> QString decimal(T value) { return QString::fromStdString(std::to_string(value)); }
 
 template <typename T> QJsonValue nullableDecimal(const std::optional<T>& value) {
     return value ? QJsonValue(decimal(*value)) : QJsonValue(QJsonValue::Null);
