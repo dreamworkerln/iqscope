@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+ci_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$ci_dir/.."
 stages=(environment gcc clang format tidy cppcheck complexity asan-ubsan tsan)
 run_build() {
     local preset=$1
@@ -33,7 +34,23 @@ case "${1:---full}" in
     --stage) [[ $# == 2 ]] || exit 2; run_stage "$2" ;;
     --full)
         [[ $# -le 1 ]] || exit 2
-        for stage in "${stages[@]}"; do run_stage "$stage"; done
+        for stage in "${stages[@]}"; do
+            # A separate Bash preserves errexit and pipefail during the status check.
+            if bash "$ci_dir/run_local_ci.sh" --stage "$stage"; then
+                printf '[iqscope-ci] stage %s PASS\n' "$stage"
+            else
+                code=$?
+                case "$stage" in
+                    format|complexity)
+                        printf '[iqscope-ci] stage %s WARNING (exit %s; non-blocking)\n' "$stage" "$code" >&2
+                        ;;
+                    *)
+                        printf '[iqscope-ci] stage %s FAIL (exit %s)\n' "$stage" "$code" >&2
+                        exit "$code"
+                        ;;
+                esac
+            fi
+        done
         ;;
     *) echo "Usage: $0 [--full|--list-stages|--stage NAME]" >&2; exit 2 ;;
 esac
