@@ -2,12 +2,13 @@
 
 #include "iqscope/io/SampleBlock.hpp"
 
+#include <cstdint>
 #include <stop_token>
 #include <variant>
 
 namespace iqscope::io {
 
-enum class ReadError {
+enum class ReadError : std::uint8_t {
     InvalidRange,
     EndOfSource,
     NotYetAvailable,
@@ -24,12 +25,12 @@ using ReadResult = std::variant<SampleBlock, ReadError>;
 // Implementations support concurrent snapshot/read calls; callers must retain
 // the source itself while a call is in progress.
 class IIqDataSource {
-public:
+  public:
     virtual ~IIqDataSource() = default;
     [[nodiscard]] virtual SourceSnapshot snapshot() const = 0;
     [[nodiscard]] virtual ReadResult acquireSamples(SampleRange range, std::stop_token stop = {}) const = 0;
 
-protected:
+  protected:
     IIqDataSource() = default;
     IIqDataSource(const IIqDataSource&) = default;
     IIqDataSource& operator=(const IIqDataSource&) = default;

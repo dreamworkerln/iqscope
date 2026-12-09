@@ -20,7 +20,7 @@ static_assert(sizeof(off_t) >= 8 && sizeof(std::size_t) >= 8);
 }
 
 class FileDescriptor {
-public:
+  public:
     explicit FileDescriptor(const std::filesystem::path& path)
         : fd_(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK)) {
         if (fd_ == -1) {
@@ -32,14 +32,14 @@ public:
     FileDescriptor& operator=(const FileDescriptor&) = delete;
     [[nodiscard]] int get() const noexcept { return fd_; }
 
-private:
+  private:
     int fd_;
 };
 
 class Mapping {
-public:
-    Mapping(int fd, std::size_t length) : length_(length) {
-        address_ = ::mmap(nullptr, length_, PROT_READ, MAP_PRIVATE, fd, 0);
+  public:
+    Mapping(const FileDescriptor& file, std::size_t length) : length_(length) {
+        address_ = ::mmap(nullptr, length_, PROT_READ, MAP_PRIVATE, file.get(), 0);
         if (address_ == MAP_FAILED) {
             throwOsError("mmap IQ file");
         }
@@ -49,13 +49,13 @@ public:
     Mapping& operator=(const Mapping&) = delete;
     [[nodiscard]] const std::byte* data() const noexcept { return static_cast<const std::byte*>(address_); }
 
-private:
+  private:
     std::size_t length_;
     void* address_{};
 };
 
 class MappedFileSource final : public IIqDataSource {
-public:
+  public:
     MappedFileSource(SourceSnapshot snapshot, std::shared_ptr<const Mapping> mapping)
         : snapshot_(std::move(snapshot)), mapping_(std::move(mapping)) {}
 
@@ -79,7 +79,7 @@ public:
         return SampleBlock(snapshot_.id, range, snapshot_.segments.front().id, std::move(bytes), length);
     }
 
-private:
+  private:
     SourceSnapshot snapshot_;
     std::shared_ptr<const Mapping> mapping_;
 };
@@ -118,7 +118,7 @@ RawIqFile openRawIqFile(const std::filesystem::path& path, SourceId id, Recordin
     SourceSnapshot snapshot{std::move(id), range, true, {}};
     std::shared_ptr<const Mapping> mapping;
     if (range.count() != 0) {
-        mapping = std::make_shared<Mapping>(file.get(), static_cast<std::size_t>(bytes));
+        mapping = std::make_shared<Mapping>(file, static_cast<std::size_t>(bytes));
     }
     snapshot.segments.push_back({{0}, range, metadata, 0});
     return {std::make_unique<MappedFileSource>(std::move(snapshot), std::move(mapping)), bytes,

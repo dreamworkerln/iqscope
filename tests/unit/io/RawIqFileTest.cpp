@@ -23,7 +23,7 @@ constexpr Bytes nonFinite{0x00, 0x00, 0xc0, 0x7f, 0x00, 0x00, 0x80, 0x7f};
 constexpr std::uint64_t largeOffset = 40ULL * 1024 * 1024 * 1024;
 
 class TempFile {
-public:
+  public:
     TempFile() {
         std::array<char, 32> name{"/tmp/iqscope-io-XXXXXX"};
         fd_ = ::mkstemp(name.data());
@@ -52,7 +52,7 @@ public:
     }
     [[nodiscard]] const std::filesystem::path& path() const { return path_; }
 
-private:
+  private:
     int fd_{-1};
     std::filesystem::path path_;
 };

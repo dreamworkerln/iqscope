@@ -20,9 +20,7 @@ struct SampleRange {
     SampleIndex end;
 
     [[nodiscard]] bool valid() const noexcept { return first.value <= end.value; }
-    [[nodiscard]] std::uint64_t count() const noexcept {
-        return valid() ? end.value - first.value : 0;
-    }
+    [[nodiscard]] std::uint64_t count() const noexcept { return valid() ? end.value - first.value : 0; }
     bool operator==(const SampleRange&) const = default;
 };
 
@@ -36,7 +34,7 @@ struct SegmentId {
     bool operator==(const SegmentId&) const = default;
 };
 
-enum class SampleFormat { Cf32Le };
+enum class SampleFormat : std::uint8_t { Cf32Le };
 inline constexpr std::size_t cf32LeSampleBytes = 8;
 
 struct RecordingMetadata {

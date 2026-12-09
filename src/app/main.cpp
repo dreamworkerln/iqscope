@@ -10,8 +10,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("IQScope"));
     const auto version = iqscope::version();
-    app.setApplicationVersion(
-        QString::fromLatin1(version.data(), static_cast<qsizetype>(version.size())));
+    app.setApplicationVersion(QString::fromLatin1(version.data(), static_cast<qsizetype>(version.size())));
 
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("IQScope"));
