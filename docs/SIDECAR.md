@@ -2,8 +2,8 @@
 
 ADR-024/033/034/035/040. First increment: schema for the recording section,
 Qt-free types and validation. Second increment: the Qt application-layer
-JSON codec. File I/O, session ownership and atomic save remain subsequent
-increments.
+JSON codec. Third increment: read-only file preflight. Session ownership
+and atomic save remain subsequent increments.
 
 ## Document envelope
 
@@ -130,14 +130,36 @@ lexemes. Future exact integer fields must also use decimal strings.
 
 The codec is not a file loader or a recovery policy. An unsupported, malformed
 or invalid recording must not be replaced automatically; the future store is
-responsible for refusing writes after such a load failure, comparing sample
-count with the raw file, and preventing concurrent section writers. The eight
+responsible for refusing writes after such a load failure, using the file preflight, and preventing concurrent section writers. The eight
 codec tests are part of the GUI-enabled GCC/Clang test target (Qt Core, no
 window). Existing ASan/UBSan and TSan presets still test Qt-free core only.
 
+## Read-only file preflight
+
+`SidecarFile` appends `.iqscope.json` to the raw path, inspects the raw file
+size without reading IQ data, reads the metadata file and delegates to the
+codec. It rejects a sample-count mismatch in either direction and returns
+`rawFileBytes` and `trailingBytes` for successful loads. The raw reader must
+still compare its own opened-file size against the preflight result; this
+is not an identity guarantee against external replacement of a path.
+The offline immutable-file contract remains in effect.
+
+Absent raw file, missing sidecar, unreadable/non-regular sidecar, oversize
+sidecar and count mismatch have distinct file-level errors; codec errors
+remain distinct. Sidecar symlinks are refused (including dangling symlinks)
+to avoid ambiguous save ownership. A missing result from the read-only
+preflight is not authorization to create a file; the future writer must
+recheck the destination and refuse implicit overwrite after any error.
+Metadata reading is capped at 16 MiB, with a second bound on the actual
+read to handle unexpected growth; this is a configurable-in-code v1
+resource limit, not a limit on the size of IQ data. Future writing must
+respect the same limit. The loader never writes either file. The eight
+additional GoogleTests cover path derivation, exact and partial-sample
+sizes, empty and 40 GiB sparse recordings, mismatch, missing/damaged/
+unsupported sidecar, directory/symlink and the metadata read limit.
+
 ## Next increments
 
-- File loader and explicit sample-count verification; typed read errors.
 - Session-owned metadata store: section-specific updates and atomic QSaveFile
   commit with direct-write fallback disabled, then debounced GUI integration.
 - Tests of real JSON round trips, unsupported versions, damaged metadata,

@@ -2,6 +2,16 @@
 
 ## Текущее состояние (2026-12-09)
 
+- `c4dccbd` (JSON codec) подтверждён GDI `PUBLISHED`, request
+  `443c8fe13a4c4fc2ad3f6ead0122ea01`. По согласованию с пользователем
+  отложен отдельный CI кодека до завершения ещё 1–2 связанных инкрементов.
+  Добавлены read-only `SidecarFile` и 8 GoogleTest: проверка размера raw,
+  complete samples/trailing bytes, типизированные ошибки, лимит JSON 16 MiB,
+  отсутствие изменений в raw/sidecar. Qt SDK недоступен; новые Qt-кодек
+  и loader не компилировались локально, оба требуют общей проверки GDI CI.
+  Следующий инкремент — session-owned store и атомарный QSaveFile;
+  до CI не считать новые модули проверенными.
+
 - Полный GDI CI `0ae22346b12f4a1293c5c11667e2e56d` на `f072083` — PASS:
   GCC/Clang по 27/27, ASan/UBSan и TSan по 26/26; clang-format, clang-tidy,
   Cppcheck и Lizard без замечаний. TSan worker восстановлен оператором.
