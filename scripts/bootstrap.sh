@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-packages=(build-essential clang clang-format clang-tidy cppcheck cmake ninja-build pkg-config
-          qt6-base-dev libgl1-mesa-dev libfftw3-dev libspdlog-dev libgtest-dev python3 python3-pip)
+mapfile -t packages < "$(dirname "${BASH_SOURCE[0]}")/apt-packages.txt"
 case "${1:---check}" in
     --check)
         missing=0
@@ -16,10 +15,10 @@ case "${1:---check}" in
         exit "$missing"
         ;;
     --install)
-        # Explicit operator action only; no installation in CI or CMake.
+        # Explicit operator action only; CI uses its own installer.
         sudo apt-get update
         sudo apt-get install "${packages[@]}"
-        printf '%s\n' 'Install Lizard separately in your preferred Python environment (e.g. pipx install lizard).'
+        printf '%s\n' 'Install Lizard separately in your preferred Python environment (e.g. pipx install lizard==1.17.31).'
         ;;
     *) echo "Usage: $0 [--check|--install]" >&2; exit 2 ;;
 esac
