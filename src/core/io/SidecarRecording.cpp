@@ -14,6 +14,10 @@ bool validMetadata(const RecordingMetadata& metadata) noexcept {
            (!metadata.centerFrequencyHz || std::isfinite(*metadata.centerFrequencyHz));
 }
 
+bool validSegmentRange(const SampleRange& range, SampleIndex next, bool emptyRecording) noexcept {
+    return range.valid() && range.first == next && (emptyRecording || range.first != range.end);
+}
+
 LayoutError validateSegments(const SidecarRecording& recording) {
     if (recording.segments.empty()) {
         return LayoutError::InvalidCoverage;
@@ -21,8 +25,7 @@ LayoutError validateSegments(const SidecarRecording& recording) {
     std::set<std::uint64_t> ids;
     SampleIndex next{};
     for (const auto& segment : recording.segments) {
-        if (!segment.range.valid() || segment.range.first != next ||
-            (segment.range.count() == 0 && recording.sampleCount != 0)) {
+        if (!validSegmentRange(segment.range, next, recording.sampleCount == 0)) {
             return LayoutError::InvalidCoverage;
         }
         if (!ids.insert(segment.id.value).second) {

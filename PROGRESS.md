@@ -75,6 +75,19 @@
   json.loads. Полный GoogleTest, статанализ и TSan ожидают GDI CI.
   JSON codec/сохранение и typed view/markers ещё не реализованы.
 
+- GDI CI на `d64e61c`, job `2978fafe326d4e34b97ed595ae209002`:
+  GCC и Clang по 27/27, ASan/UBSan 26/26, clang-tidy и Cppcheck PASS.
+  Общий FAIL: контейнер TSan не создан из-за отсутствующего seccomp-файла
+  worker. Оператор обновил workflow и документацию в `d75b4d1`;
+  повторный TSan ещё требуется. Применены пять hunks точного diff
+  clang-format в трёх тестовых файлах. По замечанию Lizard (CCN 12)
+  выделена проверка диапазона отдельного сегмента в validSegmentRange.
+  Дифференциальная регрессия со старым валидатором: 100 000 layout с
+  фиксированным seed, все пять LayoutError outcomes, совпадение под
+  GCC/Clang и ASan/UBSan; все IO translation units с -Werror.
+  Полный CI после правок ещё не выполнен, включая повторные Lizard и
+  clang-format. Конфигурация TSan оператора сохранена без изменений.
+
 ## История проектирования
 
 Создан каркас репозитория и добавлены рекомендации расширений VS Code.

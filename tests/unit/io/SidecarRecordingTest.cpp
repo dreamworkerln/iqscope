@@ -74,8 +74,8 @@ TEST(SidecarRecordingTest, RejectsUnknownAndDuplicateGapBoundaries) {
     recording.gaps.push_back(recording.gaps.front());
     EXPECT_EQ(validateSidecarRecording(recording), LayoutError::InvalidGap);
     recording = layout();
-    recording.segments.push_back({SegmentId{3}, {{boundary + 4}, {boundary + 5}},
-                                  {1.0, std::nullopt}, std::nullopt});
+    recording.segments.push_back(
+        {SegmentId{3}, {{boundary + 4}, {boundary + 5}}, {1.0, std::nullopt}, std::nullopt});
     recording.sampleCount += 1;
     recording.gaps.insert(recording.gaps.begin(), {SegmentId{3}, 0, 0});
     EXPECT_EQ(validateSidecarRecording(recording), LayoutError::InvalidGap);
@@ -92,8 +92,8 @@ TEST(SidecarRecordingTest, ParsesExactUnsignedAndSignedLimits) {
 }
 
 TEST(SidecarRecordingTest, RejectsNonCanonicalAndOverflowingIntegers) {
-    constexpr std::array<std::string_view, 11> invalid{
-        "", "-", "+1", "01", "-0", "-01", " 1", "1 ", "1e3", "1.0", "1x"};
+    constexpr std::array<std::string_view, 11> invalid{"",   "-",  "+1",  "01",  "-0", "-01",
+                                                       " 1", "1 ", "1e3", "1.0", "1x"};
     for (const auto text : invalid) {
         EXPECT_FALSE(parseSidecarUnsigned(text).has_value()) << text;
         EXPECT_FALSE(parseSidecarSigned(text).has_value()) << text;

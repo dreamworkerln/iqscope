@@ -35,14 +35,17 @@ TEST(GqrxFilenameTest, AcceptsZeroAndSignedCenter) {
 }
 
 TEST(GqrxFilenameTest, RejectsUnknownAndMalformedNames) {
-    constexpr std::array<std::string_view, 11> names{
-        "", "recording.raw", "gqrx_fc.raw", "gqrx__fc.raw", "gqrx_20261209_134500_469400000_fc.raw",
-        "gqrx_20261209_134500_469400000_2500000_fc.sigmf-data",
-        "gqrx_20261209_134500_469400000_2500000_sc.raw",
-        "gqrx_20261209_134500_469400000_2500000_fc.raw.bak",
-        "/tmp/gqrx_20261209_134500_469400000_2500000_fc.raw",
-        "gqrx_20261209_134500_469400000_2500000_extra_fc.raw",
-        "gqrx_20261209_134500__2500000_fc.raw"};
+    constexpr std::array<std::string_view, 11> names{"",
+                                                     "recording.raw",
+                                                     "gqrx_fc.raw",
+                                                     "gqrx__fc.raw",
+                                                     "gqrx_20261209_134500_469400000_fc.raw",
+                                                     "gqrx_20261209_134500_469400000_2500000_fc.sigmf-data",
+                                                     "gqrx_20261209_134500_469400000_2500000_sc.raw",
+                                                     "gqrx_20261209_134500_469400000_2500000_fc.raw.bak",
+                                                     "/tmp/gqrx_20261209_134500_469400000_2500000_fc.raw",
+                                                     "gqrx_20261209_134500_469400000_2500000_extra_fc.raw",
+                                                     "gqrx_20261209_134500__2500000_fc.raw"};
     for (const auto name : names) {
         EXPECT_FALSE(parseGqrxFilename(name).has_value()) << name;
     }
@@ -60,9 +63,12 @@ TEST(GqrxFilenameTest, RejectsInvalidDateAndTime) {
 
 TEST(GqrxFilenameTest, RejectsInvalidOrInexactHz) {
     constexpr std::array<std::string_view, 8> names{
-        "gqrx_20261209_134500_469400000_0_fc.raw", "gqrx_20261209_134500_469400000_-1_fc.raw",
-        "gqrx_20261209_134500_469.4_2500000_fc.raw", "gqrx_20261209_134500_469400000_2e6_fc.raw",
-        "gqrx_20261209_134500_469400000_2500000x_fc.raw", "gqrx_20261209_134500_469400000_ 2500000_fc.raw",
+        "gqrx_20261209_134500_469400000_0_fc.raw",
+        "gqrx_20261209_134500_469400000_-1_fc.raw",
+        "gqrx_20261209_134500_469.4_2500000_fc.raw",
+        "gqrx_20261209_134500_469400000_2e6_fc.raw",
+        "gqrx_20261209_134500_469400000_2500000x_fc.raw",
+        "gqrx_20261209_134500_469400000_ 2500000_fc.raw",
         "gqrx_20261209_134500_9007199254740993_2500000_fc.raw",
         "gqrx_20261209_134500_469400000_9223372036854775808_fc.raw"};
     for (const auto name : names) {

@@ -95,8 +95,8 @@ TEST(RawIqFileTest, FilenameHintsDoNotOverrideConfirmedMetadata) {
     }
     const TempFile file;
     file.write(sample);
-    const auto recording = openRawIqFile(file.path(), {"manual-source"},
-                                         {1'000'000.0, std::nullopt, hints->suggestedFormat});
+    const auto recording =
+        openRawIqFile(file.path(), {"manual-source"}, {1'000'000.0, std::nullopt, hints->suggestedFormat});
     const auto snapshot = recording.source->snapshot();
     ASSERT_EQ(snapshot.segments.size(), 1U);
     EXPECT_DOUBLE_EQ(snapshot.segments.front().metadata.sampleRateHz, 1'000'000.0);
