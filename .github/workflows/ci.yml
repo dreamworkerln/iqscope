@@ -1,9 +1,26 @@
 name: IQScope CI
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      tsan_seccomp:
+        description: Absolute path to the IQScope TSan seccomp profile on the worker
+        required: true
+        type: string
 jobs:
   full:
     runs-on: iqscope-ci
     steps:
       - uses: actions/checkout@v5
       - name: Build and test
-        run: bash ci/run_local_ci.sh --full
+        run: bash ci/run_local_ci.sh --full --skip-tsan
+  tsan:
+    needs: full
+    runs-on: iqscope-ci
+    container:
+      image: iqscope-ci:2
+      options: --security-opt "seccomp=${{ github.event.inputs.tsan_seccomp }}"
+    steps:
+      - uses: actions/checkout@v5
+      - name: ThreadSanitizer
+        run: bash ci/run_local_ci.sh --stage tsan

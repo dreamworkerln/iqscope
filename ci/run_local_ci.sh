@@ -33,8 +33,11 @@ case "${1:---full}" in
     --list-stages) printf '%s\n' "${stages[@]}" ;;
     --stage) [[ $# == 2 ]] || exit 2; run_stage "$2" ;;
     --full)
-        [[ $# -le 1 ]] || exit 2
+        [[ $# -le 1 || ( $# == 2 && "$2" == --skip-tsan ) ]] || exit 2
         for stage in "${stages[@]}"; do
+            if [[ "${2:-}" == --skip-tsan && "$stage" == tsan ]]; then
+                continue
+            fi
             # A separate Bash preserves errexit and pipefail during the status check.
             if bash "$ci_dir/run_local_ci.sh" --stage "$stage"; then
                 printf '[iqscope-ci] stage %s PASS\n' "$stage"
@@ -52,5 +55,5 @@ case "${1:---full}" in
             fi
         done
         ;;
-    *) echo "Usage: $0 [--full|--list-stages|--stage NAME]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--full [--skip-tsan] | --list-stages | --stage NAME]" >&2; exit 2 ;;
 esac

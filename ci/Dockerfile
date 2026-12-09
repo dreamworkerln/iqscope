@@ -14,3 +14,10 @@ RUN sed -i -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubu
     && rm -rf /var/lib/apt/lists/* /tmp/iqscope-image /etc/apt/apt.conf.d/99-iqscope-build
 
 ENV PATH="/opt/iqscope-ci-venv/bin:${PATH}"
+
+# Clang's TSan runtime is packaged separately on Ubuntu.
+RUN apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=45 update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 \
+        -o Acquire::https::Timeout=45 install -y --no-install-recommends libclang-rt-18-dev \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
