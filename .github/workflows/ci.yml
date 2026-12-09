@@ -4,5 +4,6 @@ jobs:
   full:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - name: Local CI (GDI prepared checkout)
         run: bash ci/run_local_ci.sh --full
