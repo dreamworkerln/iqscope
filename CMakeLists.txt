@@ -30,6 +30,7 @@ add_library(iqscope_core STATIC
     src/core/Version.cpp
     src/core/io/SampleBlock.cpp
     src/core/io/RawIqFile.cpp
+    src/core/io/GqrxFilename.cpp
 )
 target_include_directories(iqscope_core PUBLIC include)
 target_compile_definitions(iqscope_core PRIVATE IQSCOPE_VERSION="${PROJECT_VERSION}")
@@ -49,6 +50,7 @@ if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/io/RawIqFileTest.cpp
+        tests/unit/io/GqrxFilenameTest.cpp
     )
     target_link_libraries(iqscope_tests PRIVATE iqscope_core GTest::gtest_main PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
     iqscope_target_options(iqscope_tests)
