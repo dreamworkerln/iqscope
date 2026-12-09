@@ -10,12 +10,28 @@ run_build() {
     ctest --preset "$preset"
 }
 source_files() { find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) -print0; }
+check_format() (
+    local file formatted result=0
+    formatted=$(mktemp)
+    trap 'rm -f -- "$formatted"' EXIT
+    while IFS= read -r -d '' file; do
+        if clang-format --dry-run --Werror -- "$file"; then
+            continue
+        fi
+        result=1
+        if clang-format -- "$file" > "$formatted"; then
+            diff -u --label "a/$file" --label "b/$file" -- "$file" "$formatted" \
+                || [[ $? == 1 ]] || return 2
+        fi
+    done
+    return "$result"
+)
 run_stage() {
     echo "=== $1 ==="
     case "$1" in
         environment) scripts/bootstrap.sh --check ;;
         gcc|clang|asan-ubsan|tsan) run_build "$1" ;;
-        format) source_files | xargs -0 -r clang-format --dry-run --Werror ;;
+        format) source_files | check_format ;;
         tidy)
             cmake --preset clang
             find src tests -type f -name '*.cpp' -print0 | xargs -0 -r -n 1 clang-tidy -p build/clang
