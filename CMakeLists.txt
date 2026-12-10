@@ -56,6 +56,7 @@ if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/io/RawIqFileTest.cpp
+        tests/unit/io/SyntheticIqSourceTest.cpp
         tests/unit/io/GqrxFilenameTest.cpp
         tests/unit/io/SidecarRecordingTest.cpp
     )
