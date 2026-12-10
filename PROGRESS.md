@@ -2,6 +2,15 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `281ca64` опубликован (receipt `f6dabd2968614ebabf44181708762d97`),
+  GDI pull подтвердил HEAD. Второй инкремент Coordinates: RelativeTime,
+  UtcTime, точная рациональная длительность для binary64 Fs, округление
+  ns с ties-up, обратный поиск по целым отсчётам, неизвестное время,
+  gaps, неоднозначность и доступность snapshot без сдвига опоры.
+  Шесть GoogleTest добавлены; standalone GCC/Clang -Werror и ASan/UBSan
+  PASS, 12000 сравнений на каждую сборку с Python Fraction, обратный
+  поиск проверен перебором. Полный CI не запускался. Частоты и ROI далее.
+
 - Опубликован `9675232` (receipt `ea25536a410f41b7be1d85063d790ffe`),
   GDI pull подтвердил базу. CI `2fbe0e9efc4e49cbb23f885f3fddd338` на
   `5f70c8f` — PASS. Начат Coordinates Core: ByteOffset, проверяемые
