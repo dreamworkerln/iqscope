@@ -23,7 +23,7 @@ class TempLogDirectory {
         if (::mkdtemp(name.data()) == nullptr) {
             throw std::runtime_error("mkdtemp failed");
         }
-        path_ = name.data();
+        path_ = std::filesystem::path{name.data()};
     }
     ~TempLogDirectory() {
         std::error_code error;

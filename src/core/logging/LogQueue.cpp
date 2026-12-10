@@ -31,9 +31,7 @@ LogFilter::LogFilter() {
     }
 }
 
-void LogFilter::setGlobal(Level level) noexcept {
-    global_.store(level, std::memory_order_relaxed);
-}
+void LogFilter::setGlobal(Level level) noexcept { global_.store(level, std::memory_order_relaxed); }
 
 void LogFilter::setCategory(Category category, std::optional<Level> level) noexcept {
     const auto index = static_cast<std::size_t>(category);
@@ -48,8 +46,8 @@ bool LogFilter::enabled(Category category, Level level) const noexcept {
         return false;
     }
     const auto override = overrides_[index].load(std::memory_order_relaxed);
-    const auto threshold = override == inherit ? global_.load(std::memory_order_relaxed)
-                                               : static_cast<Level>(override);
+    const auto threshold =
+        override == inherit ? global_.load(std::memory_order_relaxed) : static_cast<Level>(override);
     return level >= threshold;
 }
 
@@ -108,9 +106,7 @@ void LogQueue::stop() {
     ready_.notify_all();
 }
 
-bool LogQueue::stopped() const noexcept {
-    return stopped_.load(std::memory_order_relaxed);
-}
+bool LogQueue::stopped() const noexcept { return stopped_.load(std::memory_order_relaxed); }
 
 QueueStats LogQueue::stats() const noexcept {
     QueueStats result;

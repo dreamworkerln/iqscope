@@ -127,8 +127,8 @@ TEST(LogQueueTest, StopWakesConsumer) {
 }
 
 TEST(LogQueueTest, RejectsInvalidCapacity) {
-    EXPECT_THROW(LogQueue(0), std::invalid_argument);
-    EXPECT_THROW(LogQueue(16385), std::invalid_argument);
+    EXPECT_THROW((void)LogQueue(0), std::invalid_argument);
+    EXPECT_THROW((void)LogQueue(16385), std::invalid_argument);
 }
 
 TEST(LogQueueTest, ConcurrentProducersAccountForAllRecords) {

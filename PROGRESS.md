@@ -2,6 +2,19 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `ed89a37` опубликован (receipt `56a1fa8b4a6b4179946263a5cf74dbcc`).
+  CI `7a7b4fb1225a4fd7bc122143edccbd5e` — FAIL, exit 1: GCC/Clang
+  71/72 (один прежний skip по UID), новые тесты логирования прошли,
+  tidy PASS. Format: 28 неблокирующих диагностик; применён точный CI diff.
+  Cppcheck: danglingLifetime в TempLogDirectory при присваивании char*
+  владеющему filesystem::path; явное создание path по образцу RawIqFileTest.
+  Две диагностики unusedScopedObject в EXPECT_THROW: явное намеренное
+  отбрасывание результата. Правила анализа не ослаблены; повторный CI
+  необходим, Lizard/ASan/UBSan/TSan этим прогоном не подтверждены.
+  Архив и SHA256 артефактов сверены с CI-планом. Локальный standalone
+  smoke исправленных выражений и LogQueue: GCC/Clang -Werror,
+  ASan/UBSan PASS; Cppcheck и полный backend локально недоступны.
+
 - `8dca24c` опубликован, receipt `d55236b114614847b7118693de5970e3`;
   checkout подтверждён перед работой. Второй инкремент ADR-026: Qt-free Logger
   (явное владение, pimpl), worker очереди, spdlog rotating file 10 MiB/5,

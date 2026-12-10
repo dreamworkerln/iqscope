@@ -26,10 +26,11 @@ constexpr std::size_t rotationBytes = 10ULL * 1024 * 1024;
 constexpr std::size_t rotationArchives = 5;
 constexpr auto logPattern = "%Y-%m-%d %H:%M:%S.%e [%l] [%n] [thread %t] %v";
 constexpr std::array<std::string_view, categoryCount> categoryNames{
-    "app", "io", "fft", "dsp", "cache", "scheduler", "lod", "render", "ui", "settings", "measurement", "demod"};
+    "app", "io",     "fft", "dsp",      "cache",       "scheduler",
+    "lod", "render", "ui",  "settings", "measurement", "demod"};
 constexpr std::array<spdlog::level::level_enum, levelCount> sinkLevels{
     spdlog::level::trace, spdlog::level::debug, spdlog::level::info,
-    spdlog::level::warn, spdlog::level::err,   spdlog::level::critical};
+    spdlog::level::warn,  spdlog::level::err,   spdlog::level::critical};
 
 std::filesystem::path absoluteEnvironmentPath(const char* name) {
     const auto* value = std::getenv(name);
@@ -37,9 +38,7 @@ std::filesystem::path absoluteEnvironmentPath(const char* name) {
     return path.is_absolute() ? path : std::filesystem::path{};
 }
 
-spdlog::string_view_t sinkView(std::string_view text) {
-    return {text.data(), text.size()};
-}
+spdlog::string_view_t sinkView(std::string_view text) { return {text.data(), text.size()}; }
 
 // The sink sees producer metadata, not the consumer's timestamp/thread.
 spdlog::details::log_msg sinkMessage(const LogRecord& record, std::string_view text) {
@@ -104,8 +103,8 @@ class Logger::Impl {
 
     [[nodiscard]] LogStats stats() const noexcept {
         return {queue.stats(), fileFailures.load(std::memory_order_relaxed),
-                stderrFailures.load(std::memory_order_relaxed), emergencyTruncated.load(std::memory_order_relaxed),
-                fileSink != nullptr};
+                stderrFailures.load(std::memory_order_relaxed),
+                emergencyTruncated.load(std::memory_order_relaxed), fileSink != nullptr};
     }
 
     LogFilter filter;
@@ -123,7 +122,8 @@ class Logger::Impl {
             sink->set_pattern(logPattern);
             fileSink = std::move(sink);
         } catch (const std::exception&) {
-            const auto record = makeLogRecord(Category::App, Level::Error, "Cannot open log file; using stderr");
+            const auto record =
+                makeLogRecord(Category::App, Level::Error, "Cannot open log file; using stderr");
             fileFailures.fetch_add(1, std::memory_order_relaxed);
             emit(record, record.message(), true);
         }
@@ -170,11 +170,10 @@ class Logger::Impl {
     void reportLosses(const QueueStats& stats) {
         const auto drops = std::accumulate(stats.dropped.begin(), stats.dropped.end(), std::uint64_t{});
         std::array<char, 256> text{};
-        const auto length = std::snprintf(text.data(), text.size(),
-                                          "logging totals: dropped=%llu, truncated=%llu, discarded at stop=%llu",
-                                          static_cast<unsigned long long>(drops),
-                                          static_cast<unsigned long long>(stats.truncated),
-                                          static_cast<unsigned long long>(stats.discardedAtStop));
+        const auto length = std::snprintf(
+            text.data(), text.size(), "logging totals: dropped=%llu, truncated=%llu, discarded at stop=%llu",
+            static_cast<unsigned long long>(drops), static_cast<unsigned long long>(stats.truncated),
+            static_cast<unsigned long long>(stats.discardedAtStop));
         if (length > 0) {
             const auto record = makeLogRecord(Category::App, Level::Warn, text.data());
             emitRecord(record, false);
@@ -218,9 +217,7 @@ class Logger::Impl {
 Logger::Logger(const LogConfig& config) : impl_(std::make_unique<Impl>(config)) {}
 Logger::~Logger() = default;
 
-void Logger::setGlobal(Level level) noexcept {
-    impl_->filter.setGlobal(level);
-}
+void Logger::setGlobal(Level level) noexcept { impl_->filter.setGlobal(level); }
 
 void Logger::setCategory(Category category, std::optional<Level> level) noexcept {
     impl_->filter.setCategory(category, level);
@@ -234,12 +231,8 @@ void Logger::log(Category category, Level level, std::string_view message) {
     impl_->log(category, level, message);
 }
 
-LogStats Logger::stats() const noexcept {
-    return impl_->stats();
-}
+LogStats Logger::stats() const noexcept { return impl_->stats(); }
 
-void Logger::requestStop() {
-    impl_->queue.stop();
-}
+void Logger::requestStop() { impl_->queue.stop(); }
 
 } // namespace iqscope::logging
