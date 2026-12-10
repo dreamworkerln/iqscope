@@ -9,7 +9,14 @@
   формат/владение результатами для кеша (вопрос 7). Советы ревью не считать
   автоматически утверждёнными. CI `32f6b09df1a24fd78e40c6e16ac2d420`
   запрошен для `7df0d907e748e779b34569c7054a713a99e99354`, full,
-  hatuncevk; результат на момент записи не проверен.
+  hatuncevk — FAIL: GCC/Clang по 96/96, clang-format и clang-tidy PASS;
+  Cppcheck — две диагностики knownConditionTrueFalse в SampleCoordinatesTest;
+  Lizard и sanitizers не выполнены. Тесты теперь сравнивают optional с
+  точными ожидаемыми ByteOffset и отдельно проверяют обратное преобразование
+  без разыменования optional или избыточных условий. Производственный код
+  и правила анализаторов не изменены. Пять сценариев SampleCoordinates
+  локально через assert-адаптер GCC/Clang -Werror и ASan/UBSan PASS;
+  GoogleTest и анализаторы локально недоступны, повторный full CI необходим.
 
 - CI `600ceea81b3d494483f1254dba946dfd` на `93f97e2`: GCC/Clang
   96/96 на каждом, format — замечания, tidy — шесть ошибок; затем
