@@ -2,6 +2,14 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `f9fa944` опубликован (receipt `da3d34a23d42443d96493e2c8c27a953`),
+  GDI pull подтвердил HEAD. Четвёртый инкремент Coordinates: PhysicalRoi
+  с SourceId, SampleRange и необязательной baseband/RF-полосой; отдельные
+  статусы покрытия отсчётов и частоты, без чтения IQ, аллокаций и clipping.
+  Шесть GoogleTest добавлены; их сценарии локально выполнены через временный
+  assert-адаптер (не GoogleTest) GCC/Clang -Werror и ASan/UBSan PASS.
+  Полный CI ожидается. View Coordinates и GUI не затронуты.
+
 - `d956195` опубликован (receipt `276a04b5f60847c79e542148e0aa022a`),
   GDI pull подтвердил HEAD. Третий инкремент Coordinates: BasebandFrequency,
   RfFrequency, VirtualFrequency, виртуальный сдвиг, полуоткрытые записанные
