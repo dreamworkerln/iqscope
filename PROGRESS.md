@@ -2,6 +2,20 @@
 
 ## Текущее состояние (2026-12-10)
 
+- Первый инкремент FFT/STFT (ADR-020): FftPlanManager и FftContext,
+  RAII выровненных CF32-буферов, shared live plans (forward/out-of-place
+  ESTIMATE), process-wide planner mutex и new-array execute без общей
+  блокировки вычислений. Проверка N и бюджета двух рабочих буферов;
+  общий бюджет планов/контекстов и пул — позже в Cache/Scheduler.
+  Входной workspace заполняет вызывающий код, выход — borrowed native-order
+  span до следующего execute. Семь GoogleTest сценариев добавлены.
+  Локально GCC/Clang -Werror и Clang ASan/UBSan: 7/7 через временные
+  ABI-объявления FFTW и assert-адаптер с установленной libfftw3f.so.3;
+  официальные headers, GoogleTest и анализаторы отсутствуют, full CI нужен.
+  Следующий инкремент — оконные функции и их характеристики.
+  Предыдущий receipt bb3dfca39d77451bb6db962934d5df39 PUBLISHED,
+  GDI pull подтвердил 05d19d7fa5e202eb623be29e5febed0fe08aa379.
+
 - Full CI `fda1b9b15f5f47ecbe4d0d013ae3405c`, HEAD
   `f9e047175cde8b5f3c06a8bac417ec9b06dbb7b5`, worker hatuncevk — PASS,
   exit 0. SHA-256 пакета и артефактов проверены. GCC/Clang по 96/96,
