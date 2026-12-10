@@ -78,10 +78,11 @@ class SyntheticIqSource final : public IIqDataSource {
         std::shared_ptr<const Bytes> bytes;
     };
 
-    static Segment makeSegment(SampleRange range, SegmentId id, double rate, std::optional<std::int64_t> start) {
-        constexpr std::array<unsigned char, 32> literal{
-            0, 0, 128, 63, 0, 0, 0, 191, 0, 0, 0, 192, 0, 0, 128, 64,
-            0, 0, 0, 0,   0, 0, 128, 63, 0, 0, 0, 64,  0, 0, 128, 191};
+    static Segment makeSegment(SampleRange range, SegmentId id, double rate,
+                               std::optional<std::int64_t> start) {
+        constexpr std::array<unsigned char, 32> literal{0,   0,  128, 63,  0,  0,  0, 191, 0,   0,  0,
+                                                        192, 0,  0,   128, 64, 0,  0, 0,   0,   0,  0,
+                                                        128, 63, 0,   0,   0,  64, 0, 0,   128, 191};
         Bytes bytes{};
         for (std::size_t n = 0; n < bytes.size(); ++n) {
             bytes[n] = static_cast<std::byte>(literal[n]);

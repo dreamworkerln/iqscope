@@ -12,6 +12,7 @@ set_property(CACHE IQSCOPE_SANITIZER PROPERTY STRINGS none address-undefined thr
 
 include(CTest)
 include(cmake/Dependencies.cmake)
+find_package(Threads REQUIRED)
 
 function(iqscope_target_options target)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
@@ -32,10 +33,11 @@ add_library(iqscope_core STATIC
     src/core/io/RawIqFile.cpp
     src/core/io/GqrxFilename.cpp
     src/core/io/SidecarRecording.cpp
+    src/core/logging/LogQueue.cpp
 )
 target_include_directories(iqscope_core PUBLIC include)
 target_compile_definitions(iqscope_core PRIVATE IQSCOPE_VERSION="${PROJECT_VERSION}")
-target_link_libraries(iqscope_core PRIVATE PkgConfig::FFTW3F spdlog::spdlog)
+target_link_libraries(iqscope_core PRIVATE PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
 iqscope_target_options(iqscope_core)
 
 if(IQSCOPE_BUILD_GUI)
@@ -52,14 +54,15 @@ if(IQSCOPE_BUILD_GUI)
 endif()
 
 if(BUILD_TESTING)
-    find_package(Threads REQUIRED)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/io/RawIqFileTest.cpp
         tests/unit/io/SyntheticIqSourceTest.cpp
         tests/unit/io/GqrxFilenameTest.cpp
         tests/unit/io/SidecarRecordingTest.cpp
+        tests/unit/logging/LogQueueTest.cpp
     )
+    target_include_directories(iqscope_tests PRIVATE src/core/logging)
     target_link_libraries(iqscope_tests PRIVATE iqscope_core GTest::gtest_main PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
     iqscope_target_options(iqscope_tests)
     # Run discovery at test time, avoiding instrumented binaries during build.

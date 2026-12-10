@@ -43,7 +43,8 @@ TEST(SyntheticIqSourceTest, GapsAndAdjacentSegmentChangesRejectWholeRead) {
     EXPECT_FALSE(snapshot.segments[1].relativeStartNs.has_value());
     EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{base + 4}, {base + 5}})), ReadError::Discontinuity);
     EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{base + 3}, {base + 7}})), ReadError::Discontinuity);
-    EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{base + 8}, {base + 10}})), ReadError::Discontinuity);
+    EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{base + 8}, {base + 10}})),
+              ReadError::Discontinuity);
     const auto read = source.acquireSamples({{base + 9}, {limit}});
     ASSERT_TRUE(std::holds_alternative<SampleBlock>(read));
     EXPECT_EQ(std::get<SampleBlock>(read).segment().value, 3U);

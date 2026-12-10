@@ -2,6 +2,20 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `7c5a5a6` опубликован, receipt `1bc644630a0148a7a20fb739d33ccd98`.
+  CI `d835c6735d4c4ecda366f0adc2d3f947` — PASS: GCC/Clang 57/58 (один
+  skip по UID), core ASan/UBSan и TSan по 32/32; все шесть новых IO тестов
+  прошли. Clang-tidy/Cppcheck/Lizard PASS, clang-format — неблокирующие
+  23 диагностики в двух файлах; применены оба hunks точного CI diff.
+- Начат ADR-026: фиксированный ring логов, try-lock на producer path,
+  резерв INFO/WARN, счётчики потерь/обрезки/отброшенного backlog, runtime
+  фильтры и отдельный результат Bypass для ERROR/CRITICAL. Восемь GoogleTest
+  добавлены; standalone smoke под GCC/Clang -Werror и ASan/UBSan прошёл
+  (100 конкурентных прогонов по 2000 попыток на каждую сборку).
+  Локально отсутствуют Qt, FFTW, spdlog, GoogleTest и анализаторы; нужен CI
+  для новых тестов, затем spdlog backend, аварийный путь и Qt bridge.
+  ADR-026 не считается завершённым. См. docs/LOGGING.md.
+
 - Согласующая редакция `9a1b771` опубликована (receipt
   `4339259711bc4bb7b72ff433c523c328`). Новый полный CI
   `51aeedad47e84b1cac7c261d21d26b4a` на `9a1b771` — PASS: GCC/Clang
