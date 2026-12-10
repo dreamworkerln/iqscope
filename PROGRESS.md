@@ -2,6 +2,15 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `d956195` опубликован (receipt `276a04b5f60847c79e542148e0aa022a`),
+  GDI pull подтвердил HEAD. Третий инкремент Coordinates: BasebandFrequency,
+  RfFrequency, VirtualFrequency, виртуальный сдвиг, полуоткрытые записанные
+  полосы и отсутствие RF при неизвестном center. Binary64 с явной оговоркой
+  о точности; исходные маркеры не пересчитываются через отображение.
+  Пять GoogleTest добавлены; standalone GCC/Clang -Werror и ASan/UBSan PASS,
+  по 100000 проверок обратных преобразований (center до ±6 GHz, baseband
+  до ±1 MHz, допуск 1e-6 Hz). Полный CI не запускался. Далее физический ROI.
+
 - `281ca64` опубликован (receipt `f6dabd2968614ebabf44181708762d97`),
   GDI pull подтвердил HEAD. Второй инкремент Coordinates: RelativeTime,
   UtcTime, точная рациональная длительность для binary64 Fs, округление

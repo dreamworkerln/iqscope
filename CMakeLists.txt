@@ -31,6 +31,7 @@ add_library(iqscope_core STATIC
     src/core/Version.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
+    src/core/coordinates/FrequencyCoordinates.cpp
     src/core/io/SampleBlock.cpp
     src/core/io/RawIqFile.cpp
     src/core/io/GqrxFilename.cpp
@@ -63,6 +64,7 @@ if(BUILD_TESTING)
         tests/unit/BuildSmokeTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
+        tests/unit/coordinates/FrequencyCoordinatesTest.cpp
         tests/unit/io/RawIqFileTest.cpp
         tests/unit/io/SyntheticIqSourceTest.cpp
         tests/unit/io/GqrxFilenameTest.cpp
