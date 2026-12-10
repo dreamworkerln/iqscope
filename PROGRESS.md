@@ -2,6 +2,14 @@
 
 ## Текущее состояние (2026-12-10)
 
+- Опубликован `9675232` (receipt `ea25536a410f41b7be1d85063d790ffe`),
+  GDI pull подтвердил базу. CI `2fbe0e9efc4e49cbb23f885f3fddd338` на
+  `5f70c8f` — PASS. Начат Coordinates Core: ByteOffset, проверяемые
+  преобразования CF32LE и точный центр окна внутри сегмента, пять GoogleTest.
+  Время, частоты и ROI — следующие инкременты; экранные координаты отложены.
+  AGENTS требует полного Receipt ID в отчёте push. Standalone smoke GCC/Clang
+  с -Werror и ASan/UBSan PASS; GoogleTest и полный CI ещё не выполнены.
+
 - `5705ad4` опубликован (receipt `84318882d4e74cddadc4816e54d0b691`).
 - CI `140dc62b60bb4323ac0696eac8b2c266` на `5705ad4a` — PASS.
 - Уточнён ADR-050: приборы и вычисления независимы от будущей GUI-компоновки.
