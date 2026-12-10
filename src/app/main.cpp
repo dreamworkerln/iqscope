@@ -6,8 +6,8 @@
 #include <QApplication>
 #include <QLabel>
 #include <QMainWindow>
-#include <QString>
 #include <QSettings>
+#include <QString>
 #include <QTimer>
 
 int main(int argc, char* argv[]) {

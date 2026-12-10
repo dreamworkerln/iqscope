@@ -5,8 +5,7 @@
 namespace iqscope::coordinates {
 namespace {
 
-template <typename Frequency>
-std::optional<Frequency> translate(double frequency, double offset) noexcept {
+template <typename Frequency> std::optional<Frequency> translate(double frequency, double offset) noexcept {
     if (!std::isfinite(frequency) || !std::isfinite(offset)) {
         return std::nullopt;
     }
@@ -48,7 +47,7 @@ std::optional<RfFrequency> toRf(BasebandFrequency frequency, const io::Recording
 }
 
 std::optional<BasebandFrequency> toBaseband(RfFrequency frequency,
-                                           const io::RecordingMetadata& metadata) noexcept {
+                                            const io::RecordingMetadata& metadata) noexcept {
     if (!metadata.centerFrequencyHz) {
         return std::nullopt;
     }
@@ -59,7 +58,8 @@ std::optional<VirtualFrequency> toVirtual(BasebandFrequency frequency, VirtualFr
     return translate<VirtualFrequency>(frequency.hz, shift.hz);
 }
 
-std::optional<BasebandFrequency> fromVirtual(VirtualFrequency frequency, VirtualFrequencyShift shift) noexcept {
+std::optional<BasebandFrequency> fromVirtual(VirtualFrequency frequency,
+                                             VirtualFrequencyShift shift) noexcept {
     return translate<BasebandFrequency>(frequency.hz, -shift.hz);
 }
 

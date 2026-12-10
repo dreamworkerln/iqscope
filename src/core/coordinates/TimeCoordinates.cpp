@@ -71,8 +71,8 @@ std::optional<std::uint64_t> durationNs(std::uint64_t whole, bool half, double r
     // Mantissa may be odd; in that case its half-integer threshold depends
     // only on the first discarded bit. Ties round upward.
     const auto twice = division.remainder * 2;
-    const bool roundUp = twice >= mantissa ||
-                         (shift < 0 && twice + 1 == mantissa && numeratorBit(numerator, -shift - 1));
+    const bool roundUp =
+        twice >= mantissa || (shift < 0 && twice + 1 == mantissa && numeratorBit(numerator, -shift - 1));
     if (roundUp && division.quotient == maxUnsigned) {
         return std::nullopt;
     }
@@ -119,7 +119,7 @@ std::optional<RelativeTime> sampleToTime(SamplePosition position, const io::Sign
     }
     const auto duration = durationNs(position.whole.value - segment.range.first.value, position.half,
                                      segment.metadata.sampleRateHz);
-    if (!duration) {
+    if (!duration || !segment.relativeStartNs) {
         return std::nullopt;
     }
     const auto time = addDuration(*segment.relativeStartNs, *duration);

@@ -17,7 +17,14 @@ struct PhysicalRoi {
 };
 
 enum class RoiSampleStatus : std::uint8_t {
-    Available, InvalidSelection, WrongSource, InvalidSnapshot, Evicted, NotYetAvailable, EndOfSource, Gap
+    Available,
+    InvalidSelection,
+    WrongSource,
+    InvalidSnapshot,
+    Evicted,
+    NotYetAvailable,
+    EndOfSource,
+    Gap
 };
 enum class RoiBandStatus : std::uint8_t { NotRequested, NotChecked, Available, OutsideBand, Unavailable };
 

@@ -46,8 +46,8 @@ TEST(TimeCoordinatesTest, ExactInverseDetectsMissingAndAmbiguousTimes) {
 }
 
 TEST(TimeCoordinatesTest, SourceLookupPreservesAnchorAndGaps) {
-    io::SourceSnapshot source{{"source"}, {{102}, {130}}, true,
-                              {segment(1e6), {{2}, {{120}, {130}}, {2e6, std::nullopt}, 20000}}};
+    io::SourceSnapshot source{
+        {"source"}, {{102}, {130}}, true, {segment(1e6), {{2}, {{120}, {130}}, {2e6, std::nullopt}, 20000}}};
     EXPECT_EQ(timeToSample({1000}, source).status, TimeLookupStatus::NoMatch);
     EXPECT_EQ(timeToSample({2000}, source).sample, io::SampleIndex{102});
     EXPECT_EQ(timeToSample({15000}, source).status, TimeLookupStatus::NoMatch);

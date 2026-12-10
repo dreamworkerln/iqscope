@@ -43,9 +43,9 @@ struct RfBand {
 // Coordinate translations, not band-membership tests. Unknown RF center,
 // nonfinite input or nonfinite result produce nullopt. Binary64 rounding applies.
 [[nodiscard]] std::optional<RfFrequency> toRf(BasebandFrequency frequency,
-                                               const io::RecordingMetadata& metadata) noexcept;
+                                              const io::RecordingMetadata& metadata) noexcept;
 [[nodiscard]] std::optional<BasebandFrequency> toBaseband(RfFrequency frequency,
-                                                         const io::RecordingMetadata& metadata) noexcept;
+                                                          const io::RecordingMetadata& metadata) noexcept;
 // Display-only offset relative to original baseband; never changes IQ or FFT.
 [[nodiscard]] std::optional<VirtualFrequency> toVirtual(BasebandFrequency frequency,
                                                         VirtualFrequencyShift shift) noexcept;

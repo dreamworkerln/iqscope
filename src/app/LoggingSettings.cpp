@@ -13,10 +13,10 @@ using logging::Category;
 using logging::Level;
 
 std::optional<Level> parseLevel(const QString& value) {
-    constexpr std::array levels{Level::Trace, Level::Debug, Level::Info, Level::Warn,
+    constexpr std::array levels{Level::Trace, Level::Debug,    Level::Info, Level::Warn,
                                 Level::Error, Level::Critical, Level::Off};
     const std::array names{QStringLiteral("trace"), QStringLiteral("debug"), QStringLiteral("info"),
-                           QStringLiteral("warn"), QStringLiteral("error"), QStringLiteral("critical"),
+                           QStringLiteral("warn"),  QStringLiteral("error"), QStringLiteral("critical"),
                            QStringLiteral("off")};
     const auto normalized = value.trimmed().toLower();
     for (std::size_t i = 0; i < levels.size(); ++i) {
@@ -53,10 +53,11 @@ void applyLogLevels(const QSettings& settings, logging::Logger& logger) {
         warnInvalid(logger, QString::fromLatin1(globalKey));
     }
     logger.setGlobal(global.value_or(Level::Info));
-    const std::array names{QStringLiteral("app"), QStringLiteral("io"), QStringLiteral("fft"),
-                           QStringLiteral("dsp"), QStringLiteral("cache"), QStringLiteral("scheduler"),
-                           QStringLiteral("lod"), QStringLiteral("render"), QStringLiteral("ui"),
-                           QStringLiteral("settings"), QStringLiteral("measurement"), QStringLiteral("demod")};
+    const std::array names{
+        QStringLiteral("app"),      QStringLiteral("io"),          QStringLiteral("fft"),
+        QStringLiteral("dsp"),      QStringLiteral("cache"),       QStringLiteral("scheduler"),
+        QStringLiteral("lod"),      QStringLiteral("render"),      QStringLiteral("ui"),
+        QStringLiteral("settings"), QStringLiteral("measurement"), QStringLiteral("demod")};
     static_assert(names.size() == logging::categoryCount);
     for (std::size_t i = 0; i < names.size(); ++i) {
         const auto key = QStringLiteral("logging/categories/") + names[i];

@@ -8,7 +8,9 @@ namespace iqscope::coordinates {
 namespace {
 
 io::SourceSnapshot recording() {
-    return {{"recording"}, {{10}, {30}}, true,
+    return {{"recording"},
+            {{10}, {30}},
+            true,
             {{{1}, {{0}, {20}}, {2'000'000.0, 868'000'000.0}, 0},
              {{2}, {{20}, {30}}, {1'000'000.0, 868'250'000.0}, std::nullopt}}};
 }
@@ -80,7 +82,9 @@ TEST(PhysicalRoiTest, UnknownBandDoesNotHideKnownOutsideBand) {
 
 TEST(PhysicalRoiTest, MaximumIndicesAndUnknownFrequency) {
     constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
-    const io::SourceSnapshot source{{"large"}, {{maximum - 2}, {maximum}}, true,
+    const io::SourceSnapshot source{{"large"},
+                                    {{maximum - 2}, {maximum}},
+                                    true,
                                     {{{1}, {{maximum - 3}, {maximum}}, {0.0, std::nullopt}, std::nullopt}}};
     const PhysicalRoi roi{source.id, source.available, BasebandBand{{-1.0}, {1.0}}};
     EXPECT_EQ(checkRoi(roi, source).samples, RoiSampleStatus::Available);

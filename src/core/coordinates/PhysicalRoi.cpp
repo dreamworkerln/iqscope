@@ -6,14 +6,22 @@
 namespace iqscope::coordinates {
 namespace {
 
-template <typename Band>
-bool validBand(const Band& band) noexcept {
+template <typename Band> bool validBand(const Band& band) noexcept {
     return std::isfinite(band.first.hz) && std::isfinite(band.end.hz) && band.first.hz < band.end.hz;
 }
 
 bool validSelection(const PhysicalRoi& roi) noexcept {
-    return roi.samples.count() != 0 &&
-           (!roi.band || std::visit([](const auto& band) { return validBand(band); }, *roi.band));
+    if (roi.samples.count() == 0) {
+        return false;
+    }
+    if (!roi.band) {
+        return true;
+    }
+    if (const auto* base = std::get_if<BasebandBand>(&*roi.band)) {
+        return validBand(*base);
+    }
+    const auto* rf = std::get_if<RfBand>(&*roi.band);
+    return rf != nullptr && validBand(*rf);
 }
 
 bool validSnapshot(const io::SourceSnapshot& source) noexcept {
@@ -72,14 +80,18 @@ RoiBandStatus compareBand(const Band& requested, const std::optional<Band>& reco
         return RoiBandStatus::Unavailable;
     }
     return requested.first.hz >= recorded->first.hz && requested.end.hz <= recorded->end.hz
-               ? RoiBandStatus::Available : RoiBandStatus::OutsideBand;
+               ? RoiBandStatus::Available
+               : RoiBandStatus::OutsideBand;
 }
 
 RoiBandStatus segmentBand(const RoiBand& band, const io::RecordingMetadata& metadata) noexcept {
     if (const auto* base = std::get_if<BasebandBand>(&band)) {
         return compareBand(*base, recordedBaseband(metadata));
     }
-    return compareBand(std::get<RfBand>(band), recordedRfBand(metadata));
+    if (const auto* rf = std::get_if<RfBand>(&band)) {
+        return compareBand(*rf, recordedRfBand(metadata));
+    }
+    return RoiBandStatus::Unavailable;
 }
 
 bool intersects(io::SampleRange first, io::SampleRange second) noexcept {
@@ -87,6 +99,9 @@ bool intersects(io::SampleRange first, io::SampleRange second) noexcept {
 }
 
 RoiBandStatus checkBands(const PhysicalRoi& roi, const io::SourceSnapshot& source) noexcept {
+    if (!roi.band) {
+        return RoiBandStatus::NotRequested;
+    }
     auto result = RoiBandStatus::Available;
     for (const auto& segment : source.segments) {
         if (!intersects(roi.samples, segment.range)) {
@@ -110,7 +125,7 @@ RoiAvailability checkRoi(const PhysicalRoi& roi, const io::SourceSnapshot& sourc
     if (samples != RoiSampleStatus::Available) {
         return {samples, RoiBandStatus::NotChecked};
     }
-    return {samples, roi.band ? checkBands(roi, source) : RoiBandStatus::NotRequested};
+    return {samples, checkBands(roi, source)};
 }
 
 } // namespace iqscope::coordinates

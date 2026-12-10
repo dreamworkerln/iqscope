@@ -2,6 +2,15 @@
 
 ## Текущее состояние (2026-12-10)
 
+- CI `600ceea81b3d494483f1254dba946dfd` на `93f97e2`: GCC/Clang
+  96/96 на каждом, format — замечания, tidy — шесть ошибок; затем
+  инфраструктурный сбой DNS. Исправлены явные проверки optional и
+  невыбрасывающий доступ к variant через get_if; применён точный diff
+  clang-format из CI для десяти файлов. Все 22 сценария Coordinates
+  выполнены локально через assert-адаптер GCC/Clang -Werror и ASan/UBSan.
+  Повторная проверка clang-format, clang-tidy и полный CI необходимы;
+  локально инструменты недоступны. Архитектурные контракты не изменены.
+
 - `f9fa944` опубликован (receipt `da3d34a23d42443d96493e2c8c27a953`),
   GDI pull подтвердил HEAD. Четвёртый инкремент Coordinates: PhysicalRoi
   с SourceId, SampleRange и необязательной baseband/RF-полосой; отдельные
