@@ -1,5 +1,7 @@
 #include "iqscope/fft/Spectrum.hpp"
 
+#include "iqscope/fft/FrequencyGrid.hpp"
+
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -23,11 +25,6 @@ double squaredMagnitude(std::complex<float> value) noexcept {
     const double re = value.real();
     const double im = value.imag();
     return re * re + im * im;
-}
-
-std::size_t nativeIndex(std::size_t centered, std::size_t size) noexcept {
-    const auto dc = size / 2;
-    return centered < dc ? size - dc + centered : centered - dc;
 }
 
 void validateSpans(std::size_t size, std::size_t input, std::size_t output) {
@@ -91,7 +88,7 @@ void SpectrumScale::write(std::span<const std::complex<float>> native, SpectrumQ
         throw std::invalid_argument("Unknown spectrum quantity");
     }
     for (std::size_t i = 0; i < fftSize_; ++i) {
-        const double power = squaredMagnitude(native[nativeIndex(i, fftSize_)]);
+        const double power = squaredMagnitude(native[nativeBinIndex(i, fftSize_)]);
         const double value = quantity == SpectrumQuantity::Amplitude ? std::sqrt(power) : power;
         centered[i] = representable(value * scale);
     }
@@ -105,7 +102,7 @@ void SpectrumScale::writePhase(std::span<const std::complex<float>> native, doub
     }
     const double center = static_cast<double>(windowSize_ - 1) / 2.0;
     for (std::size_t i = 0; i < fftSize_; ++i) {
-        const auto value = native[nativeIndex(i, fftSize_)];
+        const auto value = native[nativeBinIndex(i, fftSize_)];
         const double power = squaredMagnitude(value) * powerScale_;
         if (!positiveFinite(power) || power < minTonePower) {
             centered[i] = invalid;
