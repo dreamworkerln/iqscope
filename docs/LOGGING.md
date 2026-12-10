@@ -3,7 +3,7 @@
 Первый инкремент: Qt-free `LogFilter` и `LogQueue` в `src/core/logging`.
 Типы категорий/уровней — `include/iqscope/logging/LogTypes.hpp`.
 Очередь — внутренний компонент явно владеющего `Logger`, не Singleton.
-Файловый backend реализован, интеграция с приложением ещё предстоит.
+Файловый backend и начальная интеграция с Qt реализованы.
 
 ## Политика очереди
 
@@ -59,11 +59,34 @@
   перед уничтожением Logger. Стратегия ограниченного времени выхода процесса
   по ADR-005 остаётся задачей интеграции; thread не отсоединяется.
 
+## Qt bridge и настройки
+
+- `main` владеет Logger, затем QtLogBridge, затем QApplication и окном;
+  обратный порядок разрушения сохраняет Logger до снятия обработчика Qt.
+  Qt требует process-wide callback без userdata: adapter содержит только
+  защищённую невладеющую ссылку. Другие компоненты не используют её как
+  глобальный сервис. Повторная установка отвергается, прежний handler
+  восстанавливается. Shared mutex защищает lifetime при вызовах с workers;
+  снятие обработчика ждёт уже начатые вызовы, включая аварийный I/O.
+- Qt Debug/Info/Warning/Critical/Fatal соответствуют DEBUG/INFO/WARN/ERROR/
+  CRITICAL категории ui; исходная Qt category добавляется в сообщение.
+  Фильтр проверяется до UTF-8 преобразования. Исключения не выходят из
+  callback; аварийная диагностика в stderr. Qt Fatal сохраняет штатное
+  завершение Qt; фильтры Logger продолжают действовать.
+- QSettings (организация и приложение IQScope): `logging/directory`
+  (абсолютный путь или default), `logging/mirrorToStderr` (false),
+  `logging/level` (info), `logging/categories/<category>` (inherit).
+  Уровни: trace/debug/info/warn/error/critical/off. Неверный уровень
+  заменяется default/inherit с предупреждением. Относительный путь
+  заменяется default. `applyLogLevels` можно повторно вызвать на живом
+  Logger; UI настроек и смена каталога без перезапуска не реализованы.
+- Не обещать bounded shutdown при блокирующем I/O: общий процессный
+  механизм ADR-005 и измерения остаются задачей интеграции scheduler.
+
 ## Следующий инкремент
 
-Проверить реальную сборку backend и тесты в GDI CI. Затем Qt message bridge,
-явный lifetime приложения, подключение уровней и пути к настройкам, overhead
-и shutdown measurements. Не добавлять глобальный logger или будущую панель.
+Проверить Qt bridge и настройки в GDI CI, затем Coordinates. Замеры overhead,
+shutdown и пользовательские настройки остаются открытыми задачами.
 
 ## Проверки
 
@@ -81,3 +104,6 @@ normal record и метаданные producer, отказ открытия не
 (100 итераций). Реальная сборка Logger.cpp и GoogleTest ещё не выполнены:
 CMake configure остановился на отсутствии FFTW3f; spdlog и GTest также
 отсутствуют, DNS загрузки закреплённого spdlog недоступен. Требуется полный CI.
+
+Backend CI `140dc62b` на `5705ad4a` — PASS. Новые Qt GoogleTest и сборка
+интеграции требуют CI; локально Qt6/FFTW3f/spdlog отсутствуют.

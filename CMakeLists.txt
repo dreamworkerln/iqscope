@@ -46,6 +46,8 @@ if(IQSCOPE_BUILD_GUI)
     find_package(OpenGL REQUIRED)
     add_executable(iqscope
         src/app/main.cpp
+        src/app/QtLogBridge.cpp
+        src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
         src/app/SidecarFile.cpp
         src/app/RecordingMetadataStore.cpp
@@ -72,6 +74,9 @@ if(BUILD_TESTING)
     gtest_discover_tests(iqscope_tests DISCOVERY_MODE PRE_TEST)
     if(IQSCOPE_BUILD_GUI)
         target_sources(iqscope_tests PRIVATE
+            src/app/QtLogBridge.cpp
+            src/app/LoggingSettings.cpp
+            tests/unit/app/QtLoggingTest.cpp
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
             src/app/RecordingMetadataStore.cpp
