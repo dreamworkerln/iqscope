@@ -15,15 +15,15 @@ std::size_t checkedCapacity(std::size_t capacity) {
     return capacity;
 }
 
-LogRecord makeRecord(Category category, Level level, std::string_view message) {
+} // namespace
+
+LogRecord makeLogRecord(Category category, Level level, std::string_view message) {
     LogRecord record{std::chrono::system_clock::now(), std::this_thread::get_id(), category, level};
     record.length = std::min(message.size(), record.bytes.size());
     record.truncated = record.length < message.size();
     std::copy_n(message.begin(), record.length, record.bytes.begin());
     return record;
 }
-
-} // namespace
 
 LogFilter::LogFilter() {
     for (auto& level : overrides_) {
@@ -76,7 +76,7 @@ EnqueueResult LogQueue::tryPush(Category category, Level level, std::string_view
         return drop(level);
     }
     auto& slot = slots_[(head_ + size_) % slots_.size()];
-    slot = makeRecord(category, level, message);
+    slot = makeLogRecord(category, level, message);
     if (slot.truncated) {
         truncated_.fetch_add(1, std::memory_order_relaxed);
     }

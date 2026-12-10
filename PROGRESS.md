@@ -2,6 +2,17 @@
 
 ## Текущее состояние (2026-12-10)
 
+- `8dca24c` опубликован, receipt `d55236b114614847b7118693de5970e3`;
+  checkout подтверждён перед работой. Второй инкремент ADR-026: Qt-free Logger
+  (явное владение, pimpl), worker очереди, spdlog rotating file 10 MiB/5,
+  XDG path, stderr fallback/mirror, синхронные ERROR/CRITICAL с flush,
+  счётчики ошибок, periodic loss report/flush, остановка без drain. Шесть
+  GoogleTest добавлены, в т.ч. /dev/full и ротация. Повторный standalone
+  queue/record smoke GCC/Clang -Werror и ASan/UBSan PASS (100 итераций).
+  Backend не компилировался локально: FFTW3f/spdlog/GTest отсутствуют,
+  DNS загрузки spdlog недоступен. Полный CI обязателен перед Qt bridge;
+  настройка lifetime/ограниченного выхода и замеры ещё открыты.
+
 - `7c5a5a6` опубликован, receipt `1bc644630a0148a7a20fb739d33ccd98`.
   CI `d835c6735d4c4ecda366f0adc2d3f947` — PASS: GCC/Clang 57/58 (один
   skip по UID), core ASan/UBSan и TSan по 32/32; все шесть новых IO тестов

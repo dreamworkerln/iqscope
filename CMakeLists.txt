@@ -34,6 +34,7 @@ add_library(iqscope_core STATIC
     src/core/io/GqrxFilename.cpp
     src/core/io/SidecarRecording.cpp
     src/core/logging/LogQueue.cpp
+    src/core/logging/Logger.cpp
 )
 target_include_directories(iqscope_core PUBLIC include)
 target_compile_definitions(iqscope_core PRIVATE IQSCOPE_VERSION="${PROJECT_VERSION}")
@@ -61,6 +62,7 @@ if(BUILD_TESTING)
         tests/unit/io/GqrxFilenameTest.cpp
         tests/unit/io/SidecarRecordingTest.cpp
         tests/unit/logging/LogQueueTest.cpp
+        tests/unit/logging/LoggerTest.cpp
     )
     target_include_directories(iqscope_tests PRIVATE src/core/logging)
     target_link_libraries(iqscope_tests PRIVATE iqscope_core GTest::gtest_main PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)

@@ -16,8 +16,6 @@
 
 namespace iqscope::logging {
 
-inline constexpr std::size_t levelCount = static_cast<std::size_t>(Level::Off);
-inline constexpr std::size_t categoryCount = static_cast<std::size_t>(Category::Demod) + 1;
 inline constexpr std::size_t maxLogMessageBytes = 1024;
 
 // Overrides are independent of the global threshold and can be reset at runtime.
@@ -46,11 +44,7 @@ struct LogRecord {
     [[nodiscard]] std::string_view message() const noexcept { return {bytes.data(), length}; }
 };
 
-struct QueueStats {
-    std::array<std::uint64_t, levelCount> dropped{};
-    std::uint64_t truncated{};
-    std::uint64_t discardedAtStop{};
-};
+[[nodiscard]] LogRecord makeLogRecord(Category category, Level level, std::string_view message);
 
 enum class EnqueueResult : std::uint8_t { Queued, Dropped, Stopped, Bypass, Ignored };
 
