@@ -2,6 +2,18 @@
 
 ## Текущее состояние (2026-12-10)
 
+- Второй инкремент FFT/STFT (ADR-022): Window, пять периодических окон,
+  единый генератор коэффициентов float с расчётом S1/S2, coherent gain
+  и ENBW (в бинах реального окна M) по фактическим коэффициентам в double.
+  M=1 — единичное окно для всех типов; M=0, неизвестный тип и превышение
+  бюджета отклоняются. Коэффициенты переиспользуются без пересчёта;
+  FFTW, исходные IQ и GUI не затронуты. Шесть GoogleTest сценариев,
+  локально через assert-адаптер GCC/Clang -Werror и ASan/UBSan 6/6 PASS.
+  Полный CI и статический анализ ещё нужны. GDI pull подтвердил предыдущий
+  backend 57c46d4e76aec3d9b4a7068bb53be64ad26d1516 (receipt
+  9b04131bfcd74b10a69e5932f5a4ce57). Далее спектральные представления,
+  нормировка, частотная сетка и центрирование.
+
 - Первый инкремент FFT/STFT (ADR-020): FftPlanManager и FftContext,
   RAII выровненных CF32-буферов, shared live plans (forward/out-of-place
   ESTIMATE), process-wide planner mutex и new-array execute без общей

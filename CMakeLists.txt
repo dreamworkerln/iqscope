@@ -30,6 +30,7 @@ endfunction()
 add_library(iqscope_core STATIC
     src/core/Version.cpp
     src/core/fft/FftContext.cpp
+    src/core/fft/Window.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
     src/core/coordinates/FrequencyCoordinates.cpp
@@ -65,6 +66,7 @@ if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/fft/FftContextTest.cpp
+        tests/unit/fft/WindowTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
         tests/unit/coordinates/FrequencyCoordinatesTest.cpp
