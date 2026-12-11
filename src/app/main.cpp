@@ -6,9 +6,10 @@
 #include <QApplication>
 #include <QLabel>
 #include <QMainWindow>
+#include <QMetaObject>
 #include <QSettings>
 #include <QString>
-#include <QTimer>
+#include <cstdlib>
 
 int main(int argc, char* argv[]) {
     QSettings settings(QSettings::UserScope, QStringLiteral("IQScope"), QStringLiteral("IQScope"));
@@ -28,8 +29,11 @@ int main(int argc, char* argv[]) {
     window.setCentralWidget(label);
     window.resize(960, 600);
     window.show();
-    if (app.arguments().contains(QStringLiteral("--smoke-test"))) {
-        QTimer::singleShot(0, &app, &QApplication::quit);
+    if (app.arguments().contains(QStringLiteral("--smoke-test")) &&
+        !QMetaObject::invokeMethod(&app, "quit", Qt::QueuedConnection)) {
+        logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                   "Failed to queue application quit for smoke test");
+        return EXIT_FAILURE;
     }
     logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Info, "Viewer started");
     return app.exec();
