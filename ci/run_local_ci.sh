@@ -34,7 +34,8 @@ run_stage() {
         format) source_files | check_format ;;
         tidy)
             cmake --preset clang
-            find src tests -type f -name '*.cpp' -print0 | xargs -0 -r -n 1 clang-tidy -p build/clang
+            find src tests -type f -name '*.cpp' -print0 \
+                | xargs -0 -r -n 1 -P "${IQSCOPE_TIDY_JOBS:-4}" clang-tidy -p build/clang
             ;;
         cppcheck)
             cmake --preset gcc
