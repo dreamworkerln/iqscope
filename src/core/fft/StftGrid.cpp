@@ -6,8 +6,8 @@
 
 namespace iqscope::fft {
 
-StftGrid::StftGrid(io::SampleRange segment, std::uint64_t windowSize, std::uint64_t hopSize)
-    : segment_(segment), windowSize_(windowSize), hopSize_(hopSize) {
+StftGrid::StftGrid(io::SampleRange segment, StftDimensions dimensions)
+    : segment_(segment), windowSize_(dimensions.windowSize), hopSize_(dimensions.hopSize) {
     if (!segment_.valid() || windowSize_ == 0 ||
         windowSize_ > static_cast<std::uint64_t>(std::numeric_limits<int>::max()) || hopSize_ == 0) {
         throw std::invalid_argument("Invalid STFT grid");

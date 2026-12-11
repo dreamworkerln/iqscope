@@ -39,8 +39,8 @@ TEST(StftEngine, FrameMajorMatchesIndependentDftAndOwnsData) {
             std::complex<double> sum{};
             for (std::size_t j = 0; j < 3; ++j) {
                 const auto x = samples.at(row + j);
-                const double angle = -2.0 * std::numbers::pi * (static_cast<double>(k) - 1.0) *
-                                     static_cast<double>(j) / 3.0;
+                const double angle =
+                    -2.0 * std::numbers::pi * (static_cast<double>(k) - 1.0) * static_cast<double>(j) / 3.0;
                 sum += std::complex<double>(x.i, x.q) * static_cast<double>(window.coefficients()[j]) *
                        std::polar(1.0, angle);
             }
@@ -135,8 +135,9 @@ TEST(StftEngine, ReadErrorsAndCancellationDiscardBlock) {
               io::ReadError::Discontinuity);
     std::stop_source stop;
     stop.request_stop();
-    EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(source, request, context, window, stop.get_token())),
-              io::ReadError::Cancelled);
+    EXPECT_EQ(
+        std::get<io::ReadError>(StftEngine::compute(source, request, context, window, stop.get_token())),
+        io::ReadError::Cancelled);
 }
 
 TEST(StftEngine, PsdIntegratesToWindowedPower) {

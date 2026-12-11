@@ -1,5 +1,5 @@
-#include "iqscope/fft/FftContext.hpp"
 #include "iqscope/fft/Spectrum.hpp"
+#include "iqscope/fft/FftContext.hpp"
 
 #include <gtest/gtest.h>
 
@@ -26,16 +26,19 @@ constexpr double fs = 2000.0;
 
 TEST(Spectrum, RejectsInvalidParameters) {
     const Window window(WindowType::Hann, 4, budget);
-    EXPECT_THROW((void)SpectrumScale(window, 3, fs), std::invalid_argument);
-    EXPECT_THROW((void)SpectrumScale(window, 4, 0), std::invalid_argument);
-    EXPECT_THROW((void)SpectrumScale(window, 4, std::numeric_limits<double>::infinity()),
+    EXPECT_THROW((void)SpectrumScale(window, {.fftSize = 3, .sampleRateHz = fs}), std::invalid_argument);
+    EXPECT_THROW((void)SpectrumScale(window, {.fftSize = 4, .sampleRateHz = 0}), std::invalid_argument);
+    const auto infinity = std::numeric_limits<double>::infinity();
+    EXPECT_THROW((void)SpectrumScale(window, {.fftSize = 4, .sampleRateHz = infinity}),
                  std::invalid_argument);
-    const SpectrumScale scale(window, 4, fs);
+    const SpectrumScale scale(window, {.fftSize = 4, .sampleRateHz = fs});
     const std::array<Complex, 4> input{};
     std::array<float, 4> output{};
     std::array<std::uint8_t, 4> mask{};
     EXPECT_THROW(scale.write(input, SpectrumQuantity::Amplitude, std::span<float>(output).first(3)),
                  std::invalid_argument);
+    // Deliberately test rejection of an unnamed, representable enum value.
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     EXPECT_THROW(scale.write(input, static_cast<SpectrumQuantity>(99), output), std::invalid_argument);
     EXPECT_THROW(scale.writePhase(input, -1.0, output, mask), std::invalid_argument);
     EXPECT_THROW(scale.writePhase(input, 0.0, output, std::span<std::uint8_t>(mask).first(3)),
@@ -45,7 +48,7 @@ TEST(Spectrum, RejectsInvalidParameters) {
 TEST(Spectrum, CenteredOddAndEvenOrder) {
     const Window window(WindowType::Rectangular, 1, budget);
     for (const auto size : {1U, 5U, 6U}) {
-        const SpectrumScale scale(window, size, fs);
+        const SpectrumScale scale(window, {.fftSize = size, .sampleRateHz = fs});
         std::vector<Complex> input(size);
         for (std::size_t i = 0; i < size; ++i) {
             input[i] = {static_cast<float>(i + 1), 0.0F};
@@ -75,7 +78,7 @@ TEST(Spectrum, ToneAmplitudeAndPaddingForAllWindows) {
                            Complex{static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
             }
             const auto native = context.execute();
-            const SpectrumScale scale(window, size, fs);
+            const SpectrumScale scale(window, {.fftSize = size, .sampleRateHz = fs});
             std::vector<float> output(size);
             const auto peak = size / 2 - size / 8;
             scale.write(native, SpectrumQuantity::Amplitude, output);
@@ -103,20 +106,23 @@ TEST(Spectrum, PsdIntegralMatchesWeightedEnergy) {
             input[i] = window.coefficients()[i] * Complex{std::sin(index), std::cos(index * 0.3F)};
             energy += static_cast<double>(std::norm(input[i]));
         }
-        const SpectrumScale scale(window, size, fs);
+        const SpectrumScale scale(window, {.fftSize = size, .sampleRateHz = fs});
         std::vector<float> output(size);
         scale.write(context.execute(), SpectrumQuantity::PowerSpectralDensity, output);
-        const double integrated = std::accumulate(output.begin(), output.end(), 0.0) * fs /
-                                  static_cast<double>(size);
+        const double integrated =
+            std::accumulate(output.begin(), output.end(), 0.0) * fs / static_cast<double>(size);
         EXPECT_NEAR(integrated, energy / window.metrics().sumSquares, 0.000001);
     }
 }
 
 TEST(Spectrum, CenterReferencedPhaseAndValidity) {
     const Window window(WindowType::Rectangular, 3, budget);
-    const SpectrumScale scale(window, 5, fs);
-    const std::array<Complex, 5> input{{{0.0F, 0.0F}, {3.0F, 0.0F}, {0.01F, 0.0F},
-                                        {std::numeric_limits<float>::quiet_NaN(), 0.0F}, {3.0F, 0.0F}}};
+    const SpectrumScale scale(window, {.fftSize = 5, .sampleRateHz = fs});
+    const std::array<Complex, 5> input{{{0.0F, 0.0F},
+                                        {3.0F, 0.0F},
+                                        {0.01F, 0.0F},
+                                        {std::numeric_limits<float>::quiet_NaN(), 0.0F},
+                                        {3.0F, 0.0F}}};
     std::array<float, 5> output{};
     std::array<std::uint8_t, 5> valid{};
     scale.writePhase(input, 0.01, output, valid);
@@ -134,9 +140,9 @@ TEST(Spectrum, CenterReferencedPhaseAndValidity) {
 
 TEST(Spectrum, InvalidAndOverflowingBinsAreNotZero) {
     const Window window(WindowType::Rectangular, 1, budget);
-    const SpectrumScale scale(window, 3, fs);
-    const std::array<Complex, 3> input{{{}, {std::numeric_limits<float>::max(), 0.0F},
-                                        {std::numeric_limits<float>::infinity(), 0.0F}}};
+    const SpectrumScale scale(window, {.fftSize = 3, .sampleRateHz = fs});
+    const std::array<Complex, 3> input{
+        {{}, {std::numeric_limits<float>::max(), 0.0F}, {std::numeric_limits<float>::infinity(), 0.0F}}};
     std::array<float, 3> output{};
     scale.write(input, SpectrumQuantity::TonePower, output);
     EXPECT_TRUE(std::isnan(output[0]));

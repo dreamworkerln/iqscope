@@ -17,10 +17,11 @@ using SelectionReadResult = std::variant<SpectrumResult, io::ReadError>;
 // separate from the caller's workspace/window budgets.
 class SelectionFft {
   public:
-    [[nodiscard]] static SelectionReadResult compute(
-        const io::IIqDataSource& source, const coordinates::PhysicalRoi& roi,
-        FftContext& context, const Window& window, SpectrumResult::Quantity quantity,
-        std::size_t payloadBudgetBytes, std::stop_token stop = {});
+    [[nodiscard]] static SelectionReadResult compute(const io::IIqDataSource& source,
+                                                     const coordinates::PhysicalRoi& roi, FftContext& context,
+                                                     const Window& window, SpectrumResult::Quantity quantity,
+                                                     std::size_t payloadBudgetBytes,
+                                                     const std::stop_token& stop = {});
 };
 
 } // namespace iqscope::fft

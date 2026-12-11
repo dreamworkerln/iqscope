@@ -49,9 +49,10 @@ double toDb(double value, double reference, double multiplier) {
 
 } // namespace
 
-SpectrumScale::SpectrumScale(const Window& window, std::size_t fftSize, double sampleRateHz)
-    : windowSize_(window.coefficients().size()), fftSize_(fftSize), amplitudeScale_(0.0),
+SpectrumScale::SpectrumScale(const Window& window, SpectrumDimensions dimensions)
+    : windowSize_(window.coefficients().size()), fftSize_(dimensions.fftSize), amplitudeScale_(0.0),
       powerScale_(0.0), psdScale_(0.0), enbwHz_(0.0), enbwFftBins_(0.0) {
+    const auto sampleRateHz = dimensions.sampleRateHz;
     if (windowSize_ == 0 || fftSize_ < windowSize_ || !positiveFinite(sampleRateHz)) {
         throw std::invalid_argument("Invalid spectrum size or sample rate");
     }
@@ -61,8 +62,8 @@ SpectrumScale::SpectrumScale(const Window& window, std::size_t fftSize, double s
     psdScale_ = (1.0 / metrics.sumSquares) / sampleRateHz;
     enbwHz_ = sampleRateHz * (metrics.sumSquares * powerScale_);
     enbwFftBins_ = static_cast<double>(fftSize_) * (metrics.sumSquares * powerScale_);
-    if (!positiveFinite(amplitudeScale_) || !positiveFinite(powerScale_) ||
-        !positiveFinite(psdScale_) || !positiveFinite(enbwHz_) || !positiveFinite(enbwFftBins_)) {
+    if (!positiveFinite(amplitudeScale_) || !positiveFinite(powerScale_) || !positiveFinite(psdScale_) ||
+        !positiveFinite(enbwHz_) || !positiveFinite(enbwFftBins_)) {
         throw std::domain_error("Unrepresentable spectrum normalization");
     }
 }
@@ -101,6 +102,7 @@ void SpectrumScale::writePhase(std::span<const std::complex<float>> native, doub
         throw std::invalid_argument("Invalid phase mask or power threshold");
     }
     const double center = static_cast<double>(windowSize_ - 1) / 2.0;
+    const auto dc = fftSize_ / 2;
     for (std::size_t i = 0; i < fftSize_; ++i) {
         const auto value = native[nativeBinIndex(i, fftSize_)];
         const double power = squaredMagnitude(value) * powerScale_;
@@ -109,7 +111,7 @@ void SpectrumScale::writePhase(std::span<const std::complex<float>> native, doub
             valid[i] = 0;
             continue;
         }
-        const double bin = static_cast<double>(i) - static_cast<double>(fftSize_ / 2);
+        const double bin = static_cast<double>(i) - static_cast<double>(dc);
         const double angle = std::atan2(static_cast<double>(value.imag()), static_cast<double>(value.real()));
         const double shift = 2.0 * std::numbers::pi * bin * center / static_cast<double>(fftSize_);
         double phase = std::remainder(angle + shift, 2.0 * std::numbers::pi);

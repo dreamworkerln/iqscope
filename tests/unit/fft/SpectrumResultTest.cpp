@@ -27,10 +27,11 @@ constexpr std::size_t budget = 1024;
 TEST(FrequencyGrid, EvenOddAndSingleBin) {
     for (const auto n : {1U, 5U, 6U}) {
         const FrequencyGrid grid(n, {1200.0, 1000000.0});
-        EXPECT_EQ(grid.baseband(n / 2).hz, 0.0);
+        const auto dc = n / 2;
+        EXPECT_EQ(grid.baseband(dc).hz, 0.0);
         for (std::size_t i = 0; i < n; ++i) {
-            const double expected = (static_cast<double>(i) - static_cast<double>(n / 2)) * 1200.0 /
-                                    static_cast<double>(n);
+            const double expected =
+                (static_cast<double>(i) - static_cast<double>(dc)) * 1200.0 / static_cast<double>(n);
             EXPECT_NEAR(grid.baseband(i).hz, expected, 1e-10);
             EXPECT_EQ(grid.rf(i), std::optional<coordinates::RfFrequency>{{1000000.0 + expected}});
             EXPECT_EQ(nativeBinIndex(i, n), (i + (n + 1) / 2) % n);
@@ -80,8 +81,9 @@ TEST(SpectrumResult, RejectsCrossSegmentAndInsufficientBudget) {
                  std::invalid_argument);
     EXPECT_THROW((void)SpectrumResult({"s"}, segment, {{10}, {12}}, window, native, std::monostate{}, 31),
                  std::length_error);
-    EXPECT_THROW((void)SpectrumResult({"s"}, segment, {{10}, {12}}, window, native,
-                                      SpectrumQuantity::TonePower, 15), std::length_error);
+    EXPECT_THROW(
+        (void)SpectrumResult({"s"}, segment, {{10}, {12}}, window, native, SpectrumQuantity::TonePower, 15),
+        std::length_error);
 }
 
 TEST(SpectrumResult, ExactCenterBeyondDoubleIntegerRange) {

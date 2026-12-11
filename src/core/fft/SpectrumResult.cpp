@@ -6,14 +6,14 @@
 namespace iqscope::fft {
 namespace {
 
-SpectrumMetadata makeMetadata(io::SourceId source, const io::SignalSegment& segment,
-                              io::SampleRange samples, const Window& window, std::size_t fftSize) {
+SpectrumMetadata makeMetadata(io::SourceId source, const io::SignalSegment& segment, io::SampleRange samples,
+                              const Window& window, std::size_t fftSize) {
     const auto center = coordinates::windowCenter(samples, segment.range);
     if (!center || samples.count() != window.coefficients().size() || fftSize < samples.count()) {
         throw std::invalid_argument("Spectrum requires a complete real window within one segment");
     }
-    return {std::move(source), segment.id, samples, *center, FrequencyGrid(fftSize, segment.metadata),
-            window.type(), window.metrics()};
+    return {std::move(source), segment.id,      samples, *center, FrequencyGrid(fftSize, segment.metadata),
+            window.type(),     window.metrics()};
 }
 
 } // namespace
@@ -27,7 +27,8 @@ SpectrumResult::SpectrumResult(io::SourceId source, const io::SignalSegment& seg
         if (native.size() > payloadBudgetBytes / sizeof(float)) {
             throw std::length_error("Spectrum payload exceeds budget");
         }
-        const SpectrumScale scale(window, native.size(), segment.metadata.sampleRateHz);
+        const SpectrumScale scale(window,
+                                  {.fftSize = native.size(), .sampleRateHz = segment.metadata.sampleRateHz});
         auto& output = bins_.emplace<std::vector<float>>(native.size());
         scale.write(native, *real, output);
     } else {

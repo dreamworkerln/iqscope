@@ -55,7 +55,7 @@ class StftEngine {
   public:
     [[nodiscard]] static StftReadResult compute(const io::IIqDataSource& source, const StftRequest& request,
                                                 FftContext& context, const Window& window,
-                                                std::stop_token stop = {});
+                                                const std::stop_token& stop = {});
 };
 
 } // namespace iqscope::fft

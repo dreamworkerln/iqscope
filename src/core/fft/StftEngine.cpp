@@ -6,11 +6,10 @@
 namespace iqscope::fft {
 namespace {
 
-std::size_t payloadElements(StftFrameRange frames, std::size_t bins,
-                            SpectrumResult::Quantity quantity, std::size_t budget) {
-    const auto elementSize = std::holds_alternative<SpectrumQuantity>(quantity)
-                                 ? sizeof(float)
-                                 : sizeof(std::complex<float>);
+std::size_t payloadElements(StftFrameRange frames, std::size_t bins, SpectrumResult::Quantity quantity,
+                            std::size_t budget) {
+    const auto elementSize =
+        std::holds_alternative<SpectrumQuantity>(quantity) ? sizeof(float) : sizeof(std::complex<float>);
     if (frames.count() > budget / elementSize / bins) {
         throw std::length_error("STFT payload exceeds budget");
     }
@@ -26,8 +25,7 @@ void fillInput(FftContext& context, const Window& window, const io::SampleBlock&
     }
 }
 
-void writeComplex(std::span<const std::complex<float>> native,
-                  std::span<std::complex<float>> output) {
+void writeComplex(std::span<const std::complex<float>> native, std::span<std::complex<float>> output) {
     for (std::size_t i = 0; i < native.size(); ++i) {
         output[i] = native[nativeBinIndex(i, native.size())];
     }
@@ -79,18 +77,18 @@ void StftBlock::writeFrame(std::size_t offset, std::span<const std::complex<floa
 }
 
 StftReadResult StftEngine::compute(const io::IIqDataSource& source, const StftRequest& request,
-                                  FftContext& context, const Window& window, std::stop_token stop) {
+                                   FftContext& context, const Window& window, const std::stop_token& stop) {
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
     const auto n = context.size();
-    const StftGrid grid(request.segment.range, n, request.hopSize);
+    const StftGrid grid(request.segment.range, {.windowSize = n, .hopSize = request.hopSize});
     const auto frames = request.frames;
     if (window.coefficients().size() != n || frames.count() == 0 || frames.end > grid.frameCount()) {
         return io::ReadError::InvalidRange;
     }
     const auto elements = payloadElements(frames, n, request.quantity, request.payloadBudgetBytes);
-    const SpectrumScale scale(window, n, request.segment.metadata.sampleRateHz);
+    const SpectrumScale scale(window, {.fftSize = n, .sampleRateHz = request.segment.metadata.sampleRateHz});
     StftBlock block({request.source, request.segment.id, grid, frames,
                      FrequencyGrid(n, request.segment.metadata), window.type(), window.metrics()},
                     request.quantity, elements);

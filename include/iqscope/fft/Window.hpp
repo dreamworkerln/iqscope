@@ -1,12 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <vector>
 
 namespace iqscope::fft {
 
-enum class WindowType { Rectangular, Hann, Hamming, Blackman, BlackmanHarris };
+enum class WindowType : std::uint8_t { Rectangular, Hann, Hamming, Blackman, BlackmanHarris };
 
 struct WindowMetrics {
     double sum;

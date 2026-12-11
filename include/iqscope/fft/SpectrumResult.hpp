@@ -29,8 +29,8 @@ class SpectrumResult {
 
     // monostate requests complex coefficients instead of a real quantity.
     SpectrumResult(io::SourceId source, const io::SignalSegment& segment, io::SampleRange samples,
-                   const Window& window, std::span<const std::complex<float>> native,
-                   Quantity quantity, std::size_t payloadBudgetBytes);
+                   const Window& window, std::span<const std::complex<float>> native, Quantity quantity,
+                   std::size_t payloadBudgetBytes);
 
     [[nodiscard]] const SpectrumMetadata& metadata() const noexcept;
     [[nodiscard]] Quantity quantity() const noexcept;

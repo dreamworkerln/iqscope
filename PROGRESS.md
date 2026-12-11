@@ -2,6 +2,22 @@
 
 ## Текущее состояние (2026-12-11)
 
+- Full CI 6925efac80364023947bc58e09953dde, HEAD
+  534e704928e8c259f3676b12d2152b7375069e0d, worker hatuncevk, FAIL:
+  GCC/Clang stages PASS (147 registered tests, permission test skipped in CI);
+  format reported 72 diagnostics, tidy 15 unique diagnostics. Later stages
+  not reached. Applied exact CI formatting patch, explicit uint8_t enums,
+  const-reference synchronous stop tokens, named SpectrumDimensions and
+  StftDimensions, named test arguments and widened signed bin arithmetic.
+  Integral DC index preserved before floating conversion; two deliberately
+  invalid enum tests retained with narrowly scoped NOLINTNEXTLINE and comment.
+  No changes to global analyzer settings. Local GCC/Clang -Werror and
+  Clang ASan/UBSan each PASS 51/51 with real FFTW3f and temporary ABI/assert
+  adapter. git diff --check PASS; format/tidy binaries unavailable locally,
+  exact formatting of new edits and all static checks require repeat Full CI.
+  GDI pull confirmed previous published HEAD before commit. FFT/STFT remains
+  open until successful Full CI.
+
 - Восьмой инкремент FFT/STFT: по согласованию реализован SelectionFft Core
   (ADR-053) до Cache/Scheduler. Синхронный API принимает временной PhysicalRoi,
   проверяет snapshot, источник, покрытие одного сегмента, размеры M/N,

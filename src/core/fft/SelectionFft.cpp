@@ -25,10 +25,10 @@ io::ReadError readError(coordinates::RoiSampleStatus status) {
 
 } // namespace
 
-SelectionReadResult SelectionFft::compute(
-    const io::IIqDataSource& source, const coordinates::PhysicalRoi& roi,
-    FftContext& context, const Window& window, SpectrumResult::Quantity quantity,
-    std::size_t payloadBudgetBytes, std::stop_token stop) {
+SelectionReadResult SelectionFft::compute(const io::IIqDataSource& source,
+                                          const coordinates::PhysicalRoi& roi, FftContext& context,
+                                          const Window& window, SpectrumResult::Quantity quantity,
+                                          std::size_t payloadBudgetBytes, const std::stop_token& stop) {
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
@@ -60,15 +60,14 @@ SelectionReadResult SelectionFft::compute(
             throw std::invalid_argument("Unknown spectrum quantity");
         }
     }
-    const auto elementSize = std::holds_alternative<SpectrumQuantity>(quantity)
-                                 ? sizeof(float)
-                                 : sizeof(std::complex<float>);
+    const auto elementSize =
+        std::holds_alternative<SpectrumQuantity>(quantity) ? sizeof(float) : sizeof(std::complex<float>);
     if (n > payloadBudgetBytes / elementSize) {
         throw std::length_error("Selection FFT payload exceeds budget");
     }
     // Validate physical grid and normalization before reading or executing.
     const FrequencyGrid frequency(n, segment->metadata);
-    const SpectrumScale scale(window, n, frequency.metadata().sampleRateHz);
+    const SpectrumScale scale(window, {.fftSize = n, .sampleRateHz = frequency.metadata().sampleRateHz});
     (void)scale;
     const auto read = source.acquireSamples(roi.samples, stop);
     if (const auto* error = std::get_if<io::ReadError>(&read)) {
@@ -95,8 +94,7 @@ SelectionReadResult SelectionFft::compute(
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
-    SpectrumResult result(roi.source, *segment, roi.samples, window, native, quantity,
-                          payloadBudgetBytes);
+    SpectrumResult result(roi.source, *segment, roi.samples, window, native, quantity, payloadBudgetBytes);
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }

@@ -12,7 +12,7 @@ using iqscope::fft::StftGrid;
 using iqscope::io::SampleRange;
 
 TEST(StftGrid, OverlapAndExactCenters) {
-    const StftGrid grid({{100}, {120}}, 6, 4);
+    const StftGrid grid({{100}, {120}}, {.windowSize = 6, .hopSize = 4});
     EXPECT_EQ(grid.frameCount(), 4U);
     EXPECT_EQ(grid.segment(), (SampleRange{{100}, {120}}));
     EXPECT_EQ(grid.windowSize(), 6U);
@@ -21,13 +21,13 @@ TEST(StftGrid, OverlapAndExactCenters) {
     EXPECT_EQ(grid.frameSamples(3), (SampleRange{{112}, {118}}));
     EXPECT_EQ(grid.frameCenter(3), (SamplePosition{{114}, true}));
     EXPECT_THROW((void)grid.frameSamples(4), std::out_of_range);
-    const StftGrid odd({{100}, {120}}, 5, 5);
+    const StftGrid odd({{100}, {120}}, {.windowSize = 5, .hopSize = 5});
     EXPECT_EQ(odd.frameCenter(3), (SamplePosition{{117}, false}));
     EXPECT_EQ(odd.frameSamples(3).end.value, 120U);
 }
 
 TEST(StftGrid, SparseGapsAndSegmentTail) {
-    const StftGrid grid({{100}, {130}}, 4, 10);
+    const StftGrid grid({{100}, {130}}, {.windowSize = 4, .hopSize = 10});
     EXPECT_TRUE(grid.sparse());
     EXPECT_EQ(grid.frameCount(), 3U);
     EXPECT_EQ(grid.intersecting({{104}, {110}}).count(), 0U);
@@ -37,7 +37,7 @@ TEST(StftGrid, SparseGapsAndSegmentTail) {
 }
 
 TEST(StftGrid, QueriesPreserveFullWindowsAndOrigin) {
-    const StftGrid grid({{100}, {120}}, 6, 4);
+    const StftGrid grid({{100}, {120}}, {.windowSize = 6, .hopSize = 4});
     EXPECT_EQ(grid.intersecting({{105}, {109}}), (StftFrameRange{0, 3}));
     EXPECT_EQ(grid.containedIn({{105}, {109}}).count(), 0U);
     EXPECT_EQ(grid.containedIn({{105}, {119}}), (StftFrameRange{2, 4}));
@@ -48,12 +48,12 @@ TEST(StftGrid, QueriesPreserveFullWindowsAndOrigin) {
 }
 
 TEST(StftGrid, ShortEmptyAndGrowingSegments) {
-    const StftGrid empty({{8}, {8}}, 4, 1);
-    const StftGrid shortGrid({{8}, {11}}, 4, 1);
+    const StftGrid empty({{8}, {8}}, {.windowSize = 4, .hopSize = 1});
+    const StftGrid shortGrid({{8}, {11}}, {.windowSize = 4, .hopSize = 1});
     EXPECT_EQ(empty.frameCount(), 0U);
     EXPECT_EQ(shortGrid.frameCount(), 0U);
     EXPECT_THROW((void)shortGrid.frameCenter(0), std::out_of_range);
-    const StftGrid grid({{8}, {30}}, 4, 3);
+    const StftGrid grid({{8}, {30}}, {.windowSize = 4, .hopSize = 3});
     EXPECT_EQ(grid.containedIn({{8}, {11}}).count(), 0U);
     EXPECT_EQ(grid.containedIn({{8}, {12}}), (StftFrameRange{0, 1}));
     EXPECT_EQ(grid.containedIn({{8}, {15}}), (StftFrameRange{0, 2}));
@@ -61,12 +61,12 @@ TEST(StftGrid, ShortEmptyAndGrowingSegments) {
 
 TEST(StftGrid, MaximumCoordinatesAndHop) {
     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
-    const StftGrid grid({{0}, {max}}, 1, 1);
+    const StftGrid grid({{0}, {max}}, {.windowSize = 1, .hopSize = 1});
     EXPECT_EQ(grid.frameCount(), max);
     EXPECT_EQ(grid.frameSamples(max - 1), (SampleRange{{max - 1}, {max}}));
     EXPECT_EQ(grid.intersecting({{max - 1}, {max}}), (StftFrameRange{max - 1, max}));
     EXPECT_EQ(grid.containedIn({{0}, {max}}), (StftFrameRange{0, max}));
-    const StftGrid sparse({{max - 20}, {max}}, 4, max);
+    const StftGrid sparse({{max - 20}, {max}}, {.windowSize = 4, .hopSize = max});
     EXPECT_EQ(sparse.frameCount(), 1U);
     EXPECT_EQ(sparse.frameCenter(0), (SamplePosition{{max - 19}, true}));
     EXPECT_EQ(sparse.intersecting({{max - 1}, {max}}).count(), 0U);
@@ -74,12 +74,13 @@ TEST(StftGrid, MaximumCoordinatesAndHop) {
 }
 
 TEST(StftGrid, RejectsInvalidParameters) {
-    EXPECT_THROW((void)StftGrid({{4}, {3}}, 1, 1), std::invalid_argument);
-    EXPECT_THROW((void)StftGrid({{0}, {3}}, 0, 1), std::invalid_argument);
-    EXPECT_THROW((void)StftGrid({{0}, {3}}, 1, 0), std::invalid_argument);
-    EXPECT_THROW((void)StftGrid({{0}, {3}}, std::numeric_limits<std::uint64_t>::max(), 1),
+    EXPECT_THROW((void)StftGrid({{4}, {3}}, {.windowSize = 1, .hopSize = 1}), std::invalid_argument);
+    EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = 0, .hopSize = 1}), std::invalid_argument);
+    EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = 1, .hopSize = 0}), std::invalid_argument);
+    const auto max = std::numeric_limits<std::uint64_t>::max();
+    EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = max, .hopSize = 1}),
                  std::invalid_argument);
-    const StftGrid grid({{0}, {10}}, 1, 1);
+    const StftGrid grid({{0}, {10}}, {.windowSize = 1, .hopSize = 1});
     EXPECT_THROW((void)grid.intersecting({{2}, {1}}), std::invalid_argument);
     EXPECT_THROW((void)grid.containedIn({{2}, {1}}), std::invalid_argument);
 }
@@ -88,7 +89,7 @@ TEST(StftGrid, RejectsInvalidParameters) {
 TEST(StftGrid, ExhaustiveSmallGridQueries) {
     for (std::uint64_t size = 1; size <= 8; ++size) {
         for (std::uint64_t hop = 1; hop <= 10; ++hop) {
-            const StftGrid grid({{3}, {17}}, size, hop);
+            const StftGrid grid({{3}, {17}}, {.windowSize = size, .hopSize = hop});
             for (std::uint64_t first = 0; first <= 19; ++first) {
                 for (std::uint64_t end = first; end <= 19; ++end) {
                     const auto overlap = grid.intersecting({{first}, {end}});

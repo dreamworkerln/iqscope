@@ -9,13 +9,18 @@
 
 namespace iqscope::fft {
 
-enum class SpectrumQuantity { Amplitude, TonePower, PowerSpectralDensity };
+enum class SpectrumQuantity : std::uint8_t { Amplitude, TonePower, PowerSpectralDensity };
+
+struct SpectrumDimensions {
+    std::size_t fftSize;
+    double sampleRateHz;
+};
 
 // Normalization for an unscaled forward complex DFT. M comes from the real
 // window; N comes from the FFT, including intentional zero padding.
 class SpectrumScale {
   public:
-    SpectrumScale(const Window& window, std::size_t fftSize, double sampleRateHz);
+    SpectrumScale(const Window& window, SpectrumDimensions dimensions);
 
     [[nodiscard]] double enbwHz() const noexcept;
     [[nodiscard]] double enbwFftBins() const noexcept;

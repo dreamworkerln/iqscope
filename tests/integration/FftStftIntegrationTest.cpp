@@ -28,8 +28,8 @@
 #include <span>
 #include <stdexcept>
 #include <system_error>
-#include <vector>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 using namespace iqscope::fft;
@@ -68,9 +68,7 @@ class IqFixture {
     IqFixture(const IqFixture&) = delete;
     IqFixture& operator=(const IqFixture&) = delete;
 
-    [[nodiscard]] io::RawIqFile open() const {
-        return io::openRawIqFile(path_, {"integration"}, {fs, rf});
-    }
+    [[nodiscard]] io::RawIqFile open() const { return io::openRawIqFile(path_, {"integration"}, {fs, rf}); }
     [[nodiscard]] std::vector<char> bytes() const {
         std::ifstream in(path_, std::ios::binary);
         if (!in) {
@@ -89,10 +87,15 @@ class IqFixture {
     std::filesystem::path path_;
 };
 
-Complex tone(std::size_t index, int bin, float amplitude = 0.5F) {
-    const auto angle = 2.0 * std::numbers::pi * static_cast<double>(index) *
-                       static_cast<double>(bin) / static_cast<double>(n);
-    return amplitude * Complex{static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
+struct TonePosition {
+    std::size_t index;
+    int bin;
+};
+
+Complex tone(TonePosition position) {
+    const auto angle = 2.0 * std::numbers::pi * static_cast<double>(position.index) *
+                       static_cast<double>(position.bin) / static_cast<double>(n);
+    return 0.5F * Complex{static_cast<float>(std::cos(angle)), static_cast<float>(std::sin(angle))};
 }
 
 StftRequest request(const io::IIqDataSource& source, std::uint64_t hop, StftFrameRange frames) {
@@ -100,17 +103,22 @@ StftRequest request(const io::IIqDataSource& source, std::uint64_t hop, StftFram
     return {snapshot.id, snapshot.segments.at(0), hop, frames, SpectrumQuantity::TonePower, budget};
 }
 
-void checkPeak(const StftBlock& block, std::size_t row, std::size_t expected, float power) {
-    const auto bins = block.realBins().subspan(row * n, n);
-    EXPECT_EQ(static_cast<std::size_t>(std::ranges::max_element(bins) - bins.begin()), expected);
-    EXPECT_NEAR(bins[expected], power, 1e-5F);
+struct ExpectedPeak {
+    std::size_t row;
+    std::size_t bin;
+};
+
+void checkPeak(const StftBlock& block, ExpectedPeak peak, float power) {
+    const auto bins = block.realBins().subspan(peak.row * n, n);
+    EXPECT_EQ(static_cast<std::size_t>(std::ranges::max_element(bins) - bins.begin()), peak.bin);
+    EXPECT_NEAR(bins[peak.bin], power, 1e-5F);
 }
 
 TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {
     std::array<Complex, 4 * n + 3> samples{};
     constexpr std::array frequencies{-5, 6, -5, 6};
     for (std::size_t i = 0; i < 4 * n; ++i) {
-        samples[i] = tone(i, frequencies[i / n]);
+        samples[i] = tone({.index = i, .bin = frequencies[i / n]});
     }
     const IqFixture file(samples);
     const auto before = file.bytes();
@@ -124,13 +132,13 @@ TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {
     EXPECT_EQ(block.metadata().grid.frameCount(), 4U);
     EXPECT_EQ(block.realBins().size(), 4 * n);
     for (std::size_t row = 0; row < frequencies.size(); ++row) {
-        const auto k = static_cast<std::size_t>(16 + frequencies[row]);
-        checkPeak(block, row, k, 0.25F);
+        const auto k = static_cast<std::size_t>(std::int64_t{16} + frequencies[row]);
+        checkPeak(block, {.row = row, .bin = k}, 0.25F);
         EXPECT_EQ(block.metadata().frequency.rf(k),
                   std::optional<iqscope::coordinates::RfFrequency>{{rf + 1000.0 * frequencies[row]}});
         EXPECT_EQ(iqscope::coordinates::sampleToTime(block.metadata().grid.frameCenter(row), job.segment),
-                  std::optional<iqscope::coordinates::RelativeTime>{{
-                      static_cast<std::int64_t>(row) * 1000000 + 484375}});
+                  std::optional<iqscope::coordinates::RelativeTime>{
+                      {static_cast<std::int64_t>(row) * 1000000 + 484375}});
     }
     job.frames = {4, 5};
     EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(*recording.source, job, context, window)),
@@ -141,18 +149,18 @@ TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {
 TEST(FftStftIntegration, SparseSamplingCanMissShortBurst) {
     std::array<Complex, 5 * n> samples{};
     for (std::size_t i = n; i < 2 * n; ++i) {
-        samples[i] = tone(i, 4);
+        samples[i] = tone({.index = i, .bin = 4});
     }
     const IqFixture file(samples);
     const auto recording = file.open();
     FftPlanManager manager;
     FftContext context(manager, n, budget);
     const Window window(WindowType::Rectangular, n, budget);
-    const auto dense = StftEngine::compute(*recording.source, request(*recording.source, n, {0, 5}),
-                                          context, window);
-    const auto sparse = StftEngine::compute(*recording.source, request(*recording.source, 2 * n, {0, 3}),
-                                           context, window);
-    checkPeak(std::get<StftBlock>(dense), 1, 20, 0.25F);
+    const auto dense =
+        StftEngine::compute(*recording.source, request(*recording.source, n, {0, 5}), context, window);
+    const auto sparse =
+        StftEngine::compute(*recording.source, request(*recording.source, 2 * n, {0, 3}), context, window);
+    checkPeak(std::get<StftBlock>(dense), {.row = 1, .bin = 20}, 0.25F);
     const auto& block = std::get<StftBlock>(sparse);
     EXPECT_TRUE(block.metadata().grid.sparse());
     EXPECT_EQ(block.metadata().grid.frameSamples(1).first.value, 2 * n);
@@ -228,7 +236,8 @@ TEST(FftStftIntegration, SegmentRatesAndLargeCoordinates) {
         const auto& meta = std::get<StftBlock>(result).metadata();
         EXPECT_EQ(meta.frequency.spacingHz(), rates[i] / 2.0);
         EXPECT_EQ(meta.segment, segment.id);
-        EXPECT_EQ(meta.grid.frameCenter(0), (iqscope::coordinates::SamplePosition{segment.range.first, true}));
+        EXPECT_EQ(meta.grid.frameCenter(0),
+                  (iqscope::coordinates::SamplePosition{segment.range.first, true}));
         EXPECT_EQ(meta.frequency.rf(1), centers.at(i));
     }
     // Extending stale caller metadata cannot make the source return a frame
@@ -244,7 +253,7 @@ TEST(FftStftIntegration, SparseRawFileAt64BitSampleOffset) {
     constexpr std::uint64_t first = 5ULL * 1024 * 1024 * 1024;
     std::array<Complex, n> samples{};
     for (std::size_t i = 0; i < samples.size(); ++i) {
-        samples[i] = tone(i, -5);
+        samples[i] = tone({.index = i, .bin = -5});
     }
     const IqFixture file(samples, first);
     const auto recording = file.open();
@@ -256,7 +265,7 @@ TEST(FftStftIntegration, SparseRawFileAt64BitSampleOffset) {
     const auto job = request(*recording.source, n, {frame, frame + 1});
     const auto result = StftEngine::compute(*recording.source, job, context, window);
     const auto& block = std::get<StftBlock>(result);
-    checkPeak(block, 0, 11, 0.25F);
+    checkPeak(block, {.row = 0, .bin = 11}, 0.25F);
     EXPECT_EQ(block.metadata().grid.frameSamples(frame), (io::SampleRange{{first}, {first + n}}));
     EXPECT_EQ(block.metadata().grid.frameCenter(frame),
               (iqscope::coordinates::SamplePosition{{first + 15}, true}));
@@ -284,8 +293,8 @@ TEST(FftStftIntegration, NoisePsdIntegratesToKnownPowerForAllWindows) {
         const auto& block = std::get<StftBlock>(result);
         for (std::size_t row = 0; row < 4; ++row) {
             const auto bins = block.realBins().subspan(row * n, n);
-            const double integral = std::accumulate(bins.begin(), bins.end(), 0.0) *
-                                    block.metadata().frequency.spacingHz();
+            const double integral =
+                std::accumulate(bins.begin(), bins.end(), 0.0) * block.metadata().frequency.spacingHz();
             // Every real sample has |IQ|^2=0.5, independent of random sign
             // and of the window's weights. This is an analytical reference.
             EXPECT_NEAR(integral, 0.5, 1e-6);
@@ -302,8 +311,8 @@ TEST(FftStftIntegration, DamagedIqDoesNotBecomeSilence) {
     FftPlanManager manager;
     FftContext context(manager, n, budget);
     const Window window(WindowType::Rectangular, n, budget);
-    const auto result = StftEngine::compute(*recording.source, request(*recording.source, n, {0, 3}),
-                                           context, window);
+    const auto result =
+        StftEngine::compute(*recording.source, request(*recording.source, n, {0, 3}), context, window);
     const auto bins = std::get<StftBlock>(result).realBins();
     for (const auto power : bins.first(n)) {
         EXPECT_EQ(power, 0.0F);
@@ -317,7 +326,7 @@ TEST(FftStftIntegration, DamagedIqDoesNotBecomeSilence) {
 TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
     std::array<Complex, 3 * n> samples{};
     for (std::size_t i = 0; i < samples.size(); ++i) {
-        samples[i] = tone(i, -4);
+        samples[i] = tone({.index = i, .bin = -4});
     }
     const IqFixture file(samples);
     const auto before = file.bytes();
@@ -330,7 +339,7 @@ TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
         FftContext context(manager, size, budget);
         std::ranges::fill(context.input(), Complex{123.0F, -456.0F});
         const auto computed = SelectionFft::compute(*recording.source, {snapshot.id, roi, std::nullopt},
-                                                   context, window, SpectrumQuantity::Amplitude, budget);
+                                                    context, window, SpectrumQuantity::Amplitude, budget);
         const auto& result = std::get<SpectrumResult>(computed);
         EXPECT_NEAR(result.realBins()[size / 2 - size / 8], 0.5F, 1e-6F);
         EXPECT_EQ(result.metadata().samples, roi);
@@ -355,12 +364,12 @@ TEST(FftStftIntegration, SelectionRejectsInvalidCoverageAndBudget) {
     EXPECT_EQ(std::get<io::ReadError>(run({{base + 8}, {base + 12}})), io::ReadError::EndOfSource);
     EXPECT_EQ(std::get<io::ReadError>(run({{base}, {base + 3}})), io::ReadError::InvalidRange);
     EXPECT_THROW((void)run({{base}, {base + 4}}, 31), std::length_error);
-    const auto wrong = SelectionFft::compute(source, {{"other"}, {{base}, {base + 4}}, std::nullopt},
-                                            context, window, SpectrumQuantity::Amplitude, budget);
+    const auto wrong = SelectionFft::compute(source, {{"other"}, {{base}, {base + 4}}, std::nullopt}, context,
+                                             window, SpectrumQuantity::Amplitude, budget);
     EXPECT_EQ(std::get<io::ReadError>(wrong), io::ReadError::InvalidRange);
-    const auto band = SelectionFft::compute(source, {{"synthetic"}, {{base}, {base + 4}},
-                                          iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
-                                          context, window, SpectrumQuantity::Amplitude, budget);
+    const auto band = SelectionFft::compute(
+        source, {{"synthetic"}, {{base}, {base + 4}}, iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
+        context, window, SpectrumQuantity::Amplitude, budget);
     EXPECT_EQ(std::get<io::ReadError>(band), io::ReadError::InvalidRange);
 }
 
@@ -372,7 +381,7 @@ TEST(FftStftIntegration, SelectionAvailabilityCancellationAndOwningComplexResult
     FftContext context(manager, 5, budget);
     const Window window(WindowType::Rectangular, 4, budget);
     const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 4}}, std::nullopt};
-    const auto run = [&](std::stop_token stop = {}) {
+    const auto run = [&](const std::stop_token& stop = {}) {
         return SelectionFft::compute(source, roi, context, window, std::monostate{}, budget, stop);
     };
     EXPECT_EQ(std::get<io::ReadError>(run()), io::ReadError::NotYetAvailable);

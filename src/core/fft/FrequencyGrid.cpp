@@ -28,7 +28,8 @@ coordinates::BasebandFrequency FrequencyGrid::baseband(std::size_t centered) con
     if (centered >= size_) {
         throw std::out_of_range("FFT bin outside frequency grid");
     }
-    const double bin = static_cast<double>(centered) - static_cast<double>(size_ / 2);
+    const auto dc = size_ / 2;
+    const double bin = static_cast<double>(centered) - static_cast<double>(dc);
     return {bin * spacingHz_};
 }
 

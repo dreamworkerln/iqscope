@@ -84,7 +84,7 @@ struct FftPlanManager::Impl {
             // ESTIMATE does not overwrite planning arrays. All contexts use
             // fftwf_malloc with identical contiguous out-of-place layout.
             plan->handle = fftwf_plan_dft_1d(static_cast<int>(size), native(input), native(output),
-                                            FFTW_FORWARD, FFTW_ESTIMATE);
+                                             FFTW_FORWARD, FFTW_ESTIMATE);
         }
         if (plan->handle == nullptr) {
             throw std::runtime_error("FFTW could not create forward plan");

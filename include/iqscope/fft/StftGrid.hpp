@@ -15,11 +15,16 @@ struct StftFrameRange {
     bool operator==(const StftFrameRange&) const = default;
 };
 
+struct StftDimensions {
+    std::uint64_t windowSize;
+    std::uint64_t hopSize;
+};
+
 // Regular STFT: M=N, no padding. The segment origin never changes with a
 // query or transport block. Geometry only; source availability is external.
 class StftGrid {
   public:
-    StftGrid(io::SampleRange segment, std::uint64_t windowSize, std::uint64_t hopSize);
+    StftGrid(io::SampleRange segment, StftDimensions dimensions);
 
     [[nodiscard]] io::SampleRange segment() const noexcept;
     [[nodiscard]] std::uint64_t windowSize() const noexcept;

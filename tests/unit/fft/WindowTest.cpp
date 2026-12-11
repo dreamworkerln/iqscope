@@ -19,6 +19,8 @@ TEST(Window, RejectsInvalidSizeTypeAndBudget) {
     EXPECT_THROW((void)Window(WindowType::Hann, std::numeric_limits<std::size_t>::max(), budget),
                  std::length_error);
     EXPECT_THROW((void)Window(WindowType::Hann, 8, 8 * sizeof(float) - 1), std::length_error);
+    // Deliberately test rejection of an unnamed, representable enum value.
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     EXPECT_THROW((void)Window(static_cast<WindowType>(99), 8, budget), std::invalid_argument);
     const Window window(WindowType::Hann, 8, 8 * sizeof(float));
     EXPECT_EQ(window.coefficients().size(), 8U);
