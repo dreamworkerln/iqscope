@@ -31,6 +31,11 @@ void writeComplex(std::span<const std::complex<float>> native, std::span<std::co
     }
 }
 
+bool validFrames(const StftGrid& grid, const Window& window, StftFrameRange frames) {
+    return window.coefficients().size() == grid.windowSize() && frames.count() != 0 &&
+           frames.end <= grid.frameCount();
+}
+
 bool matches(const io::SampleBlock& block, const StftRequest& request, io::SampleRange range) {
     return block.source() == request.source && block.segment() == request.segment.id &&
            block.range() == range;
@@ -84,7 +89,7 @@ StftReadResult StftEngine::compute(const io::IIqDataSource& source, const StftRe
     const auto n = context.size();
     const StftGrid grid(request.segment.range, {.windowSize = n, .hopSize = request.hopSize});
     const auto frames = request.frames;
-    if (window.coefficients().size() != n || frames.count() == 0 || frames.end > grid.frameCount()) {
+    if (!validFrames(grid, window, frames)) {
         return io::ReadError::InvalidRange;
     }
     const auto elements = payloadElements(frames, n, request.quantity, request.payloadBudgetBytes);

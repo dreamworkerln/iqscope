@@ -2,6 +2,29 @@
 
 ## Текущее состояние (2026-12-11)
 
+- Full CI 1e76738de54147a38827a969062538ba, HEAD
+  cef9bef706e9de32dccb1cb04f96e1feb45bf788, worker hatuncevk, profile full,
+  PASS (307 s); verified result archive and artifact SHA-256. GCC/Clang:
+  147 registered tests each, one permission test skipped in each; all
+  executed tests passed. ASan/UBSan and TSan: 119/119 each. Clang-tidy and
+  Cppcheck PASS; non-blocking format diagnostics at FftStftIntegrationTest
+  and four Lizard findings. Review requested before Cache/Scheduler.
+- Complexity review: split SelectionFft validation of ROI, segment resolution,
+  output validation, read verification and window/padding from orchestration;
+  SelectionFftRequest groups ROI/quantity/payload budget (compute: 7 -> 5
+  arguments). SpectrumResult::Request groups source, samples, quantity and
+  budget (constructor: 7 -> 4 arguments). STFT frame validation and visible
+  segment time lookup are separate helpers. Numerical, ownership, error
+  priority, cancellation and read-only IO contracts unchanged. Applied exact
+  previous CI format correction; updated call sites; added mismatch-before-
+  workspace-write and visible-timeline ambiguity-priority regressions, expanded
+  STFT invalid-frame/window tests. Local GCC and Clang -Werror and Clang
+  ASan/UBSan: 75/75 (52 FFT/STFT, 23 Coordinates), real FFTW3f via temporary
+  ABI header and test assertion adapter; not full CTest. git diff --check PASS.
+  No changes to analyzer settings, thresholds or suppressions. Analyzer
+  executables and official development headers unavailable in this environment;
+  exact Lizard metrics, formatting and repeat Full CI pending publication.
+
 - Repeat Full CI adc2a299921b49e6be2b1508bd873673, HEAD
   5342f66d157a243f0568038547283320ea43031b, worker hatuncevk, FAIL:
   GCC/Clang stages PASS, clang-tidy PASS, one format diagnostic and nine

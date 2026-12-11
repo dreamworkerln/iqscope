@@ -83,8 +83,8 @@ class IqFixture {
         if (!in) {
             throw std::runtime_error("Cannot reread IQ fixture");
         }
-        const auto actual = std::ranges::subrange(std::istreambuf_iterator<char>(in),
-                                                  std::istreambuf_iterator<char>());
+        const auto actual =
+            std::ranges::subrange(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         return std::ranges::equal(expected, actual);
     }
 
@@ -349,8 +349,9 @@ TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
     for (const auto size : {16U, 32U, 64U}) {
         FftContext context(manager, size, budget);
         std::ranges::fill(context.input(), Complex{123.0F, -456.0F});
-        const auto computed = SelectionFft::compute(*recording.source, {snapshot.id, roi, std::nullopt},
-                                                    context, window, SpectrumQuantity::Amplitude, budget);
+        const auto computed = SelectionFft::compute(
+            *recording.source, {{snapshot.id, roi, std::nullopt}, SpectrumQuantity::Amplitude, budget},
+            context, window);
         const auto& result = std::get<SpectrumResult>(computed);
         EXPECT_NEAR(result.realBins()[size / 2 - size / 8], 0.5F, 1e-6F);
         EXPECT_EQ(result.metadata().samples, roi);
@@ -367,20 +368,24 @@ TEST(FftStftIntegration, SelectionRejectsInvalidCoverageAndBudget) {
     FftContext context(manager, 8, budget);
     const Window window(WindowType::Rectangular, 4, budget);
     const auto run = [&](io::SampleRange range, std::size_t bytes = budget) {
-        return SelectionFft::compute(source, {{"synthetic"}, range, std::nullopt}, context, window,
-                                     SpectrumQuantity::Amplitude, bytes);
+        return SelectionFft::compute(
+            source, {{{"synthetic"}, range, std::nullopt}, SpectrumQuantity::Amplitude, bytes}, context,
+            window);
     };
     EXPECT_EQ(std::get<io::ReadError>(run({{base + 1}, {base + 5}})), io::ReadError::Discontinuity);
     EXPECT_EQ(std::get<io::ReadError>(run({{base + 7}, {base + 11}})), io::ReadError::Discontinuity);
     EXPECT_EQ(std::get<io::ReadError>(run({{base + 8}, {base + 12}})), io::ReadError::EndOfSource);
     EXPECT_EQ(std::get<io::ReadError>(run({{base}, {base + 3}})), io::ReadError::InvalidRange);
     EXPECT_THROW((void)run({{base}, {base + 4}}, 31), std::length_error);
-    const auto wrong = SelectionFft::compute(source, {{"other"}, {{base}, {base + 4}}, std::nullopt}, context,
-                                             window, SpectrumQuantity::Amplitude, budget);
+    const auto wrong = SelectionFft::compute(
+        source, {{{"other"}, {{base}, {base + 4}}, std::nullopt}, SpectrumQuantity::Amplitude, budget},
+        context, window);
     EXPECT_EQ(std::get<io::ReadError>(wrong), io::ReadError::InvalidRange);
     const auto band = SelectionFft::compute(
-        source, {{"synthetic"}, {{base}, {base + 4}}, iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
-        context, window, SpectrumQuantity::Amplitude, budget);
+        source,
+        {{{"synthetic"}, {{base}, {base + 4}}, iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
+         SpectrumQuantity::Amplitude, budget},
+        context, window);
     EXPECT_EQ(std::get<io::ReadError>(band), io::ReadError::InvalidRange);
 }
 
@@ -393,7 +398,7 @@ TEST(FftStftIntegration, SelectionAvailabilityCancellationAndOwningComplexResult
     const Window window(WindowType::Rectangular, 4, budget);
     const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 4}}, std::nullopt};
     const auto run = [&](const std::stop_token& stop = {}) {
-        return SelectionFft::compute(source, roi, context, window, std::monostate{}, budget, stop);
+        return SelectionFft::compute(source, {roi, std::monostate{}, budget}, context, window, stop);
     };
     EXPECT_EQ(std::get<io::ReadError>(run()), io::ReadError::NotYetAvailable);
     source.publish({{base}, {base + 4}});
@@ -443,7 +448,7 @@ TEST(FftStftIntegration, SelectionReadFailurePropagatesAndInvalidRequestsDoNotRe
     const Window window(WindowType::Hann, 4, budget);
     const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 4}}, std::nullopt};
     const auto run = [&](FftContext& fft, std::size_t bytes) {
-        return SelectionFft::compute(source, roi, fft, window, SpectrumQuantity::Amplitude, bytes);
+        return SelectionFft::compute(source, {roi, SpectrumQuantity::Amplitude, bytes}, fft, window);
     };
     EXPECT_EQ(std::get<io::ReadError>(run(small, budget)), io::ReadError::InvalidRange);
     EXPECT_THROW((void)run(context, 31), std::length_error);
@@ -451,5 +456,37 @@ TEST(FftStftIntegration, SelectionReadFailurePropagatesAndInvalidRequestsDoNotRe
     EXPECT_EQ(std::get<io::ReadError>(run(context, budget)), io::ReadError::Evicted);
     EXPECT_EQ(source.reads, 1U);
     EXPECT_EQ(source.requested, roi.samples);
+}
+
+// A successful but mismatched lease must not be used by the FFT.
+class MismatchedSelectionSource final : public io::IIqDataSource {
+  public:
+    MismatchedSelectionSource() { backing_.publish({{base}, {base + 4}}); }
+
+    static constexpr auto base = io::test::SyntheticIqSource::base;
+    [[nodiscard]] io::SourceSnapshot snapshot() const override { return backing_.snapshot(); }
+    [[nodiscard]] io::ReadResult acquireSamples(io::SampleRange /*range*/,
+                                                std::stop_token stop) const override {
+        return backing_.acquireSamples({{base + 1}, {base + 3}}, stop);
+    }
+
+  private:
+    io::test::SyntheticIqSource backing_;
+};
+
+TEST(FftStftIntegration, SelectionRejectsMismatchedReadBeforeTouchingWorkspace) {
+    const MismatchedSelectionSource source;
+    constexpr auto base = MismatchedSelectionSource::base;
+    FftPlanManager manager;
+    FftContext context(manager, 4, budget);
+    const Window window(WindowType::Rectangular, 2, budget);
+    const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 2}}, std::nullopt};
+    const Complex sentinel{12.0F, -34.0F};
+    std::ranges::fill(context.input(), sentinel);
+    const auto result = SelectionFft::compute(source, {roi, SpectrumQuantity::Amplitude, budget},
+                                              context, window);
+    EXPECT_EQ(std::get<io::ReadError>(result), io::ReadError::Discontinuity);
+    const auto unchanged = [sentinel](const auto& bin) { return bin == sentinel; };
+    EXPECT_TRUE(std::ranges::all_of(context.input(), unchanged));
 }
 } // namespace

@@ -9,6 +9,12 @@ namespace iqscope::fft {
 
 using SelectionReadResult = std::variant<SpectrumResult, io::ReadError>;
 
+struct SelectionFftRequest {
+    coordinates::PhysicalRoi roi;
+    SpectrumResult::Quantity quantity;
+    std::size_t payloadBudgetBytes;
+};
+
 // Analyze exactly one time-only ROI within one segment of the current snapshot.
 // A frequency-band ROI is rejected: this is not a channel filter. The caller
 // supplies an exclusive context and a window of exactly M real samples.
@@ -18,10 +24,8 @@ using SelectionReadResult = std::variant<SpectrumResult, io::ReadError>;
 class SelectionFft {
   public:
     [[nodiscard]] static SelectionReadResult compute(const io::IIqDataSource& source,
-                                                     const coordinates::PhysicalRoi& roi, FftContext& context,
-                                                     const Window& window, SpectrumResult::Quantity quantity,
-                                                     std::size_t payloadBudgetBytes,
-                                                     const std::stop_token& stop = {});
+                                                     const SelectionFftRequest& request, FftContext& context,
+                                                     const Window& window, const std::stop_token& stop = {});
 };
 
 } // namespace iqscope::fft

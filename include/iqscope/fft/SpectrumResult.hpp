@@ -27,10 +27,16 @@ class SpectrumResult {
   public:
     using Quantity = std::variant<SpectrumQuantity, std::monostate>;
 
+    struct Request {
+        io::SourceId source;
+        io::SampleRange samples;
+        Quantity quantity;
+        std::size_t payloadBudgetBytes;
+    };
+
     // monostate requests complex coefficients instead of a real quantity.
-    SpectrumResult(io::SourceId source, const io::SignalSegment& segment, io::SampleRange samples,
-                   const Window& window, std::span<const std::complex<float>> native, Quantity quantity,
-                   std::size_t payloadBudgetBytes);
+    SpectrumResult(Request request, const io::SignalSegment& segment, const Window& window,
+                   std::span<const std::complex<float>> native);
 
     [[nodiscard]] const SpectrumMetadata& metadata() const noexcept;
     [[nodiscard]] Quantity quantity() const noexcept;
