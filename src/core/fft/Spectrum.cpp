@@ -120,7 +120,8 @@ void SpectrumScale::writePhase(std::span<const std::complex<float>> native, doub
         }
         // Float rounding can land at the excluded positive endpoint.
         const float rounded = static_cast<float>(phase);
-        centered[i] = rounded >= std::numbers::pi_v<float> ? -std::numbers::pi_v<float> : rounded;
+        const float pi = std::numbers::pi_v<float>;
+        centered[i] = rounded >= pi ? -pi : rounded;
         valid[i] = 1;
     }
 }

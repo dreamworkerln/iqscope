@@ -2,6 +2,21 @@
 
 ## Текущее состояние (2026-12-11)
 
+- Repeat Full CI adc2a299921b49e6be2b1508bd873673, HEAD
+  5342f66d157a243f0568038547283320ea43031b, worker hatuncevk, FAIL:
+  GCC/Clang stages PASS, clang-tidy PASS, one format diagnostic and nine
+  Cppcheck diagnostics. Later stages not reached. Verified actual array
+  bounds (131, 160, 96 samples); changed affected test fixtures to explicitly
+  sized vectors, preserved independent byte-for-byte file rereading via
+  stream comparison, simplified phase endpoint expression and real spectrum
+  output write, used ranges::fill and fixed remaining format diagnostic.
+  No analyzer configuration changes or new suppressions. User requires
+  separate approval for analyzer settings changes (recorded in AGENTS.md).
+  Local GCC/Clang -Werror and Clang ASan/UBSan each PASS 51/51 with real FFTW3f
+  and temporary ABI/assert adapter; git diff --check PASS. Actual static
+  analyzer tools unavailable locally; Full CI still required, not submitted
+  in this increment. Published master pointer and local base HEAD matched.
+
 - Full CI 6925efac80364023947bc58e09953dde, HEAD
   534e704928e8c259f3676b12d2152b7375069e0d, worker hatuncevk, FAIL:
   GCC/Clang stages PASS (147 registered tests, permission test skipped in CI);

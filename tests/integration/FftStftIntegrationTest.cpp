@@ -25,6 +25,7 @@
 #include <numeric>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <system_error>
@@ -77,6 +78,16 @@ class IqFixture {
         return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
+    [[nodiscard]] bool matchesBytes(std::span<const char> expected) const {
+        std::ifstream in(path_, std::ios::binary);
+        if (!in) {
+            throw std::runtime_error("Cannot reread IQ fixture");
+        }
+        const auto actual = std::ranges::subrange(std::istreambuf_iterator<char>(in),
+                                                  std::istreambuf_iterator<char>());
+        return std::ranges::equal(expected, actual);
+    }
+
   private:
     static void writeFloat(std::ostream& out, float value) {
         const auto bits = std::bit_cast<std::uint32_t>(value);
@@ -115,7 +126,7 @@ void checkPeak(const StftBlock& block, ExpectedPeak peak, float power) {
 }
 
 TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {
-    std::array<Complex, 4 * n + 3> samples{};
+    std::vector<Complex> samples(4 * n + 3);
     constexpr std::array frequencies{-5, 6, -5, 6};
     for (std::size_t i = 0; i < 4 * n; ++i) {
         samples[i] = tone({.index = i, .bin = frequencies[i / n]});
@@ -143,11 +154,11 @@ TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {
     job.frames = {4, 5};
     EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(*recording.source, job, context, window)),
               io::ReadError::InvalidRange);
-    EXPECT_EQ(file.bytes(), before);
+    EXPECT_TRUE(file.matchesBytes(before));
 }
 
 TEST(FftStftIntegration, SparseSamplingCanMissShortBurst) {
-    std::array<Complex, 5 * n> samples{};
+    std::vector<Complex> samples(5 * n);
     for (std::size_t i = n; i < 2 * n; ++i) {
         samples[i] = tone({.index = i, .bin = 4});
     }
@@ -303,7 +314,7 @@ TEST(FftStftIntegration, NoisePsdIntegratesToKnownPowerForAllWindows) {
 }
 
 TEST(FftStftIntegration, DamagedIqDoesNotBecomeSilence) {
-    std::array<Complex, 3 * n> samples{};
+    std::vector<Complex> samples(3 * n);
     samples[n + 5] = {std::numeric_limits<float>::quiet_NaN(), 0.0F};
     samples[2 * n + 5] = {std::numeric_limits<float>::infinity(), 0.0F};
     const IqFixture file(samples);
@@ -324,7 +335,7 @@ TEST(FftStftIntegration, DamagedIqDoesNotBecomeSilence) {
 
 // Exercise the public time-only Selection FFT Core against a real source.
 TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
-    std::array<Complex, 3 * n> samples{};
+    std::vector<Complex> samples(3 * n);
     for (std::size_t i = 0; i < samples.size(); ++i) {
         samples[i] = tone({.index = i, .bin = -4});
     }
@@ -345,7 +356,7 @@ TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
         EXPECT_EQ(result.metadata().samples, roi);
         EXPECT_EQ(result.metadata().center, (iqscope::coordinates::SamplePosition{{14}, true}));
     }
-    EXPECT_EQ(file.bytes(), before);
+    EXPECT_TRUE(file.matchesBytes(before));
 }
 
 TEST(FftStftIntegration, SelectionRejectsInvalidCoverageAndBudget) {

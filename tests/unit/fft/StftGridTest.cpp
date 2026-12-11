@@ -78,8 +78,7 @@ TEST(StftGrid, RejectsInvalidParameters) {
     EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = 0, .hopSize = 1}), std::invalid_argument);
     EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = 1, .hopSize = 0}), std::invalid_argument);
     const auto max = std::numeric_limits<std::uint64_t>::max();
-    EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = max, .hopSize = 1}),
-                 std::invalid_argument);
+    EXPECT_THROW((void)StftGrid({{0}, {3}}, {.windowSize = max, .hopSize = 1}), std::invalid_argument);
     const StftGrid grid({{0}, {10}}, {.windowSize = 1, .hopSize = 1});
     EXPECT_THROW((void)grid.intersecting({{2}, {1}}), std::invalid_argument);
     EXPECT_THROW((void)grid.containedIn({{2}, {1}}), std::invalid_argument);

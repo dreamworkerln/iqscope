@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -47,9 +48,7 @@ TEST(StftEngine, FrameMajorMatchesIndependentDftAndOwnsData) {
             expected[row * 3 + k] = static_cast<std::complex<float>>(sum);
         }
     }
-    for (auto& sample : context.input()) {
-        sample = {};
-    }
+    std::ranges::fill(context.input(), std::complex<float>{});
     (void)context.execute();
     EXPECT_EQ(block.complexBins().size(), expected.size());
     EXPECT_TRUE(block.realBins().empty());

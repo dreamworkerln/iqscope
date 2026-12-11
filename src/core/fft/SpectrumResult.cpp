@@ -29,8 +29,7 @@ SpectrumResult::SpectrumResult(io::SourceId source, const io::SignalSegment& seg
         }
         const SpectrumScale scale(window,
                                   {.fftSize = native.size(), .sampleRateHz = segment.metadata.sampleRateHz});
-        auto& output = bins_.emplace<std::vector<float>>(native.size());
-        scale.write(native, *real, output);
+        scale.write(native, *real, bins_.emplace<std::vector<float>>(native.size()));
     } else {
         if (native.size() > payloadBudgetBytes / sizeof(std::complex<float>)) {
             throw std::length_error("Spectrum payload exceeds budget");
