@@ -2,6 +2,32 @@
 
 ## Текущее состояние (2026-12-11)
 
+- FFT/STFT Core: вычислительный этап закрыт 2026-12-11. Финальный Full CI
+  `a3a9ccef9a2a4a5b8b9724ce9f0798a3`, HEAD
+  `2b60d064163f5b0812446aeae364ea3802aa5c3a`, worker hatuncevk, profile full,
+  PASS, exit 0, 328.6 s. Проверены SHA-256 пакета
+  `9688b32646edf409c5b8f9564eefdacb04c754c5ae919c0fb6c55884526a0782`,
+  всех артефактов, result.json, final-status.json и build.log; опубликованный
+  master совпадает с проверенным HEAD. GCC/Clang: по 149 зарегистрированных
+  тестов, 148 PASS и один SKIP (permission test
+  RecordingMetadataStoreTest.KeepsOriginalFileWhenAtomicWriteCannotOpen)
+  в каждой сборке; ASan/UBSan и TSan: по 121 PASS. Итого 538 PASS, 2 SKIP,
+  0 FAIL из 540 зарегистрированных запусков. Environment, clang-format,
+  clang-tidy, Cppcheck и Lizard PASS. Lizard: 3048 NLOC, 237 функций,
+  средний CCN 3.1, 0 превышений (CCN >10, length >80, parameters >5).
+  После рефакторинга CCN/parameters: SelectionFft::compute 9/5,
+  StftEngine::compute 9/5, source timeToSample 9/2, SpectrumResult ctor 5/4.
+  Пороги анализаторов не изменены; ранее пользователь согласовал точечное
+  исключение Cppcheck для асинхронной отмены. Пропущенный permission test
+  не относится к FFT/STFT; сохраняется проверка вне root CI. По команде
+  пользователя фиксируется закрытие только текущего вычислительного ядра;
+  не приёмка Viewer или ADR-051–053 целиком. Следующий этап — детализация
+  Cache/Scheduler (ADR-013–015/017/019/020/043–045): ключи, bounded memory,
+  pinning/lease, coalescing, приоритеты, отмена, stale results и worker pool.
+  Реализация Cache/Scheduler ещё не начата. Рендеринг, UI, общий бюджет,
+  экспорт, калибровка и практическая приёмка GQRX/LoRa остаются открытыми.
+  Текущий коммит закрытия изменяет только документацию; новый CI не запущен.
+
 - Full CI 2686434524b34cd2aa5a600187200daf, HEAD
   c1a69389bf04101477efb8ef392cdca458ce0d2d, profile full, worker hatuncevk:
   GCC/Clang stages and clang-tidy PASS; Cppcheck FAIL on repeated asynchronous
