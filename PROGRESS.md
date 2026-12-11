@@ -2,6 +2,21 @@
 
 ## Текущее состояние (2026-12-11)
 
+- Local Full CI log supplied by user (`run_full_ci(1).log`): environment
+  PASS (Qt 6.2.4), GCC 149/149 PASS including the permission test, incremental
+  build; Clang compilation FAIL in FftStftIntegrationTest.cpp:87–88 while
+  instantiating ranges::subrange of istreambuf_iterator with libstdc++ 12.
+  Exact Clang version and tested Git HEAD not recorded in the log. Later
+  stages not reached. Replaced subrange with the four-iterator overload of
+  ranges::equal in IqFixture::matchesBytes; retained independent binary reread,
+  exact content/length comparison and no extra full-size buffer. Removed the
+  unused ranges header. Extracted the actual updated IqFixture for standalone
+  real-file checks: GCC 14 and Clang 17 -Werror, Clang ASan/UBSan PASS (nine
+  assertions each, including both length mismatches, byte mismatch, empty
+  files and unchanged file). Not full CTest; local user compiler combination
+  and static checks still require verification. No analyzer changes. Cache/
+  Scheduler architectural discussion paused at user's request, no implementation.
+
 - FFT/STFT Core: вычислительный этап закрыт 2026-12-11. Финальный Full CI
   `a3a9ccef9a2a4a5b8b9724ce9f0798a3`, HEAD
   `2b60d064163f5b0812446aeae364ea3802aa5c3a`, worker hatuncevk, profile full,

@@ -249,6 +249,12 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   Clang-format, Clang-Tidy, Cppcheck и Lizard PASS, 0 превышений порогов.
   Lizard: 237 функций, 3048 NLOC, средний CCN 3.1. FFT/STFT Core закрыт
   2026-12-11; приёмка Viewer и расширений остаётся открытой.
+- [ ] Подтвердить локальную переносимость тестов FFT/STFT: после успешного
+  GDI CI пользовательский Clang с libstdc++ 12 не собрал тестовый subrange
+  из istreambuf_iterator. Исправлено сравнением четырёх итераторов
+  ranges::equal без изменения проверяемой семантики. Изолированные проверки
+  реального файла GCC 14, Clang 17 и ASan/UBSan PASS; повтор локального
+  Full CI на целевом toolchain и статических проверок остаётся открытым.
 - [ ] Следующая контрольная точка: детализация Cache/Scheduler по
   ADR-013–015/017/019/020/043–045 (ключи, владение и pinning, общий бюджет,
   очереди и приоритеты, coalescing, отмена, stale results, worker pool).

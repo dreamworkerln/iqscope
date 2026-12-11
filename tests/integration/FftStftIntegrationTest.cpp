@@ -25,7 +25,6 @@
 #include <numeric>
 #include <optional>
 #include <random>
-#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <system_error>
@@ -83,9 +82,8 @@ class IqFixture {
         if (!in) {
             throw std::runtime_error("Cannot reread IQ fixture");
         }
-        const auto actual =
-            std::ranges::subrange(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        return std::ranges::equal(expected, actual);
+        return std::ranges::equal(expected.begin(), expected.end(), std::istreambuf_iterator<char>{in},
+                                  std::istreambuf_iterator<char>{});
     }
 
   private:
