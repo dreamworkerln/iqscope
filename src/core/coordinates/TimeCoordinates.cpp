@@ -158,7 +158,7 @@ TimeLookup lookupRange(RelativeTime time, const io::SignalSegment& segment, io::
 
 // Keep the segment's original time anchor; only restrict the search range.
 TimeLookup lookupVisibleRange(RelativeTime time, const io::SignalSegment& segment,
-                             io::SampleRange available) noexcept {
+                              io::SampleRange available) noexcept {
     if (!segment.range.valid()) {
         return {TimeLookupStatus::Unavailable, std::nullopt};
     }

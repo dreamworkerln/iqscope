@@ -90,8 +90,8 @@ TEST(SpectrumResult, ExactCenterBeyondDoubleIntegerRange) {
     const io::SignalSegment segment{{1}, {{first}, {first + 10}}, {1000.0, std::nullopt}, std::nullopt};
     const Window window(WindowType::Rectangular, 4, budget);
     const std::array<Complex, 4> native{};
-    const SpectrumResult result({{"s"}, {{first}, {first + 4}}, SpectrumQuantity::TonePower, budget},
-                                segment, window, native);
+    const SpectrumResult result({{"s"}, {{first}, {first + 4}}, SpectrumQuantity::TonePower, budget}, segment,
+                                window, native);
     EXPECT_EQ(result.metadata().center.whole.value, first + 1);
     EXPECT_TRUE(result.metadata().center.half);
 }

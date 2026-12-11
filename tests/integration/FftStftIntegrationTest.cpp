@@ -384,7 +384,8 @@ TEST(FftStftIntegration, SelectionRejectsInvalidCoverageAndBudget) {
     const auto band = SelectionFft::compute(
         source,
         {{{"synthetic"}, {{base}, {base + 4}}, iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
-         SpectrumQuantity::Amplitude, budget},
+         SpectrumQuantity::Amplitude,
+         budget},
         context, window);
     EXPECT_EQ(std::get<io::ReadError>(band), io::ReadError::InvalidRange);
 }
@@ -483,8 +484,8 @@ TEST(FftStftIntegration, SelectionRejectsMismatchedReadBeforeTouchingWorkspace) 
     const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 2}}, std::nullopt};
     const Complex sentinel{12.0F, -34.0F};
     std::ranges::fill(context.input(), sentinel);
-    const auto result = SelectionFft::compute(source, {roi, SpectrumQuantity::Amplitude, budget},
-                                              context, window);
+    const auto result =
+        SelectionFft::compute(source, {roi, SpectrumQuantity::Amplitude, budget}, context, window);
     EXPECT_EQ(std::get<io::ReadError>(result), io::ReadError::Discontinuity);
     const auto unchanged = [sentinel](const auto& bin) { return bin == sentinel; };
     EXPECT_TRUE(std::ranges::all_of(context.input(), unchanged));

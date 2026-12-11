@@ -2,6 +2,18 @@
 
 ## Текущее состояние (2026-12-11)
 
+- Full CI 2686434524b34cd2aa5a600187200daf, HEAD
+  c1a69389bf04101477efb8ef392cdca458ce0d2d, profile full, worker hatuncevk:
+  GCC/Clang stages and clang-tidy PASS; Cppcheck FAIL on repeated asynchronous
+  stop-token check (identicalConditionAfterEarlyExit); format diagnostics in
+  four files; subsequent stages not reached. Published user changes d83d1ca
+  and merge 35fc738 preserve the cancellation checks and enable the targeted
+  inline Cppcheck suppression. Applied the exact formatting diff from the
+  failed CI log to the four files; verified whitespace-only source changes
+  and git diff --check. No further analyzer settings or suppression changes.
+  Local full toolchain unavailable; no new tests claimed for this formatting
+  increment. Full CI still required to confirm refactor and Lizard metrics.
+
 - Full CI 1e76738de54147a38827a969062538ba, HEAD
   cef9bef706e9de32dccb1cb04f96e1feb45bf788, worker hatuncevk, profile full,
   PASS (307 s); verified result archive and artifact SHA-256. GCC/Clang:

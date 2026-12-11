@@ -96,9 +96,9 @@ void fillInput(FftContext& context, const Window& window, const io::SampleBlock&
 
 } // namespace
 
-SelectionReadResult SelectionFft::compute(const io::IIqDataSource& source,
-                                          const SelectionFftRequest& request, FftContext& context,
-                                          const Window& window, const std::stop_token& stop) {
+SelectionReadResult SelectionFft::compute(const io::IIqDataSource& source, const SelectionFftRequest& request,
+                                          FftContext& context, const Window& window,
+                                          const std::stop_token& stop) {
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
