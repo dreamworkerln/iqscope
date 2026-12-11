@@ -34,6 +34,7 @@ add_library(iqscope_core STATIC
     src/core/fft/Spectrum.cpp
     src/core/fft/FrequencyGrid.cpp
     src/core/fft/SpectrumResult.cpp
+    src/core/fft/StftGrid.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
     src/core/coordinates/FrequencyCoordinates.cpp
@@ -72,6 +73,7 @@ if(BUILD_TESTING)
         tests/unit/fft/WindowTest.cpp
         tests/unit/fft/SpectrumTest.cpp
         tests/unit/fft/SpectrumResultTest.cpp
+        tests/unit/fft/StftGridTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
         tests/unit/coordinates/FrequencyCoordinatesTest.cpp
