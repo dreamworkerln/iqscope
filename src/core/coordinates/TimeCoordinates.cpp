@@ -156,6 +156,20 @@ TimeLookup lookupRange(RelativeTime time, const io::SignalSegment& segment, io::
     return {TimeLookupStatus::Found, io::SampleIndex{first}};
 }
 
+// Keep the segment's original time anchor; only restrict the search range.
+TimeLookup lookupVisibleRange(RelativeTime time, const io::SignalSegment& segment,
+                             io::SampleRange available) noexcept {
+    if (!segment.range.valid()) {
+        return {TimeLookupStatus::Unavailable, std::nullopt};
+    }
+    const io::SampleRange visible{{std::max(available.first.value, segment.range.first.value)},
+                                  {std::min(available.end.value, segment.range.end.value)}};
+    if (visible.count() == 0) {
+        return {};
+    }
+    return lookupRange(time, segment, visible);
+}
+
 } // namespace
 
 TimeLookup timeToSample(RelativeTime time, const io::SignalSegment& segment) noexcept {
@@ -169,16 +183,7 @@ TimeLookup timeToSample(RelativeTime time, const io::SourceSnapshot& source) noe
     TimeLookup result;
     bool unavailable = false;
     for (const auto& segment : source.segments) {
-        if (!segment.range.valid()) {
-            unavailable = true;
-            continue;
-        }
-        const io::SampleRange visible{{std::max(source.available.first.value, segment.range.first.value)},
-                                      {std::min(source.available.end.value, segment.range.end.value)}};
-        if (visible.count() == 0) {
-            continue;
-        }
-        const auto candidate = lookupRange(time, segment, visible);
+        const auto candidate = lookupVisibleRange(time, segment, source.available);
         if (candidate.status == TimeLookupStatus::Ambiguous ||
             (candidate.status == TimeLookupStatus::Found && result.status == TimeLookupStatus::Found)) {
             return {TimeLookupStatus::Ambiguous, std::nullopt};

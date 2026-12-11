@@ -51,9 +51,10 @@ TEST(SpectrumResult, OwnsCenteredComplexAndRealData) {
     const io::SignalSegment segment{{7}, {{10}, {30}}, {1000.0, 5000.0}, std::nullopt};
     const Window window(WindowType::Rectangular, 2, budget);
     std::array<Complex, 5> native{{{1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}};
-    const SpectrumResult complex({"source"}, segment, {{12}, {14}}, window, native, std::monostate{}, budget);
-    const SpectrumResult real({"source"}, segment, {{12}, {14}}, window, native, SpectrumQuantity::Amplitude,
-                              budget);
+    const SpectrumResult complex({{"source"}, {{12}, {14}}, std::monostate{}, budget}, segment, window,
+                                 native);
+    const SpectrumResult real({{"source"}, {{12}, {14}}, SpectrumQuantity::Amplitude, budget}, segment,
+                              window, native);
     native.fill({});
     EXPECT_EQ(complex.complexBins().size(), 5U);
     EXPECT_TRUE(complex.realBins().empty());
@@ -75,15 +76,13 @@ TEST(SpectrumResult, RejectsCrossSegmentAndInsufficientBudget) {
     const io::SignalSegment segment{{1}, {{10}, {20}}, {1000.0, std::nullopt}, std::nullopt};
     const Window window(WindowType::Hann, 2, budget);
     const std::array<Complex, 4> native{};
-    EXPECT_THROW((void)SpectrumResult({"s"}, segment, {{19}, {21}}, window, native, std::monostate{}, budget),
-                 std::invalid_argument);
-    EXPECT_THROW((void)SpectrumResult({"s"}, segment, {{10}, {13}}, window, native, std::monostate{}, budget),
-                 std::invalid_argument);
-    EXPECT_THROW((void)SpectrumResult({"s"}, segment, {{10}, {12}}, window, native, std::monostate{}, 31),
-                 std::length_error);
-    EXPECT_THROW(
-        (void)SpectrumResult({"s"}, segment, {{10}, {12}}, window, native, SpectrumQuantity::TonePower, 15),
-        std::length_error);
+    const auto create = [&](io::SampleRange samples, SpectrumResult::Quantity quantity, std::size_t bytes) {
+        return SpectrumResult({{"s"}, samples, quantity, bytes}, segment, window, native);
+    };
+    EXPECT_THROW((void)create({{19}, {21}}, std::monostate{}, budget), std::invalid_argument);
+    EXPECT_THROW((void)create({{10}, {13}}, std::monostate{}, budget), std::invalid_argument);
+    EXPECT_THROW((void)create({{10}, {12}}, std::monostate{}, 31), std::length_error);
+    EXPECT_THROW((void)create({{10}, {12}}, SpectrumQuantity::TonePower, 15), std::length_error);
 }
 
 TEST(SpectrumResult, ExactCenterBeyondDoubleIntegerRange) {
@@ -91,8 +90,8 @@ TEST(SpectrumResult, ExactCenterBeyondDoubleIntegerRange) {
     const io::SignalSegment segment{{1}, {{first}, {first + 10}}, {1000.0, std::nullopt}, std::nullopt};
     const Window window(WindowType::Rectangular, 4, budget);
     const std::array<Complex, 4> native{};
-    const SpectrumResult result({"s"}, segment, {{first}, {first + 4}}, window, native,
-                                SpectrumQuantity::TonePower, budget);
+    const SpectrumResult result({{"s"}, {{first}, {first + 4}}, SpectrumQuantity::TonePower, budget},
+                                segment, window, native);
     EXPECT_EQ(result.metadata().center.whole.value, first + 1);
     EXPECT_TRUE(result.metadata().center.half);
 }
@@ -109,8 +108,8 @@ TEST(SpectrumResult, PhysicalTonePeakForOddAndEvenFft) {
                 context.input()[i] = {static_cast<float>(std::cos(angle)),
                                       static_cast<float>(std::sin(angle))};
             }
-            const SpectrumResult result({"s"}, segment, segment.range, window, context.execute(),
-                                        SpectrumQuantity::Amplitude, budget);
+            const SpectrumResult result({{"s"}, segment.range, SpectrumQuantity::Amplitude, budget}, segment,
+                                        window, context.execute());
             const auto bins = result.realBins();
             const auto peak = static_cast<std::size_t>(std::ranges::max_element(bins) - bins.begin());
             const double frequency = static_cast<double>(signedBin) * 8000.0 / static_cast<double>(size);

@@ -18,20 +18,19 @@ SpectrumMetadata makeMetadata(io::SourceId source, const io::SignalSegment& segm
 
 } // namespace
 
-SpectrumResult::SpectrumResult(io::SourceId source, const io::SignalSegment& segment, io::SampleRange samples,
-                               const Window& window, std::span<const std::complex<float>> native,
-                               Quantity quantity, std::size_t payloadBudgetBytes)
-    : metadata_(makeMetadata(std::move(source), segment, samples, window, native.size())),
-      quantity_(quantity) {
+SpectrumResult::SpectrumResult(Request request, const io::SignalSegment& segment, const Window& window,
+                               std::span<const std::complex<float>> native)
+    : metadata_(makeMetadata(std::move(request.source), segment, request.samples, window, native.size())),
+      quantity_(request.quantity) {
     if (const auto* real = std::get_if<SpectrumQuantity>(&quantity_)) {
-        if (native.size() > payloadBudgetBytes / sizeof(float)) {
+        if (native.size() > request.payloadBudgetBytes / sizeof(float)) {
             throw std::length_error("Spectrum payload exceeds budget");
         }
         const SpectrumScale scale(window,
                                   {.fftSize = native.size(), .sampleRateHz = segment.metadata.sampleRateHz});
         scale.write(native, *real, bins_.emplace<std::vector<float>>(native.size()));
     } else {
-        if (native.size() > payloadBudgetBytes / sizeof(std::complex<float>)) {
+        if (native.size() > request.payloadBudgetBytes / sizeof(std::complex<float>)) {
             throw std::length_error("Spectrum payload exceeds budget");
         }
         auto& output = bins_.emplace<std::vector<std::complex<float>>>(native.size());

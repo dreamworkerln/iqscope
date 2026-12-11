@@ -108,7 +108,16 @@ TEST(StftEngine, RejectsPartialFramesAndBudgetOverrun) {
     auto request = requestFor(source, 1, {0, 4});
     EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(source, request, context, window)),
               io::ReadError::InvalidRange);
+    request.frames = {2, 2};
+    EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(source, request, context, window)),
+              io::ReadError::InvalidRange);
+    request.frames = {2, 1};
+    EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(source, request, context, window)),
+              io::ReadError::InvalidRange);
     request.frames = {0, 3};
+    const Window wrongWindow(WindowType::Hann, 1, budget);
+    EXPECT_EQ(std::get<io::ReadError>(StftEngine::compute(source, request, context, wrongWindow)),
+              io::ReadError::InvalidRange);
     request.payloadBudgetBytes = 23;
     EXPECT_THROW((void)StftEngine::compute(source, request, context, window), std::length_error);
     request.payloadBudgetBytes = 24;

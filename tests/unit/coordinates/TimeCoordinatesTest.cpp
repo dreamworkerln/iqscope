@@ -58,6 +58,19 @@ TEST(TimeCoordinatesTest, SourceLookupPreservesAnchorAndGaps) {
     EXPECT_EQ(timeToSample({2000}, source).status, TimeLookupStatus::Unavailable);
 }
 
+TEST(TimeCoordinatesTest, SourceLookupPreservesVisibilityAndAmbiguityPriority) {
+    const io::SignalSegment visible{{1}, {{100}, {110}}, {1e6, std::nullopt}, 0};
+    const io::SignalSegment hidden{{2}, {{90}, {100}}, {1e6, std::nullopt}, std::nullopt};
+    io::SourceSnapshot source{{"source"}, {{100}, {120}}, true, {hidden, visible}};
+    EXPECT_EQ(timeToSample({0}, source).sample, io::SampleIndex{100});
+    source.segments.front().range = {{99}, {90}};
+    EXPECT_EQ(timeToSample({0}, source).status, TimeLookupStatus::Unavailable);
+    source.segments.push_back({{3}, {{110}, {120}}, {1e6, std::nullopt}, 0});
+    EXPECT_EQ(timeToSample({0}, source).status, TimeLookupStatus::Ambiguous);
+    source.available = {{101}, {120}};
+    EXPECT_EQ(timeToSample({0}, source).status, TimeLookupStatus::Unavailable);
+}
+
 TEST(TimeCoordinatesTest, UtcRequiresExplicitAnchorAndChecksOverflow) {
     EXPECT_EQ(toUtc({-5}, {100}), UtcTime{95});
     EXPECT_FALSE(toUtc({1}, {std::numeric_limits<std::int64_t>::max()}));
