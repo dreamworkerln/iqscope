@@ -41,7 +41,7 @@ run_stage() {
             cmake --preset gcc
             cppcheck --project=build/gcc/compile_commands.json --library=googletest \
                 --enable=warning,style,performance,portability \
-                --inconclusive --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
+                --inconclusive --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
             ;;
         complexity) lizard -l cpp -C 10 -L 80 -a 5 src include ;;
         *) echo "Unknown stage: $1" >&2; return 2 ;;

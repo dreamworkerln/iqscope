@@ -95,6 +95,8 @@ SelectionReadResult SelectionFft::compute(const io::IIqDataSource& source,
         return io::ReadError::Cancelled;
     }
     SpectrumResult result(roi.source, *segment, roi.samples, window, native, quantity, payloadBudgetBytes);
+    // Another thread may request cancellation while SpectrumResult is being built.
+    // cppcheck-suppress identicalConditionAfterEarlyExit
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
