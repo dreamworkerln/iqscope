@@ -76,6 +76,7 @@ if(BUILD_TESTING)
         tests/unit/fft/SpectrumResultTest.cpp
         tests/unit/fft/StftGridTest.cpp
         tests/unit/fft/StftEngineTest.cpp
+        tests/integration/FftStftIntegrationTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
         tests/unit/coordinates/FrequencyCoordinatesTest.cpp
