@@ -1,6 +1,186 @@
 # Состояние IQScope
 
-## Текущее состояние (2026-12-10)
+## Текущее состояние (2026-12-11)
+
+- Repeat Full CI adc2a299921b49e6be2b1508bd873673, HEAD
+  5342f66d157a243f0568038547283320ea43031b, worker hatuncevk, FAIL:
+  GCC/Clang stages PASS, clang-tidy PASS, one format diagnostic and nine
+  Cppcheck diagnostics. Later stages not reached. Verified actual array
+  bounds (131, 160, 96 samples); changed affected test fixtures to explicitly
+  sized vectors, preserved independent byte-for-byte file rereading via
+  stream comparison, simplified phase endpoint expression and real spectrum
+  output write, used ranges::fill and fixed remaining format diagnostic.
+  No analyzer configuration changes or new suppressions. User requires
+  separate approval for analyzer settings changes (recorded in AGENTS.md).
+  Local GCC/Clang -Werror and Clang ASan/UBSan each PASS 51/51 with real FFTW3f
+  and temporary ABI/assert adapter; git diff --check PASS. Actual static
+  analyzer tools unavailable locally; Full CI still required, not submitted
+  in this increment. Published master pointer and local base HEAD matched.
+
+- Full CI 6925efac80364023947bc58e09953dde, HEAD
+  534e704928e8c259f3676b12d2152b7375069e0d, worker hatuncevk, FAIL:
+  GCC/Clang stages PASS (147 registered tests, permission test skipped in CI);
+  format reported 72 diagnostics, tidy 15 unique diagnostics. Later stages
+  not reached. Applied exact CI formatting patch, explicit uint8_t enums,
+  const-reference synchronous stop tokens, named SpectrumDimensions and
+  StftDimensions, named test arguments and widened signed bin arithmetic.
+  Integral DC index preserved before floating conversion; two deliberately
+  invalid enum tests retained with narrowly scoped NOLINTNEXTLINE and comment.
+  No changes to global analyzer settings. Local GCC/Clang -Werror and
+  Clang ASan/UBSan each PASS 51/51 with real FFTW3f and temporary ABI/assert
+  adapter. git diff --check PASS; format/tidy binaries unavailable locally,
+  exact formatting of new edits and all static checks require repeat Full CI.
+  GDI pull confirmed previous published HEAD before commit. FFT/STFT remains
+  open until successful Full CI.
+
+- Восьмой инкремент FFT/STFT: по согласованию реализован SelectionFft Core
+  (ADR-053) до Cache/Scheduler. Синхронный API принимает временной PhysicalRoi,
+  проверяет snapshot, источник, покрытие одного сегмента, размеры M/N,
+  нормировку и payload budget до чтения; использует существующие Window,
+  FftContext и SpectrumResult. Читает ровно ROI, явно зануляет хвост workspace,
+  не меняет исходные IQ, проверяет отмену и передаёт ошибки IO. ROI с band
+  отклоняется (это не фильтр); UI/частотное ограничение отображления, фазовые
+  результаты, экспорт и общий бюджет scheduler остаются отдельными задачами.
+  Тест примитивов на реальном mmap-файле переведён на новый API, добавлены
+  три интеграционных сценария: границы/ошибки/бюджет, доступность/отмена/
+  владение нечётным комплексным спектром, IO failure после snapshot и точный
+  диапазон чтения. Всего 51 сценарий FFT/STFT PASS GCC и Clang -Werror,
+  Clang ASan/UBSan; повторный запуск каждого бинарника exit=0. Реальная
+  libfftw3f.so.3 через временный ABI header и assert-адаптер, не полный CTest.
+  Full CI ещё не запущен. GDI pull подтвердил опубликованный HEAD
+  15c761dcab1e05f8e817c264aed07278ff070cd0 (receipt
+  654977b8b09e4ce483243c607a890951).
+
+- Интеграционная ревизия FFT/STFT (ADR-020/022/025/041/050/053):
+  добавлены восемь GoogleTest сценариев в tests/integration, подключены
+  к iqscope_tests; всего 48 FFT/STFT сценариев. Реальный mmap reader CF32_LE
+  на синтетических файлах: FSK с проверкой частот/времени и побайтовой
+  неизменности файла, короткий пакет в sparse gap, chirp с проверкой
+  траектории и совпадением последовательных/параллельных/обратно
+  упорядоченных перекрывающихся блоков, смена Fs/RF и запрет перехода
+  между смежными сегментами, разреженный файл 40 GiB с индексом >2^32,
+  интеграл PSD известной мощности псевдослучайных IQ для всех пяти окон,
+  NaN/Inf не превращаются в тишину, Selection FFT primitives (M/N,
+  амплитуда и реальный ROI, неизменность файла).
+  Все 48 сценариев локально PASS GCC и Clang с -Werror и Clang ASan/UBSan
+  (реальная libfftw3f.so.3, временные ABI-объявления и assert-адаптер).
+  Ревизия контрактов выполнена, производственный код не изменён. Только
+  CF32_LE поддерживается в текущем IO (ADR-008); остальные форматы позже.
+  Публичная Selection FFT, фазовые результаты и обычный IQ-экспорт не
+  реализованы: проверены совместимые примитивы, не функциональная приёмка
+  ADR-051–053. Общий ресурсный бюджет, кеш/worker pool, stale results,
+  агрегация/LOD и привязка опоры dBFS к источнику остаются отдельными этапами.
+  Практическая приёмка на пользовательской записи GQRX/LoRa ещё не выполнена.
+  Full CI (включая реальные GoogleTest/FFTW headers, format, tidy, Cppcheck,
+  Lizard, ASan/UBSan и TSan) не запущен; требуется для закрытия FFT/STFT Core.
+  GDI pull подтвердил HEAD 9b4c5a858da4be7410ce941993047f7912283c6f,
+  receipt 84da722ff38840408033c6464c782070 опубликован.
+
+- Шестой инкремент FFT/STFT (ADR-041): StftEngine/StftBlock, синхронное
+  вычисление полного диапазона кадров одного сегмента через IIqDataSource,
+  FftContext и Window. Один владеющий центрированный frame-major массив,
+  общий физический контекст, бюджет payload, отмена/ошибка IO отклоняют
+  блок целиком. Семь локальных сценариев PASS GCC/Clang -Werror и
+  ASan/UBSan (реальная FFTW3f, временные ABI-объявления и assert-адаптер).
+  Проверены независимый DFT, разбивка блоков, PSD, sparse coverage,
+  недоступность, границы сегментов и неизменность IQ. Full CI ещё нужен.
+  Базовый HEAD 2a3f041edce15764156ff01bf5aef75ec11d8680 опубликован
+  (receipt 14456c207d42470cad9ffb8653c1e8e2). Следующий этап —
+  интеграционные проверки и full CI; Selection FFT остаётся отдельной операцией.
+
+- Пятый инкремент FFT/STFT (ADR-041): StftGrid с origin=начало
+  сегмента, M=N, произвольным положительным H, включая H>M. Только полные
+  окна, точные центры и полуоткрытые диапазоны индексов кадров. O(1)
+  intersecting/containedIn без аллокаций: запрос не обрезает окно и не
+  сдвигает сетку, доступность данных учитывается отдельно. Проверены
+  uint64_t пределы, короткие сегменты, хвосты, sparse gaps и перебор
+  малых сеток с эталонной проверкой. Семь сценариев локально PASS
+  GCC/Clang -Werror и ASan/UBSan через assert-адаптер; full CI ещё нужен.
+  Checkout восстановлен из опубликованного HEAD
+  f62a28a518b9a178eea8d4cafab1b4a46051b024 (receipt
+  ec842f66ce9841c7abd26d8872d4895f). Далее STFT Engine и StftBlock.
+
+- Четвёртый инкремент FFT/STFT (ADR-041): FrequencyGrid и общий
+  nativeBinIndex для чётных/нечётных N, физические baseband/RF координаты
+  через Coordinates Core; RF отсутствует при неизвестном центре.
+  SpectrumResult владеет одним центрированным массивом (необработанные
+  комплексные DFT коэффициенты или линейная вещественная величина),
+  хранит SourceId/SegmentId, реальный диапазон, точный центр, частотную
+  сетку, тип и характеристики окна. Проверены границы сегмента и бюджет
+  payload. Фазовый owning result, STFT блоки и кеш ещё не реализованы.
+  Шесть новых тестовых сценариев; все 26 FFT сценариев локально PASS
+  GCC/Clang -Werror и ASan/UBSan с libfftw3f.so.3 через временный
+  ABI-header и assert-адаптер; официальный full CI ещё нужен.
+  GDI pull подтвердил 2640f46303a6057028f5ed90564b12f4d63f896c
+  (receipt cc3e9541660a4743bac60a43e5b35fe5). Далее STFT Grid.
+
+- Третий инкремент FFT/STFT (ADR-022/041): SpectrumScale, когерентная
+  амплитуда/TonePower, двусторонняя PSD, ENBW Hz и FFT bins, явная опора
+  dB без floor, фазовый примитив центра M с порогом и маской (ADR-051).
+  Запись в предоставленный буфер с центрированием чётных/нечётных N,
+  без промежуточных массивов. NaN для невалидных/непредставимых бинов.
+  Семь GoogleTest сценариев: все пять окон и padding, интеграл PSD,
+  порядок бинов, фаза/маска, границы и dB. Локально GCC/Clang -Werror
+  и ASan/UBSan 7/7 PASS через временные ABI-объявления и assert-адаптер
+  с настоящей libfftw3f.so.3; официальный full CI ещё нужен. GDI pull
+  подтвердил 9948f8692716fed810b7238e9bad88962adcb3ff (receipt
+  6c8b9afe099b45e7ba715965224d6099). Далее физическая частотная сетка,
+  общий контракт индексирования и владеющие результаты; STFT и кеш позже.
+
+- Второй инкремент FFT/STFT (ADR-022): Window, пять периодических окон,
+  единый генератор коэффициентов float с расчётом S1/S2, coherent gain
+  и ENBW (в бинах реального окна M) по фактическим коэффициентам в double.
+  M=1 — единичное окно для всех типов; M=0, неизвестный тип и превышение
+  бюджета отклоняются. Коэффициенты переиспользуются без пересчёта;
+  FFTW, исходные IQ и GUI не затронуты. Шесть GoogleTest сценариев,
+  локально через assert-адаптер GCC/Clang -Werror и ASan/UBSan 6/6 PASS.
+  Полный CI и статический анализ ещё нужны. GDI pull подтвердил предыдущий
+  backend 57c46d4e76aec3d9b4a7068bb53be64ad26d1516 (receipt
+  9b04131bfcd74b10a69e5932f5a4ce57). Далее спектральные представления,
+  нормировка, частотная сетка и центрирование.
+
+- Первый инкремент FFT/STFT (ADR-020): FftPlanManager и FftContext,
+  RAII выровненных CF32-буферов, shared live plans (forward/out-of-place
+  ESTIMATE), process-wide planner mutex и new-array execute без общей
+  блокировки вычислений. Проверка N и бюджета двух рабочих буферов;
+  общий бюджет планов/контекстов и пул — позже в Cache/Scheduler.
+  Входной workspace заполняет вызывающий код, выход — borrowed native-order
+  span до следующего execute. Семь GoogleTest сценариев добавлены.
+  Локально GCC/Clang -Werror и Clang ASan/UBSan: 7/7 через временные
+  ABI-объявления FFTW и assert-адаптер с установленной libfftw3f.so.3;
+  официальные headers, GoogleTest и анализаторы отсутствуют, full CI нужен.
+  Следующий инкремент — оконные функции и их характеристики.
+  Предыдущий receipt bb3dfca39d77451bb6db962934d5df39 PUBLISHED,
+  GDI pull подтвердил 05d19d7fa5e202eb623be29e5febed0fe08aa379.
+
+- Full CI `fda1b9b15f5f47ecbe4d0d013ae3405c`, HEAD
+  `f9e047175cde8b5f3c06a8bac417ec9b06dbb7b5`, worker hatuncevk — PASS,
+  exit 0. SHA-256 пакета и артефактов проверены. GCC/Clang по 96/96,
+  ASan/UBSan и TSan по 68/68; профиль full завершён успешно.
+  Физический Coordinates Core и общий CI закрыты; View Coordinates позже.
+  Публикация receipt `2fc29839543b474ba641f25b3dd49284` подтверждена,
+  GDI pull совпал с локальным HEAD. Следующий этап — FFT/STFT после
+  завершённого согласования всех семи вопросов FFT/STFT.
+
+- Архитектурное обсуждение FFT/STFT: согласованы вопросы 1–5, включая
+  new-array execute, внешний параллелизм и ESTIMATE без wisdom. Уточнены
+  ADR-020/022/041 и ROADMAP; исходники не изменены. Дополнительно
+  согласованы H>M, только полные окна регулярной STFT, явный padding
+  Selection FFT и пять инвариантов исходных IQ/ROI/экспорта (ADR-041/053).
+  Вопрос 7 согласован: типизированные владеющие неизменяемые результаты,
+  временные read-only views, frame-major блоки, физические метаданные и
+  покрытие, native backend/centered result для любого N, объединённая
+  конверсия и перестановка бинов (ADR-020/041). Все 7 вопросов закрыты.
+  Советы ревью не считать автоматически утверждёнными. CI `32f6b09df1a24fd78e40c6e16ac2d420`
+  запрошен для `7df0d907e748e779b34569c7054a713a99e99354`, full,
+  hatuncevk — FAIL: GCC/Clang по 96/96, clang-format и clang-tidy PASS;
+  Cppcheck — две диагностики knownConditionTrueFalse в SampleCoordinatesTest;
+  Lizard и sanitizers не выполнены. Тесты теперь сравнивают optional с
+  точными ожидаемыми ByteOffset и отдельно проверяют обратное преобразование
+  без разыменования optional или избыточных условий. Производственный код
+  и правила анализаторов не изменены. Пять сценариев SampleCoordinates
+  локально через assert-адаптер GCC/Clang -Werror и ASan/UBSan PASS;
+  GoogleTest и анализаторы локально недоступны, повторный full CI необходим.
 
 - CI `600ceea81b3d494483f1254dba946dfd` на `93f97e2`: GCC/Clang
   96/96 на каждом, format — замечания, tidy — шесть ошибок; затем

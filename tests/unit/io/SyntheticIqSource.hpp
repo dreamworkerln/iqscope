@@ -17,10 +17,10 @@ class SyntheticIqSource final : public IIqDataSource {
     static constexpr std::uint64_t base = 1ULL << 34U;
     static constexpr std::uint64_t limit = base + 11;
 
-    SyntheticIqSource()
-        : segments_{{makeSegment({{base}, {base + 4}}, {1}, 1000.0, 0),
-                     makeSegment({{base + 6}, {base + 9}}, {2}, 2000.0, std::nullopt),
-                     makeSegment({{base + 9}, {limit}}, {3}, 4000.0, std::nullopt)}} {}
+    explicit SyntheticIqSource(std::array<std::optional<double>, 3> centers = {})
+        : segments_{{makeSegment({{base}, {base + 4}}, {1}, 1000.0, 0, centers[0]),
+                     makeSegment({{base + 6}, {base + 9}}, {2}, 2000.0, std::nullopt, centers[1]),
+                     makeSegment({{base + 9}, {limit}}, {3}, 4000.0, std::nullopt, centers[2])}} {}
 
     // A single atomic publication. End and retention floor never move backwards.
     void publish(SampleRange available, bool completed = false) {
@@ -79,7 +79,7 @@ class SyntheticIqSource final : public IIqDataSource {
     };
 
     static Segment makeSegment(SampleRange range, SegmentId id, double rate,
-                               std::optional<std::int64_t> start) {
+                               std::optional<std::int64_t> start, std::optional<double> center) {
         constexpr std::array<unsigned char, 32> literal{0,   0,  128, 63,  0,  0,  0, 191, 0,   0,  0,
                                                         192, 0,  0,   128, 64, 0,  0, 0,   0,   0,  0,
                                                         128, 63, 0,   0,   0,  64, 0, 0,   128, 191};
@@ -87,7 +87,7 @@ class SyntheticIqSource final : public IIqDataSource {
         for (std::size_t n = 0; n < bytes.size(); ++n) {
             bytes[n] = static_cast<std::byte>(literal[n]);
         }
-        return {{id, range, {rate, std::nullopt}, start}, std::make_shared<const Bytes>(bytes)};
+        return {{id, range, {rate, center}, start}, std::make_shared<const Bytes>(bytes)};
     }
 
     [[nodiscard]] ReadResult acquireSegment(SampleRange range) const {

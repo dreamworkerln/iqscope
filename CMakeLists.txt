@@ -29,6 +29,14 @@ endfunction()
 
 add_library(iqscope_core STATIC
     src/core/Version.cpp
+    src/core/fft/FftContext.cpp
+    src/core/fft/Window.cpp
+    src/core/fft/Spectrum.cpp
+    src/core/fft/FrequencyGrid.cpp
+    src/core/fft/SpectrumResult.cpp
+    src/core/fft/StftGrid.cpp
+    src/core/fft/StftEngine.cpp
+    src/core/fft/SelectionFft.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
     src/core/coordinates/FrequencyCoordinates.cpp
@@ -63,6 +71,13 @@ endif()
 if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
+        tests/unit/fft/FftContextTest.cpp
+        tests/unit/fft/WindowTest.cpp
+        tests/unit/fft/SpectrumTest.cpp
+        tests/unit/fft/SpectrumResultTest.cpp
+        tests/unit/fft/StftGridTest.cpp
+        tests/unit/fft/StftEngineTest.cpp
+        tests/integration/FftStftIntegrationTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
         tests/unit/coordinates/FrequencyCoordinatesTest.cpp

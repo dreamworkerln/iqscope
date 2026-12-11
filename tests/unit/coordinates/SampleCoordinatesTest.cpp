@@ -9,25 +9,18 @@ namespace {
 
 TEST(SampleCoordinatesTest, RawOffsetsAreExactBeyondDoublePrecision) {
     constexpr io::SampleIndex sample{9'007'199'254'740'993ULL};
-    const auto offset = sampleToByteOffset(sample);
-    ASSERT_TRUE(offset);
-    if (!offset) {
-        return;
-    }
-    EXPECT_EQ(offset->value, 72'057'594'037'927'944ULL);
-    EXPECT_EQ(byteOffsetToSample(*offset), sample);
+    constexpr ByteOffset expected{72'057'594'037'927'944ULL};
+    EXPECT_EQ(sampleToByteOffset(sample), expected);
+    EXPECT_EQ(byteOffsetToSample(expected), sample);
     EXPECT_EQ(sampleToByteOffset({0}), ByteOffset{0});
 }
 
 TEST(SampleCoordinatesTest, RejectsOverflowAndUnalignedOffsets) {
     constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
     constexpr io::SampleIndex last{maximum / io::cf32LeSampleBytes};
-    const auto offset = sampleToByteOffset(last);
-    ASSERT_TRUE(offset);
-    if (!offset) {
-        return;
-    }
-    EXPECT_EQ(byteOffsetToSample(*offset), last);
+    constexpr ByteOffset expected{maximum - maximum % io::cf32LeSampleBytes};
+    EXPECT_EQ(sampleToByteOffset(last), expected);
+    EXPECT_EQ(byteOffsetToSample(expected), last);
     EXPECT_FALSE(sampleToByteOffset({last.value + 1}));
     EXPECT_FALSE(byteOffsetToSample({maximum}));
     EXPECT_FALSE(byteOffsetToSample({7}));
