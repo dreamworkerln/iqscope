@@ -36,6 +36,7 @@ add_library(iqscope_core STATIC
     src/core/fft/SpectrumResult.cpp
     src/core/fft/StftGrid.cpp
     src/core/fft/StftEngine.cpp
+    src/core/fft/SelectionFft.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
     src/core/coordinates/FrequencyCoordinates.cpp

@@ -1,4 +1,5 @@
 #include "iqscope/coordinates/TimeCoordinates.hpp"
+#include "iqscope/fft/SelectionFft.hpp"
 #include "iqscope/fft/StftEngine.hpp"
 #include "iqscope/io/RawIqFile.hpp"
 
@@ -312,9 +313,8 @@ TEST(FftStftIntegration, DamagedIqDoesNotBecomeSilence) {
     }
 }
 
-// ADR-053's public Selection FFT operation is post-MVP. Exercise its existing
-// primitives with a real source without introducing a second production path.
-TEST(FftStftIntegration, SelectionPrimitivesReadExactRangeAndPadWorkspaceOnly) {
+// Exercise the public time-only Selection FFT Core against a real source.
+TEST(FftStftIntegration, SelectionReadsExactRangeAndPadsWorkspaceOnly) {
     std::array<Complex, 3 * n> samples{};
     for (std::size_t i = 0; i < samples.size(); ++i) {
         samples[i] = tone(i, -4);
@@ -324,24 +324,112 @@ TEST(FftStftIntegration, SelectionPrimitivesReadExactRangeAndPadWorkspaceOnly) {
     const auto recording = file.open();
     const auto snapshot = recording.source->snapshot();
     const io::SampleRange roi{{7}, {23}};
-    const auto read = recording.source->acquireSamples(roi);
-    const auto& block = std::get<io::SampleBlock>(read);
     FftPlanManager manager;
     const Window window(WindowType::Hann, 16, budget);
     for (const auto size : {16U, 32U, 64U}) {
         FftContext context(manager, size, budget);
-        auto input = context.input();
-        std::ranges::fill(input, Complex{});
-        for (std::size_t i = 0; i < window.coefficients().size(); ++i) {
-            const auto x = block.at(i);
-            input[i] = Complex{x.i, x.q} * window.coefficients()[i];
-        }
-        const SpectrumResult result(snapshot.id, snapshot.segments.at(0), roi, window, context.execute(),
-                                    SpectrumQuantity::Amplitude, budget);
+        std::ranges::fill(context.input(), Complex{123.0F, -456.0F});
+        const auto computed = SelectionFft::compute(*recording.source, {snapshot.id, roi, std::nullopt},
+                                                   context, window, SpectrumQuantity::Amplitude, budget);
+        const auto& result = std::get<SpectrumResult>(computed);
         EXPECT_NEAR(result.realBins()[size / 2 - size / 8], 0.5F, 1e-6F);
         EXPECT_EQ(result.metadata().samples, roi);
         EXPECT_EQ(result.metadata().center, (iqscope::coordinates::SamplePosition{{14}, true}));
     }
     EXPECT_EQ(file.bytes(), before);
+}
+
+TEST(FftStftIntegration, SelectionRejectsInvalidCoverageAndBudget) {
+    io::test::SyntheticIqSource source;
+    constexpr auto base = io::test::SyntheticIqSource::base;
+    source.publish({{base}, {base + 11}}, true);
+    FftPlanManager manager;
+    FftContext context(manager, 8, budget);
+    const Window window(WindowType::Rectangular, 4, budget);
+    const auto run = [&](io::SampleRange range, std::size_t bytes = budget) {
+        return SelectionFft::compute(source, {{"synthetic"}, range, std::nullopt}, context, window,
+                                     SpectrumQuantity::Amplitude, bytes);
+    };
+    EXPECT_EQ(std::get<io::ReadError>(run({{base + 1}, {base + 5}})), io::ReadError::Discontinuity);
+    EXPECT_EQ(std::get<io::ReadError>(run({{base + 7}, {base + 11}})), io::ReadError::Discontinuity);
+    EXPECT_EQ(std::get<io::ReadError>(run({{base + 8}, {base + 12}})), io::ReadError::EndOfSource);
+    EXPECT_EQ(std::get<io::ReadError>(run({{base}, {base + 3}})), io::ReadError::InvalidRange);
+    EXPECT_THROW((void)run({{base}, {base + 4}}, 31), std::length_error);
+    const auto wrong = SelectionFft::compute(source, {{"other"}, {{base}, {base + 4}}, std::nullopt},
+                                            context, window, SpectrumQuantity::Amplitude, budget);
+    EXPECT_EQ(std::get<io::ReadError>(wrong), io::ReadError::InvalidRange);
+    const auto band = SelectionFft::compute(source, {{"synthetic"}, {{base}, {base + 4}},
+                                          iqscope::coordinates::BasebandBand{{-100.0}, {100.0}}},
+                                          context, window, SpectrumQuantity::Amplitude, budget);
+    EXPECT_EQ(std::get<io::ReadError>(band), io::ReadError::InvalidRange);
+}
+
+TEST(FftStftIntegration, SelectionAvailabilityCancellationAndOwningComplexResult) {
+    io::test::SyntheticIqSource source;
+    constexpr auto base = io::test::SyntheticIqSource::base;
+    source.publish({{base}, {base + 2}});
+    FftPlanManager manager;
+    FftContext context(manager, 5, budget);
+    const Window window(WindowType::Rectangular, 4, budget);
+    const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 4}}, std::nullopt};
+    const auto run = [&](std::stop_token stop = {}) {
+        return SelectionFft::compute(source, roi, context, window, std::monostate{}, budget, stop);
+    };
+    EXPECT_EQ(std::get<io::ReadError>(run()), io::ReadError::NotYetAvailable);
+    source.publish({{base}, {base + 4}});
+    std::stop_source cancellation;
+    cancellation.request_stop();
+    EXPECT_EQ(std::get<io::ReadError>(run(cancellation.get_token())), io::ReadError::Cancelled);
+    const auto result = run();
+    const auto& spectrum = std::get<SpectrumResult>(result);
+    EXPECT_EQ(spectrum.complexBins().size(), 5U);
+    EXPECT_EQ(spectrum.complexBins()[2], (Complex{1.0F, 3.5F}));
+    std::ranges::fill(context.input(), Complex{});
+    (void)context.execute();
+    EXPECT_EQ(spectrum.complexBins()[2], (Complex{1.0F, 3.5F}));
+    source.publish({{base + 1}, {base + 4}});
+    EXPECT_EQ(std::get<io::ReadError>(run()), io::ReadError::Evicted);
+}
+// A valid snapshot does not reserve the data. A read may fail afterwards.
+class SelectionReadProbe final : public io::IIqDataSource {
+  public:
+    explicit SelectionReadProbe(io::ReadError error) : error_(error) {
+        backing_.publish({{base}, {base + 4}});
+    }
+
+    static constexpr auto base = io::test::SyntheticIqSource::base;
+    [[nodiscard]] io::SourceSnapshot snapshot() const override { return backing_.snapshot(); }
+    [[nodiscard]] io::ReadResult acquireSamples(io::SampleRange range,
+                                                std::stop_token /*stop*/) const override {
+        ++reads;
+        requested = range;
+        return error_;
+    }
+
+    mutable unsigned reads{};
+    mutable io::SampleRange requested{};
+
+  private:
+    io::test::SyntheticIqSource backing_;
+    io::ReadError error_;
+};
+
+TEST(FftStftIntegration, SelectionReadFailurePropagatesAndInvalidRequestsDoNotRead) {
+    const SelectionReadProbe source(io::ReadError::Evicted);
+    constexpr auto base = SelectionReadProbe::base;
+    FftPlanManager manager;
+    FftContext small(manager, 2, budget);
+    FftContext context(manager, 8, budget);
+    const Window window(WindowType::Hann, 4, budget);
+    const iqscope::coordinates::PhysicalRoi roi{{"synthetic"}, {{base}, {base + 4}}, std::nullopt};
+    const auto run = [&](FftContext& fft, std::size_t bytes) {
+        return SelectionFft::compute(source, roi, fft, window, SpectrumQuantity::Amplitude, bytes);
+    };
+    EXPECT_EQ(std::get<io::ReadError>(run(small, budget)), io::ReadError::InvalidRange);
+    EXPECT_THROW((void)run(context, 31), std::length_error);
+    EXPECT_EQ(source.reads, 0U);
+    EXPECT_EQ(std::get<io::ReadError>(run(context, budget)), io::ReadError::Evicted);
+    EXPECT_EQ(source.reads, 1U);
+    EXPECT_EQ(source.requested, roi.samples);
 }
 } // namespace
