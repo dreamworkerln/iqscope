@@ -2,6 +2,28 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Пользователь утвердил C по ROI-1–4: `.roi.json` multi-source и проверка
+  источника, immutable IqSourceView с original grid default, shared cache,
+  Time Crop/Time Crop + Frequency ROI в MVP (byte-identical CF32_LE,
+  JSON sidecar/provenance, 4 MiB blocks, batch, SHA-256, staged publish).
+  Все метрики ROI-2 §2.12, ROI-3 §3.14, ROI-4 §4.12 приняты.
+- Вторая очередь: SigMF, дополнительные IQ форматы, автоматический ROI,
+  DSP-преобразования (NCO, FIR LP/HP/BP/BS, integer/rational resampling,
+  Separate Channels/Combined Band), stateful bounded pipeline. Пользователь
+  отдельно потребовал совместимость со будущим программным графом и
+  библиотечными/user-made DSP-блоками; существующий ADR-038 сохраняется,
+  конкретный механизм расширения и алгоритмы согласуются позднее.
+- Изменены только пять проектных документов. Реализация ROI и DSP не начата;
+  исходники, тесты, анализаторы не изменены; сборка/CI не запускались.
+  Следующий вопрос — 10 Cache/Scheduler (shutdown), затем 11 (приёмка).
+- Checkout восстановлен из опубликованного master
+  `2409ee2be91b0d526ed5a664f437228d4adeab4e`, worker hatuncevk;
+  receipt `af74425f2dc14ae6bf0326fb7c57fb55` PUBLISHED подтверждён указателем,
+  publication `4322c22e9ade7acf1288ed182059ce99a989bf4eddc3f7c2b26905e5f3928c96`.
+  Сохранённые AGENTS/ROADMAP/PROGRESS идентичны опубликованным.
+
+### Предыдущее согласование вопросов 6–9 и ROI-workflow
+
 - Cache/Scheduler: дополнительно утверждены C по вопросам 6–9 со всеми
   диагностическими метриками (6.8/7.9/8.12/9.13). W=max(1, logical CPU-2),
   private QThreadPool и bounded exclusive FftContextPool; bounded queues
@@ -14,9 +36,8 @@
   большой записи, необязательный обзор полос, временные/частотные ROI,
   сохраняемая виртуальная коллекция, детальное исследование и отдельные
   IQ-файлы по запросу с provenance. Автоматический поиск — вторая очередь.
-  Следующее согласование: формат коллекции ROI, IqSourceView API,
-  материализация/DSP-экспорт и граница MVP; затем вернуться к вопросу 10
-  shutdown и 11 testing/acceptance. Конкретный UI не утверждён.
+  На этом checkpoint ROI-1–4 ещё предстояли; теперь согласованы выше.
+  Конкретный UI не утверждён.
 - Перед документированием checkout восстановлен GDI pull из опубликованного
   master `eb0967fafb8d6318282961f9686b5e60232dd4ca`, worker hatuncevk;
   предыдущий receipt `c36b7af9b6584745a7b56832c393de9d` PUBLISHED подтверждён

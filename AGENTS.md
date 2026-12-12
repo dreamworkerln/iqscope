@@ -157,7 +157,8 @@ ADR-037: независимые источники, типизированные
 IqFileWriter для Recorder и ExportJob, самостоятельный производный IQ с
 provenance. Экспорт промежуточных результатов без обязательного декодера.
 Не смешивать спектры мощности и IQ. Viewer первым; pipeline и конвертация/
-экспорт во второй очереди; точные сигнатуры детализировать по необходимости.
+DSP-экспорт во второй очереди; Time Crop в MVP по ROI-3. Точные сигнатуры
+детализировать по необходимости.
 
 ADR-038: строгие статически типизированные C++20 входы/выходы DSP и
 композиция в текстовом C++ коде; несовместимые типы выявлять при компиляции,
@@ -166,7 +167,10 @@ ADR-038: строгие статически типизированные C++20 
 обязательную зависимость от GNU Radio или универсальный DSP framework.
 Типизированные ответвления/sinks, временная привязка и RAII; только нужные
 абстракции, без реализации будущих DSP операций в первой очереди;
-ограниченный offline NCO/FIR по ADR-052 — после MVP.
+ограниченный offline NCO/FIR по ADR-052 — после MVP. ROI-4: совместимость
+специализированного pipeline с будущим программным графом библиотечных и
+user-made DSP-блоков; один набор типизированных примитивов, без обязательного
+универсального runtime, GUI-редактора или GNU Radio. API расширения позднее.
 
 ADR-039: различать stateless/stateful DSP. Сохранять состояние между обычными
 смежными блоками; состояние принадлежит сеансу, не использовать глобальное
@@ -267,7 +271,7 @@ ARCHITECTURE.md/REQUIREMENTS.md/ROADMAP.md. Обязательны провер�
 и минимальных двойниках, включая ADR-051–053 по ADR-050; не добавлять
 реализацию этих расширений, полноценный SDR/Mock/Recorder, DSP
 конвертацию, общий DSP-экспорт, демодуляцию или редактор до завершения Viewer.
-Границу простой материализации ROI уточнить по новому ROI-workflow ниже.
+Простой Time Crop входит в MVP по ROI-3; общий DSP-экспорт не переносить.
 
 
 ## Рабочий процесс (ADR-050)
@@ -340,7 +344,7 @@ I/Q, огибающую, мощность, фазу/частоту и FFT/STFT �
 сигнала. Qt-free вычисления вне GUI; LOD только после DSP, ограниченные
 общие бюджеты, отдельные ключи и отмена. Проверить аналитические/SciPy
 эталоны, независимость от блоков и большие индексы. Конфигурация в view
-sidecar; исходный IQ read-only. Общий DSP pipeline, resampling, экспорт,
+sidecar; исходный IQ read-only. Общий DSP pipeline, resampling, DSP-экспорт,
 SDR и демодуляция остаются во второй очереди.
 
 ### Spectrum выделенного интервала (ADR-053)
@@ -406,8 +410,8 @@ LOD 2^L, все N бинов, линейные Max (default)/Mean с coverage, E
 обязательно весь файл, общий CPU cache, без универсального DAG.
 Обязательны все согласованные Worker/Scheduler/Request & Deduplication/
 Prefetch & LOD Statistics из вопросов 6.8/7.9/8.12/9.13; точные перечни и
-формулы в docs/ARCHITECTURE.md. Согласовано 9/11. Сначала отдельное обсуждение
-ROI, затем вопросы 10 (shutdown) и 11 (тесты/приёмка); до завершения
+формулы в docs/ARCHITECTURE.md. Согласовано 9/11; ROI-1–4 согласованы.
+Далее вопросы 10 (shutdown) и 11 (тесты/приёмка); до завершения
 согласования реализацию Cache/Scheduler не начинать.
 
 ## Утверждённый ROI-workflow (вариант C)
@@ -422,7 +426,22 @@ source ID/revision/fingerprint + segment/sample range + метаданные, н
 frequency ROI не означает фильтр. DSP extraction/decimation — явно отдельные
 производные, оригинал read-only. Те же инструменты для оригинала/виртуального
 view/файла, общий кеш лишь при совпадении физической идентичности. Автодетекторы
-второй очереди создают те же ROI без обязательных копий. Формат коллекции,
-IqSourceView API, DSP-экспорт и точная граница включения материализации в MVP
-ещё согласуются (см. уточнение ADR-010/034–035/037/049–050). Не считать общий
-DSP/экспорт утверждённым для реализации в MVP. Независимость от GUI сохраняется.
+второй очереди создают те же ROI без обязательных копий. ROI-1–4 утверждены;
+нормативные детали и полный набор метрик в docs/ARCHITECTURE.md.
+ROI-1: versioned .roi.json, multi-source, exact uint64 sample strings,
+quick fingerprint не равен full SHA-256, relink, атомарное сохранение,
+автосохранение/backup и конфликт записи. ROI-2: immutable IqSourceView на
+IIqDataSource, один сегмент, strict bounds, shared source ownership,
+original STFT grid default, явная ROI-local grid, canonical physical cache
+key и проверка опоры, прямые ссылки вложенных ROI, Source & ROI Statistics.
+ROI-3: Time Crop и Time Crop + Frequency ROI в MVP, byte-identical CF32_LE
+с JSON sidecar, 4 MiB blocks (configurable), P3 и RAM reservations, batch,
+SHA-256 результата, staged directory publish, новый SourceId, provenance и
+Export Statistics. Не изменять исходник/старый экспорт.
+ROI-4: вторая очередь — SigMF, дополнительные IQ форматы, auto ROI, DSP
+frequency shift/NCO, LP/HP/BP/BS FIR, integer/rational resampling, channel
+extraction (Separate Channels/Combined Band), явные boundary policies,
+stateful bounded jobs, provenance и DSP Processing Statistics. Программный
+граф совместим с библиотечными и пользовательскими блоками; не вводить
+пустые API/заглушки или обязательный универсальный framework в MVP.
+Точные API, форматы и DSP quality thresholds детализировать перед реализацией.
