@@ -1,6 +1,185 @@
 # Состояние IQScope
 
-## Текущее состояние (2026-12-11)
+## Текущее состояние (2026-12-12)
+
+- Утверждена Hierarchical Agent-Oriented Documentation (D1–D10), включая
+  L0–L4, обязательный Reuse Before Invention, отдельные ADR, канонические
+  контракты, независимые статусы и миграцию без потери решений. Создан
+  переносимый пилотный шаблон [agent-driven-development](agent-driven-development/README.md):
+  starter, шаблоны документов, migration/validation guides, Python checker
+  и тесты. Проверка starter: 26 Markdown, 0 ошибок/предупреждений; 7/7
+  unittest на Python 3.13.5. Это проверка каркаса, не приёмка IQScope.
+  Действующие docs и AGENTS пока не реорганизованы. Следующий шаг —
+  инвентаризация и миграция документации IQScope с сохранением всех норм,
+  проверка навигации и commit/GDI push. Затем разобрать сообщённый
+  пользователем CI FAIL ResourceBudget (job d80a4f3d39a74306acfa966af2caad81;
+  артефакты результата пока не исследованы), исправить и повторить CI
+  по разрешению; далее BuildInfo/Self Benchmark. LoRa Chatter не изменять.
+- GDI pull PULLED: local/remote HEAD
+  `27d93d3318ffe15ad542ff964788774fb71dc51c`, publication
+  `a1120c28e96b3edad6492c975b102d3baefd052014819ff75e13c892375ec903`,
+  receipt `9cbeb3acaf2c4aa5951c126e8380df81` подтверждён master pointer;
+  worker hatuncevk. Код приложения, CI и настройки анализаторов не изменены.
+  Внешний CI в этом шаге не запускался.
+
+- Пользователь утвердил дополнение 11.28 Integrated Self Benchmark & Build
+  Provenance: постоянное Help -> Benchmark... в Qt Viewer, BuildInfo/Git SHA
+  и SystemInfo, реальные production suites, расширяемые по мере разработки,
+  JSON/HTML/optional CSV/log и автоматический ZIP каталога каждого запуска.
+  Инфраструктура после проверки ResourceBudget Standard CI, до 11.26.2;
+  начальные FFT/STFT и ResourceBudget suites, затем добавлять следующие.
+  Архитектурные требования и ROADMAP обновлены; реализация не начата.
+- GDI pull PULLED: local/remote HEAD
+  `76092b740de5c8d90aa0e85172963e4b99bbeb95`, publication
+  `e6300cff2a25322dd45a95b7e99c2856a0788b091e8baf759b54dc37d4211f11`,
+  предыдущий receipt `84bf992ea45c48929d9990f4828fa756` подтверждён master
+  pointer; worker hatuncevk. Standard CI profile full ранее отправлен, job
+  `d80a4f3d39a74306acfa966af2caad81` для этого HEAD, результат в этом шаге
+  не проверялся. Только документация; новые CI запросы, сборки и benchmarks
+  не запускались, настройки анализаторов не менялись.
+
+### Базовая реализация ResourceBudget
+
+- Начат этап Cache/Scheduler 11.26.1: базовый Qt-free ResourceBudget и RAII
+  MemoryReservation реализованы (`include/iqscope/resources`,
+  `src/core/resources`). Атомарный допуск с Granted/Deferred/Impossible/
+  InvalidRequest, checked sizes, move-only lifetime, перенос charge без
+  дублирования, shrink/reset/rollback, hot resize, exact/estimated categories,
+  availability revision, snapshots, counters/peak/over-budget duration,
+  profiling-only bounded mutex wait (256 samples) и reset статистики.
+  Linux ProcessMemoryStats: VmRSS/VmHWM/RssAnon/RssFile/VmSize/Pss/Swap,
+  optional на отсутствующие поля, отдельно от admission.
+- CMake подключает два новых source и два GoogleTest-файла (20 tests: 17
+  ResourceBudget, 3 ProcessMemoryStats). В локальном окружении production
+  source компилируется GCC 14.2 и Clang 17 с флагами проекта + -Werror.
+  Изолированно те же 20 тестовых тел через временный assertion adapter вне
+  репозитория: GCC 20/20, Clang 20/20, Clang ASan/UBSan 20/20,
+  GCC TSan 20/20, exit 0. Не эквивалент штатного GoogleTest/CI.
+  Проверка configure (GUI OFF, fetch OFF) остановилась на отсутствии
+  development pkg-config fftw3f; GoogleTest/Qt/анализаторы недоступны.
+  Системные пакеты не устанавливались, настройки анализаторов не менялись.
+  GDI CI, Standard CI, benchmarks и углублённая приёмка не запускались.
+- После проверки Standard CI для этапа 1 — инфраструктура 11.28, затем
+  typed Cache/LRU/CacheLease. Budget не подключён к имеющемуся FFT/выделениям: интеграция
+  с Cache/FftContextPool/Scheduler, локальные caps, eviction, wait notification,
+  GPU, mapped IQ и диагностический GUI — последующие этапы. Исправлен
+  оставшийся устаревший абзац AGENTS о немедленном выходе (уже утверждён Q10).
+- GDI pull PULLED из опубликованного master, local/remote HEAD
+  `997a5a33f7534da3f06529363a5646b74d48b742`, receipt
+  `7e7e12afba744dd5a1ce949d936b05aa`, publication
+  `411dd64c27bafd7d01a5122e68242cbc343d31de1e58aefce2addd1a2b11cad4`,
+  worker hatuncevk. Checkout чист до начала реализации.
+
+### Предыдущее завершение архитектурного согласования
+
+- Пользователь утвердил C по вопросу 11, включая 11.18, performance baseline,
+  11.25 и 11.26. Уточнение профилей: Standard CI сохраняет все сборки, unit/
+  integration, static analysis, ASan/UBSan, TSan и короткие concurrency checks;
+  полная приёмка требует также Extended Stress, Performance и Soak + baseline.
+  После приёмки углублённые прогоны не нужны на каждый commit; повторять при
+  значимых изменениях/регрессиях. Ориентиры предварительные, >10% воспроизводимой
+  деградации — расследование, не CI fail. Зафиксированы матрица проверок, fault
+  injection, fixtures, profiling/report, строгие критерии и порядок 11.26.
+- Архитектурное согласование Cache/Scheduler завершено 11/11, ROI 4/4,
+  диагностика согласована. Следующий этап реализации — ResourceBudget и RAII
+  reservations, с тестами и метриками. Реализация ещё не начата.
+- GDI pull PULLED: local/remote HEAD
+  `0e35c1ed68a925cde3e71ab3491bf30f719807ba`, предыдущий receipt
+  `c52e979f55be4f7a89912dc7933578da` опубликован по master pointer,
+  publication `64d9e2d626534fedc0e181a648eef552cd14ee3ad1702078166f769ec03afd03`,
+  worker hatuncevk. Только документация; код, tests, CI wiring, настройки
+  анализаторов не изменены, CI и benchmarks не запускались.
+
+### Предыдущее согласование shutdown и диагностики 1–5
+
+- Cache/Scheduler: пользователь утвердил C по вопросу 10, включая Shutdown &
+  Lifecycle Statistics 10.14 и критерии 10.15. Независимые consumer/source/app
+  shutdown, stop producers/admission, cooperative cancellation/drain с
+  разрешёнными продолжениями save/export, живой Qt event loop, фактическая
+  остановка workers до освобождения ресурсов, timeout только диагностика.
+  ADR-005 и связанные требования уточнены: штатный выход без ожидания
+  фактического завершения workers больше не допускается.
+- Пользователь утвердил все дополнительные диагностические метрики 1–5 и
+  Synchronization Profiling. Вопрос 1 — интеграционные тесты независимости,
+  вопросы 2–5 — Cache Identity & Invalidation, Tile Geometry, ResourceBudget,
+  Cache Lifecycle & Eviction; общий bounded сбор, единые счётчики, N/A,
+  steady_clock, reset без изменения ресурсов; mutex profiling только Profiling.
+  Диагностика 6–10 и ROI-2–4 остаётся утверждённой. Согласовано 10/11;
+  следующий вопрос 11 — тесты, профилирование, критерии приёмки.
+- GDI pull подтверждён: локальный и удалённый HEAD
+  `b9117abbd64e7b4b7e9fa9e76a5aa4941a86448a`, worker hatuncevk,
+  предыдущий receipt `e3693cb463f34677a47477b56de50579` PUBLISHED,
+  publication `f25ebca8e2f534dd3958243efdd2afaef899834f0568114a77697e27cc8856aa`.
+  Checkout был чистым и совпадал с remote. Использован локальный опубликованный
+  пакет. Изменены только пять документов; исходники, тесты, анализаторы не
+  изменены, сборка/CI не запускались. Реализация Cache/Scheduler не начата.
+
+### Предыдущее согласование ROI-1–4
+
+- Пользователь утвердил C по ROI-1–4: `.roi.json` multi-source и проверка
+  источника, immutable IqSourceView с original grid default, shared cache,
+  Time Crop/Time Crop + Frequency ROI в MVP (byte-identical CF32_LE,
+  JSON sidecar/provenance, 4 MiB blocks, batch, SHA-256, staged publish).
+  Все метрики ROI-2 §2.12, ROI-3 §3.14, ROI-4 §4.12 приняты.
+- Вторая очередь: SigMF, дополнительные IQ форматы, автоматический ROI,
+  DSP-преобразования (NCO, FIR LP/HP/BP/BS, integer/rational resampling,
+  Separate Channels/Combined Band), stateful bounded pipeline. Пользователь
+  отдельно потребовал совместимость со будущим программным графом и
+  библиотечными/user-made DSP-блоками; существующий ADR-038 сохраняется,
+  конкретный механизм расширения и алгоритмы согласуются позднее.
+- Изменены только пять проектных документов. Реализация ROI и DSP не начата;
+  исходники, тесты, анализаторы не изменены; сборка/CI не запускались.
+  На том checkpoint предстояли вопросы 10–11; вопрос 10 согласован выше.
+- Checkout восстановлен из опубликованного master
+  `2409ee2be91b0d526ed5a664f437228d4adeab4e`, worker hatuncevk;
+  receipt `af74425f2dc14ae6bf0326fb7c57fb55` PUBLISHED подтверждён указателем,
+  publication `4322c22e9ade7acf1288ed182059ce99a989bf4eddc3f7c2b26905e5f3928c96`.
+  Сохранённые AGENTS/ROADMAP/PROGRESS идентичны опубликованным.
+
+### Предыдущее согласование вопросов 6–9 и ROI-workflow
+
+- Cache/Scheduler: дополнительно утверждены C по вопросам 6–9 со всеми
+  диагностическими метриками (6.8/7.9/8.12/9.13). W=max(1, logical CPU-2),
+  private QThreadPool и bounded exclusive FftContextPool; bounded queues
+  32/128/64/32 (256), веса 8:4:2:1, aging 2 s до P1 (не prefetch), RR групп,
+  resource admission/backpressure; InFlightRegistry, RAII RequestHandle,
+  4096 подписок, independent cancel/generation/revision; направленный P2
+  prefetch 2+2 по умолчанию, временной LOD 2^L, линейные Max/Mean, Exact
+  Aggregate и явно приблизительный Sparse Preview. Согласовано 9/11.
+- Утверждён гибридный ROI-workflow C (ROI, не POI): ручное исследование
+  большой записи, необязательный обзор полос, временные/частотные ROI,
+  сохраняемая виртуальная коллекция, детальное исследование и отдельные
+  IQ-файлы по запросу с provenance. Автоматический поиск — вторая очередь.
+  На этом checkpoint ROI-1–4 ещё предстояли; теперь согласованы выше.
+  Конкретный UI не утверждён.
+- Перед документированием checkout восстановлен GDI pull из опубликованного
+  master `eb0967fafb8d6318282961f9686b5e60232dd4ca`, worker hatuncevk;
+  предыдущий receipt `c36b7af9b6584745a7b56832c393de9d` PUBLISHED подтверждён
+  указателем master, publication
+  `43f75e6208b55d699dfcef26434f2896a6a75599fd5c55098b7c60ead9ab5517`.
+  Сохранённые AGENTS/ROADMAP/PROGRESS идентичны опубликованным. Изменены
+  только документы; реализация, сборка/CI не запускались, настройки
+  анализаторов не изменены.
+
+### Предыдущее согласование вопросов 1–5 (2026-12-12)
+
+- Cache/Scheduler: пользователь утвердил C по вопросам 1–5 и отдельно
+  уточнение учёта памяти к вопросам 4–5, включая весь набор диагностических
+  метрик пункта 7 обсуждения. Зафиксировано в docs/ARCHITECTURE.md, AGENTS.md
+  и ROADMAP.md. Общая управляемая RAM 512 МиБ, CPU STFT cache 256 МиБ внутри
+  общей RAM, отдельный GPU budget 128 МиБ, целевой payload 1 МиБ; горячая
+  настройка, RAII reservation/lease, учёт capacity, пиковых выделений и
+  retired, без двойного учёта, независимое измерение RSS/PSS/mmap.
+  На момент этого checkpoint было согласовано 5/11; следующие решения
+  зафиксированы в текущей сводке выше. Реализация не начата. Только документация;
+  анализаторы, исходники и тесты не изменены, новый CI не запрошен.
+- Перед документированием выполнен GDI pull с 332c426 на
+  87b06ae98a635b89b93ba15021b4f1820e081b88 (fixed local ci), worker
+  hatuncevk: скрипт run_full_ci.sh заменён на run_full_ci_act.sh.
+  Пользователь сообщил о переходе локального CI на тот же act-образ,
+  что и у GDI worker; этот переход не меняет архитектурные контракты.
+
+### Предыдущие результаты (2026-12-11)
 
 - Local Full CI log supplied by user (`run_full_ci(1).log`): environment
   PASS (Qt 6.2.4), GCC 149/149 PASS including the permission test, incremental

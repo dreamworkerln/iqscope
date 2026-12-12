@@ -1,7 +1,8 @@
 # Дорожная карта IQScope
 
 Цель — нативное Linux-приложение просмотра, записи и анализа комплексных I/Q.
-Первая очередь (MVP Viewer) — базовый просмотрщик больших файлов, не декодер.
+Первая очередь (MVP Viewer) — базовый просмотрщик больших файлов, ручной
+ROI-workflow и Time Crop, не декодер.
 ADR-051–053 — утверждённое offline-расширение после MVP, не критерий
 функциональной готовности первой очереди. Совместимость контрактов — ADR-050.
 Вторая очередь — SDR, Mock, live и запись; контракты обеих очередей проектируются заранее (ADR-031). Стек: C++20, Qt 6 Widgets, QOpenGLWidget/OpenGL,
@@ -9,6 +10,20 @@ FFTW3f, CMake/Ninja. Отметки этапа 1 означают утвержд
 а не реализацию. Отметки остальных этапов требуют фактической проверки.
 Фактическое состояние ведётся в PROGRESS.md. Сводка требований — в
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+
+## Текущая вставка: организация документации (D1–D10)
+
+- [x] Согласовать L0–L4, ADR, Reuse Before Invention, единые канонические
+  контракты, независимые статусы, миграцию и проверки.
+- [x] Создать переносимый [шаблон](agent-driven-development/README.md)
+  и проверить starter/checker отдельно.
+- [ ] Инвентаризировать и реорганизовать действующие AGENTS, ROADMAP,
+  PROGRESS и docs без потерь; карта миграции, ссылки, статусы и навигационные
+  прогоны на ResourceBudget, BuildInfo и CacheLease. Commit + GDI push.
+- [ ] Разобрать сообщённый CI FAIL ResourceBudget, исправить причины,
+  повторить штатный CI по разрешению. Затем 11.28 и далее 11.26.2.
+- [ ] Проверить шаблон в ходе реальной разработки IQScope; перенос в
+  отдельный репозиторий и адаптация LoRa Chatter — отдельные задачи владельца.
 
 ## Этап 0. Каркас репозитория
 
@@ -255,18 +270,101 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   ranges::equal без изменения проверяемой семантики. Изолированные проверки
   реального файла GCC 14, Clang 17 и ASan/UBSan PASS; повтор локального
   Full CI на целевом toolchain и статических проверок остаётся открытым.
-- [ ] Следующая контрольная точка: детализация Cache/Scheduler по
+- [x] Согласована детализация Cache/Scheduler по
   ADR-013–015/017/019/020/043–045 (ключи, владение и pinning, общий бюджет,
   очереди и приоритеты, coalescing, отмена, stale results, worker pool).
   Согласовать существенные решения до реализации; UI и renderer не включать.
+- [x] Cache/Scheduler: согласовать вопросы 1–5 (вариант C): ответственность,
+  физические ключи, геометрия тайлов, общий бюджет, LRU/pinning/lifetime;
+  уточнить учёт выделений и утверждённый набор диагностических метрик
+  (см. уточнение в docs/ARCHITECTURE.md). Это согласование, не реализация.
+- [x] Cache/Scheduler: согласовать вопросы 6–9 (C), включая все метрики
+  6.8/7.9/8.12/9.13: bounded context pool, hot worker limit, очереди
+  P0–P3, fairness/aging/backpressure, дедупликация/подписки/отмена,
+  независимая логическая и физическая актуальность, адаптивный prefetch,
+  Exact Aggregate и Sparse Preview. См. архитектурное уточнение 1–11.
+- [x] Утвердить ROI-workflow C: ручной поиск первой очереди, виртуальные
+  ROI по умолчанию, самостоятельный файл по запросу с provenance,
+  повторное открытие коллекции и детальный анализ. Автопоиск — вторая очередь.
+- [x] Согласовать ROI-1–4 (C), включая Source & ROI, Export и DSP Processing
+  Statistics. Time Crop в MVP, DSP-экспорт во второй очереди. Утверждена
+  совместимость pipeline с будущим программным графом библиотечных и
+  user-made DSP-блоков. Точные API и реализация остаются открытыми.
+- [ ] MVP: versioned multi-source `.roi.json`, metadata/fingerprint/relink,
+  атомарное сохранение/backup/автосохранение и обнаружение конфликтов.
+- [ ] MVP: immutable IqSourceView, strict range, lifetime, absolute mapping,
+  original/ROI-local grid, физический cache reuse с проверкой границ,
+  nested ROI flattening, snapshots, Source & ROI Statistics.
+- [ ] MVP: Time Crop и Time Crop + Frequency ROI: byte-identical CF32_LE +
+  JSON sidecar, 4 MiB configurable blocks, P3/backpressure, RAM reservation,
+  batch/cancel/progress, output SHA-256, staged directory commit, provenance,
+  Export Statistics. Проверить read-only оригинал, ошибки и reopen без него.
+- [x] Согласовать вопрос 10 (C): independent consumer/source/app shutdown,
+  cooperative cancel/drain, save/discard и finish/cancel export, безопасный
+  lifecycle, метрики 10.14 и критерии 10.15.
+- [x] Согласовать дополнительную диагностику вопросов 1–5 и Synchronization
+  Profiling, общие правила метрик; диагностика 1–10 утверждена полностью.
+- [x] Согласовать вопрос 11 Cache/Scheduler (C): тесты, профилирование,
+  ориентиры 11.18, baseline, критерии 11.25 и порядок 11.26. Согласование 11/11.
+- [x] Согласовать 11.28 Integrated Self Benchmark & Build Provenance:
+  встроенный Help -> Benchmark..., расширяемые suites, BuildInfo/SystemInfo,
+  полный отчёт и автоматический ZIP для передачи.
+- [ ] После проверки Standard CI ResourceBudget, до 11.26.2: реализовать
+  инфраструктуру 11.28: BuildInfo (Git SHA/dirty в бинарнике), SystemInfo,
+  минимальное main menu, BenchmarkDialog, BenchmarkRunner, report.json +
+  report.html + опциональный metrics.csv + benchmark.log, автоматический ZIP
+  каталога; первые suites FFT/STFT и ResourceBudget. Проверить сборку/отмену,
+  сохранение/архивацию и реальный Release-прогон; не подменять отсутствие
+  измерений демонстрационными данными. Далее добавлять suites вместе с каждым
+  компонентом (Cache, Scheduler, dedup, Prefetch/LOD, I/O, GPU/Renderer, GUI,
+  ROI Export); позже сравнение с baseline. Полный контракт ARCHITECTURE 11.28.
+- [ ] Реализация Cache/Scheduler — по 11.26 с ранним этапом 11.28: (1) ResourceBudget/RAII,
+  (2) typed Cache/LRU/CacheLease, (3) STFT keys/geometry/revisions,
+  (4) FftContextPool, (5) Scheduler/priority queues, (6) InFlightRegistry/
+  subscriptions/cancel, (7) prefetch/LOD, (8) integration/diagnostics/shutdown,
+  (9) stress/sanitizers, (10) performance baseline. Тесты и метрики вместе
+  с каждым компонентом. Базовый этап 1 реализован, локальные изолированные
+  проверки пройдены; Standard CI/приёмка ещё не подтверждены. Следующий шаг
+  после проверки CI — 11.28, затем компонент 2.
+- [ ] Реализовать матрицу тестов вопроса 11: deterministic clocks/interleavings,
+  1–32 consumers, fault injection, reproducible stress, synthetic/real fixtures,
+  проверка всех строгих критериев; сквозной ROI-workflow после GUI/ROI.
+- [ ] Настроить отдельные Extended Stress / Performance / Soak profiles и
+  воспроизводимые JSON + human-readable отчёты; сохранить Standard CI со
+  всеми действующими проверками. Полная приёмка: все 4 профиля + baseline;
+  после неё обычный Standard CI, углублённые по существенным изменениям.
+  CI wiring и пороги не менять без отдельного согласования/задания.
+- [ ] Реализовать shutdown coordinator, закрытие admission/producers,
+  разрешённый drain, RAII/lifetime, фактическое завершение pool без
+  блокирования GUI, release и итоговый log; проверить критерии 10.15.
+- [ ] Реализовать единый bounded QThreadPool и FftContextPool с hot resize,
+  эксклюзивным lease, admission до dispatch и idle LRU (вопрос 6).
+- [ ] Реализовать bounded P0–P3 (32/128/64/32), weighted 8:4:2:1, aging 2 s
+  до P1, RR групп, overload/backpressure и защиту от starvation при
+  доступности ресурсов (вопрос 7).
+- [ ] Реализовать InFlightRegistry/RequestHandle, лимит 4096 подписок,
+  независимую отмену, общий приоритет, преемник после stop, generation/
+  revision checks и bounded delivery (вопрос 8).
+- [ ] Реализовать направленный prefetch и временной LOD 2^L, линейные
+  Max/Mean, Exact/Sparse с coverage и общими бюджетами (вопрос 9).
+- [x] Базовый Qt-free ResourceBudget и move-only RAII MemoryReservation:
+  checked arithmetic, типизированный допуск, категории/estimated charge,
+  reclassify/shrink/rollback, горячие лимиты, lifetime, bounded diagnostics и
+  profiling mutex wait; constants RAM 512/CPU cache 256/GPU 128 MiB, tile 1 MiB;
+  Linux ProcessMemoryStats. 20 изолированных проверок GCC/Clang, ASan/UBSan,
+  TSan пройдены с временным assertion adapter (не штатный GoogleTest/CI).
+- [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы)
+  и дальнейшая интеграция: локальный CPU cache cap/pinned/eviction, реальные
+  capacity/пиковые выделения FFT и результатов, GPU textures, admission/реакция
+  на release/resize, memory waits из Scheduler, mapped IQ и GUI diagnostics.
 - [ ] Реализовать тайловый движок, обзорные уровни детализации и ограниченный CPU-кэш; не пересчитывать всю запись при перемещении.
 - [ ] Реализовать RAM LRU с pinning, учётом удерживаемых блоков и резервов jobs, приостановкой prefetch при исчерпании бюджета; протестировать вытеснение и сменный контракт backend.
 - [ ] Реализовать QOpenGLWidget renderer и ограниченный GPU-кэш; изменение палитры и динамического диапазона dB без перерасчёта STFT.
 - [ ] Реализовать обе ориентации спектрограммы с сохранением физического viewport и переиспользованием FFT-кэша; проверить переключение и синхронизацию представлений.
 - [ ] Реализовать согласованное управление мышью и клавиатурой (ADR-009), обзорную мини-карту и точный переход ко времени.
-- [ ] Согласовать компоновку и рабочий цикл приборов отдельно (уточнение
-  ADR-050); не связывать вычислительные контракты с QSplitter, окнами или
-  панелями. Реализовать согласованную компоновку после обсуждения.
+- [ ] Согласовать компоновку и связи приборов отдельно (уточнение ADR-050);
+  ROI-workflow уже утверждён как сценарий, а не компоновка. Не связывать
+  вычислительные контракты с QSplitter, окнами или панелями.
 - [ ] Реализовать синхронный пунктирный курсор, физические линейки, точки A/B, координаты и дельты, копирование в clipboard и выделение области (ADR-010).
 - [ ] Реализовать свободные pan/zoom по времени и частоте, центрирование любой частоты в записанной полосе, линейки и курсор.
 - [ ] Реализовать виртуальный сдвиг координаты частоты, включая −600 кГц для первого сценария; не менять исходный IQ. Реальная DSP-трансляция для выбранного канала — ADR-052 после MVP, общий DSP — во второй.
@@ -314,7 +412,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Проверить открытие файлов от 1 ГБ до десятков ГБ; обязательно проверить 100+ ГБ для приёмки; если ресурсов нет, оставить проверку открытой. Различать реальные данные и синтетические/разреженные файлы.
 - [ ] Измерить память (включая CPU/GPU-кэши и отображённые страницы), время первого кадра, задержку pan/zoom, количество jobs и отзывчивость при смене FFT/LOD. Утверждённые бюджеты и пороги по baseline должны соблюдаться независимо от длины записи.
 - [ ] Проверить быстрое перемещение, многократное открытие/закрытие, отмену работ и отсутствие накопления ресурсов.
-- [ ] Проверить закрытие главного окна при активных FFT/LOD и заполненной очереди: быстрое завершение процесса без ожидания окончания jobs, отсутствие изменения исходного IQ и повреждения сохраняемых настроек.
+- [ ] Проверить закрытие главного окна при активных FFT/LOD и заполненной очереди: безопасный кооперативный drain без ожидания полного выполнения ненужных jobs, отзывчивый GUI, фактическое завершение workers, критерии 10.15; отсутствие изменения исходного IQ и повреждения настроек/ROI/экспортов.
 - [ ] Проверить маркеры, дельты и clipboard на известных сигналах, сохранение координат при pan/zoom и повороте, единицы и отсутствие ложной точности.
 - [ ] Проверить физические шкалы по синтетическим сигналам и задокументировать результаты и условия измерений в PROGRESS.md / docs/.
 - [ ] При наличии реальной записи GQRX подтвердить формат; проверить 2 500 000 комплексных отсчётов/с, центр 469,4 МГц, передатчик 470,0 МГц, смещение +600 кГц, полосу примерно +350…+850 кГц, LoRa SF7/BW500 и символ 256 мкс (640 отсчётов).
@@ -388,10 +486,23 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 универсальный DSP-framework (архитектура дальнейшей обработки утверждена ADR-037). Репозиторий прошивки `lora-sack` не изменяется.
 
 
-## DSP и экспорт во второй очереди (ADR-037 утверждён)
+## DSP и экспорт во второй очереди (ADR-037, ROI-4 утверждены)
 
-- [ ] Реализовать конвертацию IQ, экспорт временного участка
-  и выделенной полосы в самостоятельный файл с временной привязкой.
+- [ ] Поддержать SigMF (импорт/экспорт) и экспорт в дополнительные форматы IQ
+  с явным преобразованием формата; конкретные форматы согласовать отдельно.
+- [ ] Реализовать автоматический поиск ROI через общий контракт коллекции.
+- [ ] Реализовать независимые DSP-примитивы Frequency Shift/NCO, LP/HP/BP/BS
+  filters (начальный подход linear-phase FIR), decimation, interpolation и
+  rational resampling; Auto/Manual Fs, контроль aliasing/задержки/границ.
+- [ ] Реализовать Channel Extraction и Channel Extraction + Decimation/
+  Resampling; Separate Channels и Combined Band, сохранение FHSS коридора,
+  без перестановки полос; Strict ROI/Context-aware/Valid-only.
+- [ ] Сохранять DSP state между bounded jobs, provenance/новый SourceId,
+  временную сетку, параметры/версии алгоритмов и DSP Processing Statistics.
+  Проверить АЧХ/ФЧХ, aliasing, delay, count и независимость от блоков.
+  Численные допуски и библиотеки согласовать до реализации.
+- [ ] Реализовать конвертацию IQ и DSP-экспорт выделенной полосы в
+  самостоятельный файл с временной привязкой; простой Time Crop уже в MVP.
 - [ ] Реализовать экспорт символов, битов, байтов/дампов и метаданных без
   обязательного декодера протокола; определить форматы результатов.
 - [ ] Проверить неизменность источника, повторное открытие, точность,
@@ -410,7 +521,12 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Во второй очереди реализовать текстовую C++ композицию типизированных
   операций и sinks; проверить несовместимые типы, параметры/форматы,
   ответвления, временную привязку, разрывы и ограниченное владение.
-- Ограничение: не включать визуальный редактор графов или обязательный GNU Radio.
+- [ ] Предусмотреть совместимость специализированного DSP pipeline с будущим
+  программным графом из библиотечных и пользовательских (user-made) блоков.
+  Переиспользовать типизированные DSP-примитивы, не дублировать алгоритмы;
+  механизм расширения/API и сроки общего графа детализировать отдельно.
+- Ограничение: не включать визуальный редактор графов, обязательный GNU Radio,
+  универсальный runtime или неиспользуемые заглушки в MVP.
 
 ### Состояние DSP-компонентов (ADR-039)
 
@@ -517,6 +633,31 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Реализовать ограниченные счётчики, панель и режимы Normal / Diagnostic /
   Profiling; проверить накладные расходы и отсутствие блокирования GUI.
 - [ ] Настроить benchmarks, профилирование CPU/heap/GPU и сбор статистики /proc.
+  Встроенная инфраструктура Self Benchmark — ранний этап 11.28 (см. выше),
+  а не задача только после полной реализации Cache/Scheduler.
+- [ ] Реализовать согласованные диагностические метрики Cache/Scheduler:
+  managed RAM used/limit/%, CPU cache, worker workspace, in-flight, retired,
+  pinned (подмножество), GPU used/limit/%, ProcessMemoryStats (RSS/peak,
+  RssAnon/RssFile, PSS, Swap, VmSize, mapped IQ). Сверить неперекрывающиеся
+  категории учёта и отдельно измерить фактическую резидентность; диагностический
+  UI по ADR-048, не на этапе реализации чистого Cache.
+- [ ] Реализовать Worker Statistics, Scheduler Statistics, Request &
+  Deduplication Statistics и Prefetch & LOD Statistics в точном составе
+  утверждённых вопросов 6.8/7.9/8.12/9.13: counts/gauges, queue latency,
+  context reuse, dedup/cache hit, cancellation latency, stale drops,
+  prefetch usefulness/waste, coverage и задержки preview/exact; bounded
+  статистика, согласованные знаменатели и отсутствие двойного учёта.
+- [ ] Реализовать дополнительные утверждённые метрики вопросов 2–5:
+  Cache Identity & Invalidation (причины, bytes/entries, append/tail, duplicate),
+  Tile Geometry (payload, valid frames, partial/oversized, overhead, efficiency),
+  ResourceBudget (reservation outcomes/rollbacks, peak, waits, resize/over-budget),
+  Cache Lifecycle & Eviction (pin/lease/retired, LRU causes, bytes, blocked,
+  lifetime); Synchronization Profiling (mutex wait/hold, только Profiling).
+  Использовать общие snapshots и bounded history; полные перечни в ARCHITECTURE.
+- [ ] Реализовать Shutdown & Lifecycle Statistics 10.14, пороги 1/5/30 s,
+  phase timings, remaining jobs/resources, release errors и итоговый лог;
+  проверить критерии 10.15. Проверить совпадающие запросы 1/2/4/8/16/32
+  потребителей (один physical job/payload) по утверждённым тестам вопроса 11.
 - [ ] Выполнить воспроизводимые измерения FFT/I/O/LOD/cache/render, памяти,
   отмены и shutdown на реальном оборудовании (холодный и тёплый кэш).
 - [ ] Зафиксировать baseline и согласовать численные критерии производительности
@@ -538,6 +679,11 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Выполнить практическую приёмку на исходной записи GQRX/LoRa;
   проверить длительность символов, полосу, сравнение мощности и zoom
   до отсчётов. Отдельно отметить доступность реальной записи.
+- [ ] Проверить сквозной ручной ROI-workflow: большой исходник, необязательный
+  частотный обзор, поиск/выделение временных и частотных областей, сохранение
+  коллекции, повторное открытие виртуального ROI, точные измерения без
+  копирования; материализация Time Crop/CF32_LE с provenance, повторное
+  открытие самостоятельного файла без оригинала (ROI-1–3).
 - [ ] Подтвердить качество через сборки GCC/Clang, CTest, статический анализ,
   clang-format, ASan/UBSan, TSan, Lizard и архитектурную ревизию.
 - [ ] Подтвердить 100+ ГБ, бюджеты ресурсов, отзывчивость GUI, ограниченную

@@ -29,6 +29,8 @@ endfunction()
 
 add_library(iqscope_core STATIC
     src/core/Version.cpp
+    src/core/resources/ResourceBudget.cpp
+    src/core/resources/ProcessMemoryStats.cpp
     src/core/fft/FftContext.cpp
     src/core/fft/Window.cpp
     src/core/fft/Spectrum.cpp
@@ -71,6 +73,8 @@ endif()
 if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
+        tests/unit/resources/ResourceBudgetTest.cpp
+        tests/unit/resources/ProcessMemoryStatsTest.cpp
         tests/unit/fft/FftContextTest.cpp
         tests/unit/fft/WindowTest.cpp
         tests/unit/fft/SpectrumTest.cpp

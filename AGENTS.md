@@ -65,10 +65,10 @@ Locator и сторонние DI-фреймворки.
 
 RAII, преимущественно единоличное владение, обоснованное shared_ptr и один
 ограниченный worker pool на приложение (ADR-005). При закрытии записи безопасно
-отменять jobs и освобождать ресурсы вне GUI-потока. Закрытие главного окна должно
-немедленно завершать приложение, без ожидания окончания фоновых вычислений;
-не прибивать отдельные потоки небезопасными API. При необходимости завершать
-процесс целиком, не разрушая ресурсы под работающими потоками.
+отменять jobs и освобождать ресурсы без длительного блокирования GUI.
+При закрытии главного окна действовать по уточнению Cache/Scheduler, вопрос 10:
+кооперативная отмена/разрешённый drain, фактическое завершение workers и
+освобождение ресурсов до выхода из процесса; не применять forced termination.
 
 Для MVP использовать полный read-only mmap на 64-битном Linux (ADR-006),
 без предварительной загрузки страниц. Не раскрывать реализацию mapping
@@ -157,7 +157,8 @@ ADR-037: независимые источники, типизированные
 IqFileWriter для Recorder и ExportJob, самостоятельный производный IQ с
 provenance. Экспорт промежуточных результатов без обязательного декодера.
 Не смешивать спектры мощности и IQ. Viewer первым; pipeline и конвертация/
-экспорт во второй очереди; точные сигнатуры детализировать по необходимости.
+DSP-экспорт во второй очереди; Time Crop в MVP по ROI-3. Точные сигнатуры
+детализировать по необходимости.
 
 ADR-038: строгие статически типизированные C++20 входы/выходы DSP и
 композиция в текстовом C++ коде; несовместимые типы выявлять при компиляции,
@@ -166,7 +167,10 @@ ADR-038: строгие статически типизированные C++20 
 обязательную зависимость от GNU Radio или универсальный DSP framework.
 Типизированные ответвления/sinks, временная привязка и RAII; только нужные
 абстракции, без реализации будущих DSP операций в первой очереди;
-ограниченный offline NCO/FIR по ADR-052 — после MVP.
+ограниченный offline NCO/FIR по ADR-052 — после MVP. ROI-4: совместимость
+специализированного pipeline с будущим программным графом библиотечных и
+user-made DSP-блоков; один набор типизированных примитивов, без обязательного
+универсального runtime, GUI-редактора или GNU Radio. API расширения позднее.
 
 ADR-039: различать stateless/stateful DSP. Сохранять состояние между обычными
 смежными блоками; состояние принадлежит сеансу, не использовать глобальное
@@ -266,7 +270,8 @@ ARCHITECTURE.md/REQUIREMENTS.md/ROADMAP.md. Обязательны провер�
 за CI. Проверять архитектурную совместимость второй очереди на контрактах
 и минимальных двойниках, включая ADR-051–053 по ADR-050; не добавлять
 реализацию этих расширений, полноценный SDR/Mock/Recorder, DSP
-конвертацию, экспорт, демодуляцию или редактор до завершения Viewer.
+конвертацию, общий DSP-экспорт, демодуляцию или редактор до завершения Viewer.
+Простой Time Crop входит в MVP по ROI-3; общий DSP-экспорт не переносить.
 
 
 ## Рабочий процесс (ADR-050)
@@ -339,7 +344,7 @@ I/Q, огибающую, мощность, фазу/частоту и FFT/STFT �
 сигнала. Qt-free вычисления вне GUI; LOD только после DSP, ограниченные
 общие бюджеты, отдельные ключи и отмена. Проверить аналитические/SciPy
 эталоны, независимость от блоков и большие индексы. Конфигурация в view
-sidecar; исходный IQ read-only. Общий DSP pipeline, resampling, экспорт,
+sidecar; исходный IQ read-only. Общий DSP pipeline, resampling, DSP-экспорт,
 SDR и демодуляция остаются во второй очереди.
 
 ### Spectrum выделенного интервала (ADR-053)
@@ -359,6 +364,132 @@ Linked Viewport и Selection Detail — общий физический конт
 ## Независимость приборов от GUI (уточнение ADR-050)
 
 Разрабатывать приборы и вычислительные подсистемы независимо от компоновки
-GUI. Не фиксировать число окон, связи приборов и рабочий цикл исследования
-сигналов до отдельного согласования. Обзор всего спектра с выбором полосы
-и последующей временной навигацией — кандидат сценария, не требование.
+GUI. Не фиксировать число или типы приборов, число окон, компоновку
+или связи приборов до отдельного согласования. Утверждённый ниже ROI-workflow — сценарий
+исследования, а не обязательный набор панелей или порядок GUI-действий.
+
+
+## Cache/Scheduler — согласованные вопросы 1–11
+
+Следовать уточнению Cache/Scheduler в docs/ARCHITECTURE.md (вариант C по
+вопросам 1–11). Qt-free Cache/ResourceBudget и синхронный Core, один Scheduler
+на уровне приложения, независимость от числа/типов приборов. Физические
+ключи, полночастотный frame-major тайл с адаптивным числом кадров, immutable
+payload, RAII CacheLease, LRU только unpinned; retired учитываются до
+уничтожения. Общая управляемая RAM 512 МиБ, CPU STFT cache 256 МиБ внутри
+неё, отдельный GPU budget 128 МиБ, целевой payload 1 МиБ — настраиваемые
+начальные значения. Горячая настройка лимитов без принудительного разрушения
+активных данных. Резервировать до выделения, учитывать capacity и пиковые
+перевыделения, переносить charge без дублирования, не занимать worker
+ожиданием памяти. Не считать mmap целиком RAM и не использовать RSS как
+механизм допуска. Утверждённые диагностические метрики общего charge,
+CPU/GPU cache, workspace, in-flight, pinned/retired, RSS/peak/PSS/Swap,
+RssAnon/RssFile, VmSize и mapped IQ — в уточнении ADR-048; не считать
+демонстрационные числа измерениями.
+
+Единый private QThreadPool W=max(1, logical CPU-2), горячая настройка;
+bounded FftContextPool, move-only эксклюзивный FftContextLease, idle LRU,
+учёт всех контекстов, совместные plans с раздельными aligned buffers,
+сериализация planner, однопоточный FFTW, без TLS-владения и ожидания
+ресурсов в worker. Допуск worker slot + budget + context согласованно.
+P0/P1/P2/P3: лимиты 32/128/64/32 (всего 256 waiting), веса 8:4:2:1,
+aging обязательных каждые 2 s до P1, без aging prefetch; round-robin по
+RequestGroupId, bounded backpressure, обход resource-blocked job и защита
+от starvation при освобождаемых ресурсах, без forced preemption. Настройки
+изменяемые, не квоты на приборы. InFlightRegistry по физическому ключу,
+уникальный JobId, независимые RAII RequestHandle, 4096 подписок по умолчанию,
+stop_source на job, отмена только при отсутствии интереса или инвалидации,
+контроль позднего completion/преемника, max urgency активных подписок + aging.
+Физическая ревизия проверяется при публикации, независимый GenerationId и
+lifetime — перед delivery; bounded/coalesced Qt notifications, без скрытых
+pinned массивов в очереди; обязательный non-cacheable handoff учтён в бюджете.
+Prefetch P2 2+2, направленная адаптация 1+3/3+1, пауза при дефиците; временной
+LOD 2^L, все N бинов, линейные Max (default)/Mean с coverage, Exact Aggregate
+отдельно от Sparse Preview; preview может пропустить сигнал и не служит
+точным измерениям. Не менять FFT автоматически при zoom, не сканировать
+обязательно весь файл, общий CPU cache, без универсального DAG.
+Обязательны все согласованные Worker/Scheduler/Request & Deduplication/
+Prefetch & LOD Statistics из вопросов 6.8/7.9/8.12/9.13; точные перечни и
+формулы в docs/ARCHITECTURE.md. Дополнительно обязательны Cache Identity &
+Invalidation, Tile Geometry, ResourceBudget, Cache Lifecycle & Eviction,
+Synchronization Profiling (только Profiling), общие правила bounded metrics
+и проверка независимости от числа потребителей. Не дублировать счётчики;
+N/A без наблюдений, steady_clock, bounded history, reset без изменения
+ресурсов; безопасность не зависит от режима диагностики.
+Вопрос 10: независимое consumer/source/application shutdown; явный выбор
+save/discard и finish/cancel export, stop producers/admission, cancel/drain
+только разрешённых операций с их продолжениями, живой Qt event loop,
+кооперативная отмена и фактическое завершение workers до освобождения
+ресурсов. Не блокировать GUI, не применять forced termination, detached
+workers или timeout как основание уничтожения. Поздние completions
+обрабатывает живой координатор, не уничтоженный consumer. GPU release в
+правильном контексте; leases, plans, readers, budgets и обязательные
+completions освобождаются согласно контракту. Обязательны метрики 10.14,
+критерии 10.15 и итоговый shutdown log. Согласовано 11/11; ROI-1–4 согласованы.
+Вопрос 11 (C): детерминированные unit/integration/concurrency/fault tests,
+строгие критерии 11.25, stress/sanitizers и отдельные performance/soak прогоны;
+профили и порядок реализации 11.26 в ARCHITECTURE. Standard CI сохраняет все
+проверки качества, санитайзеры и короткие тесты конкурентности; полная приёмка
+требует Standard CI + Extended Stress + Performance + Soak и baseline.
+После приёмки углублённые прогоны по существенным изменениям/регрессиям и
+milestones, не на каждый commit. Ориентиры 11.18 не жёсткие CI gates;
+воспроизводимая деградация >10% требует расследования, не автоматического fail.
+Не менять настройки анализаторов и не запускать GDI CI без отдельного задания.
+Базовый ResourceBudget/RAII reservations реализован; локальные изолированные
+проверки выполнены, результат Standard CI ещё не подтверждён. Перед typed
+Cache/LRU/CacheLease (11.26.2) реализовать инфраструктуру 11.28 после проверки
+CI. Резервы выдавать до выделения, токен удерживать
+до физического освобождения payload; перенос charge через reclassify, rollback
+явный. Отдельный ProcessMemoryStats не участвует в admission. Сохранить
+порядок реализации, тесты/метрики и commit/GDI push по действующим правилам.
+
+## Integrated Self Benchmark & Build Provenance (11.28)
+
+Утверждено 2026-12-12. Реализовать рано, до 11.26.2: BuildInfo с Git SHA/dirty
+в бинарнике (актуально при rebuild, unknown при отсутствии metadata), SystemInfo,
+минимальное main menu, Help -> Benchmark... dialog, runner/report/ZIP и первые
+FFT/STFT + ResourceBudget suites. Далее расширять suites вместе с компонентами.
+Сохранять Qt-free Core, использовать production components и общий runner для
+GUI/CLI/Performance CI где возможно. Реальная GUI/GPU проверка только с нужным
+контекстом. Тестовая сессия изолирует пользовательские данные/cache, но входит
+в общий бюджет, не создаёт неограниченных workers; GUI responsive, cancel и
+shutdown по утверждённым контрактам. Не запускать недоступные сценарии как PASS.
+Каждый прогон автоматически сохраняет versioned report.json (BuildInfo,
+SystemInfo, workload/results/aggregated metrics/status), report.html,
+опциональный metrics.csv и benchmark.log, затем ZIP каталога рядом с ним;
+каталог сохранить, не включать большие IQ и не отправлять архив без запроса.
+Отчёт об отмене/ошибке явно неполный; ошибка ZIP не уничтожает отчёт. Baseline
+сравнивать только для сопоставимых окружений/сценариев. 11.18/11.25 и обычный
+CI/анализаторы без изменений; полный контракт в ARCHITECTURE 11.28.
+
+## Утверждённый ROI-workflow (вариант C)
+
+ROI (Region of Interest), не POI: ручной поиск первой очереди, необязательный
+обзорный спектр/выбор полос, навигация STFT, выделение времени и при необходимости
+частоты, сохраняемая коллекция виртуальных ROI, детальный анализ без копирования.
+Готовый фрагмент можно открыть сразу. Виртуальный ROI по умолчанию: устойчивый
+source ID/revision/fingerprint + segment/sample range + метаданные, не указатель
+на память и не только путь. Отдельный IQ-файл по запросу, с provenance,
+границами и параметрами преобразований; обычный time crop не меняет IQ,
+frequency ROI не означает фильтр. DSP extraction/decimation — явно отдельные
+производные, оригинал read-only. Те же инструменты для оригинала/виртуального
+view/файла, общий кеш лишь при совпадении физической идентичности. Автодетекторы
+второй очереди создают те же ROI без обязательных копий. ROI-1–4 утверждены;
+нормативные детали и полный набор метрик в docs/ARCHITECTURE.md.
+ROI-1: versioned .roi.json, multi-source, exact uint64 sample strings,
+quick fingerprint не равен full SHA-256, relink, атомарное сохранение,
+автосохранение/backup и конфликт записи. ROI-2: immutable IqSourceView на
+IIqDataSource, один сегмент, strict bounds, shared source ownership,
+original STFT grid default, явная ROI-local grid, canonical physical cache
+key и проверка опоры, прямые ссылки вложенных ROI, Source & ROI Statistics.
+ROI-3: Time Crop и Time Crop + Frequency ROI в MVP, byte-identical CF32_LE
+с JSON sidecar, 4 MiB blocks (configurable), P3 и RAM reservations, batch,
+SHA-256 результата, staged directory publish, новый SourceId, provenance и
+Export Statistics. Не изменять исходник/старый экспорт.
+ROI-4: вторая очередь — SigMF, дополнительные IQ форматы, auto ROI, DSP
+frequency shift/NCO, LP/HP/BP/BS FIR, integer/rational resampling, channel
+extraction (Separate Channels/Combined Band), явные boundary policies,
+stateful bounded jobs, provenance и DSP Processing Statistics. Программный
+граф совместим с библиотечными и пользовательскими блоками; не вводить
+пустые API/заглушки или обязательный универсальный framework в MVP.
+Точные API, форматы и DSP quality thresholds детализировать перед реализацией.
