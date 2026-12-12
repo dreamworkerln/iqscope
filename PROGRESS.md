@@ -2,6 +2,26 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Утверждена Hierarchical Agent-Oriented Documentation (D1–D10), включая
+  L0–L4, обязательный Reuse Before Invention, отдельные ADR, канонические
+  контракты, независимые статусы и миграцию без потери решений. Создан
+  переносимый пилотный шаблон [agent-driven-development](agent-driven-development/README.md):
+  starter, шаблоны документов, migration/validation guides, Python checker
+  и тесты. Проверка starter: 26 Markdown, 0 ошибок/предупреждений; 7/7
+  unittest на Python 3.13.5. Это проверка каркаса, не приёмка IQScope.
+  Действующие docs и AGENTS пока не реорганизованы. Следующий шаг —
+  инвентаризация и миграция документации IQScope с сохранением всех норм,
+  проверка навигации и commit/GDI push. Затем разобрать сообщённый
+  пользователем CI FAIL ResourceBudget (job d80a4f3d39a74306acfa966af2caad81;
+  артефакты результата пока не исследованы), исправить и повторить CI
+  по разрешению; далее BuildInfo/Self Benchmark. LoRa Chatter не изменять.
+- GDI pull PULLED: local/remote HEAD
+  `27d93d3318ffe15ad542ff964788774fb71dc51c`, publication
+  `a1120c28e96b3edad6492c975b102d3baefd052014819ff75e13c892375ec903`,
+  receipt `9cbeb3acaf2c4aa5951c126e8380df81` подтверждён master pointer;
+  worker hatuncevk. Код приложения, CI и настройки анализаторов не изменены.
+  Внешний CI в этом шаге не запускался.
+
 - Пользователь утвердил дополнение 11.28 Integrated Self Benchmark & Build
   Provenance: постоянное Help -> Benchmark... в Qt Viewer, BuildInfo/Git SHA
   и SystemInfo, реальные production suites, расширяемые по мере разработки,
