@@ -268,7 +268,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   6.8/7.9/8.12/9.13: bounded context pool, hot worker limit, очереди
   P0–P3, fairness/aging/backpressure, дедупликация/подписки/отмена,
   независимая логическая и физическая актуальность, адаптивный prefetch,
-  Exact Aggregate и Sparse Preview. См. архитектурное уточнение 1–9.
+  Exact Aggregate и Sparse Preview. См. архитектурное уточнение 1–10.
 - [x] Утвердить ROI-workflow C: ручной поиск первой очереди, виртуальные
   ROI по умолчанию, самостоятельный файл по запросу с provenance,
   повторное открытие коллекции и детальный анализ. Автопоиск — вторая очередь.
@@ -285,8 +285,16 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   JSON sidecar, 4 MiB configurable blocks, P3/backpressure, RAM reservation,
   batch/cancel/progress, output SHA-256, staged directory commit, provenance,
   Export Statistics. Проверить read-only оригинал, ошибки и reopen без него.
-- [ ] Вернуться к вопросам 10–11 Cache/Scheduler: shutdown, тесты/метрики/
-  приёмка, затем реализовывать. Согласование 9/11, не реализация.
+- [x] Согласовать вопрос 10 (C): independent consumer/source/app shutdown,
+  cooperative cancel/drain, save/discard и finish/cancel export, безопасный
+  lifecycle, метрики 10.14 и критерии 10.15.
+- [x] Согласовать дополнительную диагностику вопросов 1–5 и Synchronization
+  Profiling, общие правила метрик; диагностика 1–10 утверждена полностью.
+- [ ] Согласовать вопрос 11 Cache/Scheduler: тесты, профилирование, критерии
+  приёмки. Согласование 10/11, реализация не начата.
+- [ ] Реализовать shutdown coordinator, закрытие admission/producers,
+  разрешённый drain, RAII/lifetime, фактическое завершение pool без
+  блокирования GUI, release и итоговый log; проверить критерии 10.15.
 - [ ] Реализовать единый bounded QThreadPool и FftContextPool с hot resize,
   эксклюзивным lease, admission до dispatch и idle LRU (вопрос 6).
 - [ ] Реализовать bounded P0–P3 (32/128/64/32), weighted 8:4:2:1, aging 2 s
@@ -356,7 +364,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Проверить открытие файлов от 1 ГБ до десятков ГБ; обязательно проверить 100+ ГБ для приёмки; если ресурсов нет, оставить проверку открытой. Различать реальные данные и синтетические/разреженные файлы.
 - [ ] Измерить память (включая CPU/GPU-кэши и отображённые страницы), время первого кадра, задержку pan/zoom, количество jobs и отзывчивость при смене FFT/LOD. Утверждённые бюджеты и пороги по baseline должны соблюдаться независимо от длины записи.
 - [ ] Проверить быстрое перемещение, многократное открытие/закрытие, отмену работ и отсутствие накопления ресурсов.
-- [ ] Проверить закрытие главного окна при активных FFT/LOD и заполненной очереди: быстрое завершение процесса без ожидания окончания jobs, отсутствие изменения исходного IQ и повреждения сохраняемых настроек.
+- [ ] Проверить закрытие главного окна при активных FFT/LOD и заполненной очереди: безопасный кооперативный drain без ожидания полного выполнения ненужных jobs, отзывчивый GUI, фактическое завершение workers, критерии 10.15; отсутствие изменения исходного IQ и повреждения настроек/ROI/экспортов.
 - [ ] Проверить маркеры, дельты и clipboard на известных сигналах, сохранение координат при pan/zoom и повороте, единицы и отсутствие ложной точности.
 - [ ] Проверить физические шкалы по синтетическим сигналам и задокументировать результаты и условия измерений в PROGRESS.md / docs/.
 - [ ] При наличии реальной записи GQRX подтвердить формат; проверить 2 500 000 комплексных отсчётов/с, центр 469,4 МГц, передатчик 470,0 МГц, смещение +600 кГц, полосу примерно +350…+850 кГц, LoRa SF7/BW500 и символ 256 мкс (640 отсчётов).
@@ -589,6 +597,17 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   context reuse, dedup/cache hit, cancellation latency, stale drops,
   prefetch usefulness/waste, coverage и задержки preview/exact; bounded
   статистика, согласованные знаменатели и отсутствие двойного учёта.
+- [ ] Реализовать дополнительные утверждённые метрики вопросов 2–5:
+  Cache Identity & Invalidation (причины, bytes/entries, append/tail, duplicate),
+  Tile Geometry (payload, valid frames, partial/oversized, overhead, efficiency),
+  ResourceBudget (reservation outcomes/rollbacks, peak, waits, resize/over-budget),
+  Cache Lifecycle & Eviction (pin/lease/retired, LRU causes, bytes, blocked,
+  lifetime); Synchronization Profiling (mutex wait/hold, только Profiling).
+  Использовать общие snapshots и bounded history; полные перечни в ARCHITECTURE.
+- [ ] Реализовать Shutdown & Lifecycle Statistics 10.14, пороги 1/5/30 s,
+  phase timings, remaining jobs/resources, release errors и итоговый лог;
+  проверить критерии 10.15. Проверить совпадающие запросы 1/2/4/8/16/32
+  потребителей (один physical job/payload) при согласовании тестов вопроса 11.
 - [ ] Выполнить воспроизводимые измерения FFT/I/O/LOD/cache/render, памяти,
   отмены и shutdown на реальном оборудовании (холодный и тёплый кэш).
 - [ ] Зафиксировать baseline и согласовать численные критерии производительности

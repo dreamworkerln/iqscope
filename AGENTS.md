@@ -369,10 +369,10 @@ GUI. Не фиксировать число или типы приборов, ч
 исследования, а не обязательный набор панелей или порядок GUI-действий.
 
 
-## Cache/Scheduler — согласованные вопросы 1–9
+## Cache/Scheduler — согласованные вопросы 1–10
 
 Следовать уточнению Cache/Scheduler в docs/ARCHITECTURE.md (вариант C по
-вопросам 1–9). Qt-free Cache/ResourceBudget и синхронный Core, один Scheduler
+вопросам 1–10). Qt-free Cache/ResourceBudget и синхронный Core, один Scheduler
 на уровне приложения, независимость от числа/типов приборов. Физические
 ключи, полночастотный frame-major тайл с адаптивным числом кадров, immutable
 payload, RAII CacheLease, LRU только unpinned; retired учитываются до
@@ -410,9 +410,23 @@ LOD 2^L, все N бинов, линейные Max (default)/Mean с coverage, E
 обязательно весь файл, общий CPU cache, без универсального DAG.
 Обязательны все согласованные Worker/Scheduler/Request & Deduplication/
 Prefetch & LOD Statistics из вопросов 6.8/7.9/8.12/9.13; точные перечни и
-формулы в docs/ARCHITECTURE.md. Согласовано 9/11; ROI-1–4 согласованы.
-Далее вопросы 10 (shutdown) и 11 (тесты/приёмка); до завершения
-согласования реализацию Cache/Scheduler не начинать.
+формулы в docs/ARCHITECTURE.md. Дополнительно обязательны Cache Identity &
+Invalidation, Tile Geometry, ResourceBudget, Cache Lifecycle & Eviction,
+Synchronization Profiling (только Profiling), общие правила bounded metrics
+и проверка независимости от числа потребителей. Не дублировать счётчики;
+N/A без наблюдений, steady_clock, bounded history, reset без изменения
+ресурсов; безопасность не зависит от режима диагностики.
+Вопрос 10: независимое consumer/source/application shutdown; явный выбор
+save/discard и finish/cancel export, stop producers/admission, cancel/drain
+только разрешённых операций с их продолжениями, живой Qt event loop,
+кооперативная отмена и фактическое завершение workers до освобождения
+ресурсов. Не блокировать GUI, не применять forced termination, detached
+workers или timeout как основание уничтожения. Поздние completions
+обрабатывает живой координатор, не уничтоженный consumer. GPU release в
+правильном контексте; leases, plans, readers, budgets и обязательные
+completions освобождаются согласно контракту. Обязательны метрики 10.14,
+критерии 10.15 и итоговый shutdown log. Согласовано 10/11; ROI-1–4 согласованы.
+Следующий вопрос 11 (тесты/приёмка); до согласования реализацию не начинать.
 
 ## Утверждённый ROI-workflow (вариант C)
 

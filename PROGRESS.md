@@ -2,6 +2,30 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Cache/Scheduler: пользователь утвердил C по вопросу 10, включая Shutdown &
+  Lifecycle Statistics 10.14 и критерии 10.15. Независимые consumer/source/app
+  shutdown, stop producers/admission, cooperative cancellation/drain с
+  разрешёнными продолжениями save/export, живой Qt event loop, фактическая
+  остановка workers до освобождения ресурсов, timeout только диагностика.
+  ADR-005 и связанные требования уточнены: штатный выход без ожидания
+  фактического завершения workers больше не допускается.
+- Пользователь утвердил все дополнительные диагностические метрики 1–5 и
+  Synchronization Profiling. Вопрос 1 — интеграционные тесты независимости,
+  вопросы 2–5 — Cache Identity & Invalidation, Tile Geometry, ResourceBudget,
+  Cache Lifecycle & Eviction; общий bounded сбор, единые счётчики, N/A,
+  steady_clock, reset без изменения ресурсов; mutex profiling только Profiling.
+  Диагностика 6–10 и ROI-2–4 остаётся утверждённой. Согласовано 10/11;
+  следующий вопрос 11 — тесты, профилирование, критерии приёмки.
+- GDI pull подтверждён: локальный и удалённый HEAD
+  `b9117abbd64e7b4b7e9fa9e76a5aa4941a86448a`, worker hatuncevk,
+  предыдущий receipt `e3693cb463f34677a47477b56de50579` PUBLISHED,
+  publication `f25ebca8e2f534dd3958243efdd2afaef899834f0568114a77697e27cc8856aa`.
+  Checkout был чистым и совпадал с remote. Использован локальный опубликованный
+  пакет. Изменены только пять документов; исходники, тесты, анализаторы не
+  изменены, сборка/CI не запускались. Реализация Cache/Scheduler не начата.
+
+### Предыдущее согласование ROI-1–4
+
 - Пользователь утвердил C по ROI-1–4: `.roi.json` multi-source и проверка
   источника, immutable IqSourceView с original grid default, shared cache,
   Time Crop/Time Crop + Frequency ROI в MVP (byte-identical CF32_LE,
@@ -15,7 +39,7 @@
   конкретный механизм расширения и алгоритмы согласуются позднее.
 - Изменены только пять проектных документов. Реализация ROI и DSP не начата;
   исходники, тесты, анализаторы не изменены; сборка/CI не запускались.
-  Следующий вопрос — 10 Cache/Scheduler (shutdown), затем 11 (приёмка).
+  На том checkpoint предстояли вопросы 10–11; вопрос 10 согласован выше.
 - Checkout восстановлен из опубликованного master
   `2409ee2be91b0d526ed5a664f437228d4adeab4e`, worker hatuncevk;
   receipt `af74425f2dc14ae6bf0326fb7c57fb55` PUBLISHED подтверждён указателем,
