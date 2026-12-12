@@ -14,3 +14,19 @@ The following sources describe related practices:
 The L0–L4 naming, reusable gate, independent status axes, concrete directory tree,
 migration map and navigation trials are local design choices. They are not
 mandated by the sources. Test usefulness in real projects before claiming gains.
+
+## Task and change management research (2026-12-12)
+
+See [TASK_MANAGEMENT_DESIGN.md](TASK_MANAGEMENT_DESIGN.md) for the comparison,
+Chatter source links, D11–D27 and local design choices. Related systems:
+
+- [Backlog.md](https://github.com/MrLesk/Backlog.md): repository-native Markdown tasks, metadata, acceptance criteria and DoD.
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec): persistent specs and change records.
+- [GitHub Spec Kit](https://github.com/github/spec-kit): specification, plan, tasks, consistency analysis.
+- [Beads](https://github.com/gastownhall/beads): dependency graph and ready work.
+- [TASKS.md](https://github.com/tasksmd/tasks.md): lightweight task records and external blockers.
+- [git-bug](https://github.com/git-bug/git-bug): offline-first issue tracking.
+- [GitHub Issues](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/quickstart): external issue tracking and collaboration.
+
+The research reviewed project documentation; no external tools were installed or
+benchmarked. No mandatory dependency on these projects is proposed.
