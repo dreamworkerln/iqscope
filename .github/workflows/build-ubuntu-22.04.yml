@@ -1,0 +1,42 @@
+name: IQScope binary for Ubuntu 22.04
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ ninja-build pkg-config libfftw3-dev qt6-base-dev libqt6opengl6-dev libgl-dev
+      - name: Build Release binary
+        env:
+          CXX: g++
+        run: |
+          cmake --preset release -DBUILD_TESTING=OFF
+          cmake --build --preset release --target iqscope
+      - name: Smoke-test on clean Ubuntu 22.04
+        run: |
+          docker run --rm \
+            --mount "type=bind,source=$PWD/build/release/iqscope,target=/opt/iqscope,readonly" \
+            ubuntu:22.04 bash -euxc '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                libqt6widgets6 libqt6openglwidgets6 qt6-qpa-plugins libfftw3-single3
+              QT_QPA_PLATFORM=offscreen timeout 15s /opt/iqscope --smoke-test
+            '
+      - name: Package executable
+        run: tar -czf build/iqscope-ubuntu-22.04-x86_64.tar.gz -C build/release iqscope
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: iqscope-ubuntu-22.04-x86_64
+          path: build/iqscope-ubuntu-22.04-x86_64.tar.gz
+          if-no-files-found: error
