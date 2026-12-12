@@ -438,7 +438,7 @@ SDR согласуется после приёмки базового Viewer.
 
 ## Уточнение требований Cache/Scheduler и ROI (2026-12-12)
 
-Пользователь утвердил варианты C по вопросам 1–10, включая диагностику
+Пользователь утвердил варианты C по вопросам 1–11, включая диагностику
 1–10, Synchronization Profiling и критерии успешного shutdown. Нормативные детали, ограничения и стартовые настройки —
 в разделе «Уточнение Cache/Scheduler» docs/ARCHITECTURE.md. Общие RAM/CPU/GPU
 бюджеты, immutable leases, private bounded worker/context pool, bounded fair
@@ -488,5 +488,13 @@ resampling, Channel Extraction, Separate Channels и Combined Band, явные
 runtime, визуального редактора или GNU Radio. Детали API и допуски позднее.
 Обязательны Source & ROI Statistics, Export Statistics, DSP Processing
 Statistics соответствующей очереди (полный состав в ARCHITECTURE, ROI-2–4).
-ADR-051–053 не перенесены в MVP. Далее вопрос 11 Cache/Scheduler (тесты/приёмка);
-реализация пока не начата.
+ADR-051–053 не перенесены в MVP. Cache/Scheduler согласован 11/11, реализация
+пока не начата. Вопрос 11: детерминированные unit/integration/race/fault tests,
+stress, sanitizers, отдельное профилирование, воспроизводимые fixtures и
+baseline (JSON + человекочитаемый отчёт). Standard CI сохраняет существующие
+сборки, тесты, статический анализ и санитайзеры; полная приёмка требует также
+Extended Stress, Performance, Soak, затем углублённые прогоны при существенных
+изменениях, не каждый commit. Строгие критерии 11.25, предварительные
+performance targets 11.18 (не универсальные gates), последовательность 11.26
+и staged acceptance с тестовыми потребителями до полного ROI-workflow —
+см. ARCHITECTURE. Не считать согласование результатом измерений/реализации.

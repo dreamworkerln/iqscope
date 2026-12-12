@@ -1855,9 +1855,9 @@ ADR-023 и визуальная маска спектрограммы не вы�
   Time Crop утверждён отдельно (ROI-3).
 
 
-## Уточнение Cache/Scheduler: согласованные вопросы 1–10
+## Уточнение Cache/Scheduler: согласованные вопросы 1–11
 
-Статус: вариант C утверждён пользователем по каждому из вопросов 1–10;
+Статус: вариант C утверждён пользователем по каждому из вопросов 1–11;
 дополнительный контракт учёта памяти, диагностика 1–10, Synchronization
 Profiling и критерии штатного завершения утверждены.
 Уточняет ADR-005, 011–015, 017, 019/020, 041, 043–045, 048/050. При расхождении
@@ -2535,16 +2535,176 @@ bounded history и overhead, reset статистики не меняет выч
 состояние/ресурсы, GUI/worker не блокируются ради сбора. Согласованные
 знаменатели, единицы, категории и причины; недоступные и оценочные значения
 отмечать. Все демонстрационные числа из обсуждения — не реальные измерения
-и не acceptance thresholds. Пороговые значения производительности и
-детализация тестов остаются вопросом 11.
+и не acceptance thresholds. Предварительные цели и тесты утверждены в вопросе 11 ниже; окончательные performance thresholds уточняются по baseline.
 
-### Открытые вопросы перед реализацией
+### Вопрос 11. Тестирование, профилирование и приёмка (C)
 
-Cache/Scheduler: согласовано 10 из 11 (все C), включая диагностику 1–10
-и Synchronization Profiling. Блок ROI-1–4 согласован (см. ниже).
-Остаётся вопрос 11 — тестирование, профилирование и критерии приёмки.
-Не начинать реализацию Cache/Scheduler или ROI/DSP до согласования
-существенных контрактов. Конкретная компоновка GUI и приборов не утверждена.
+Статус: утверждено пользователем 2026-12-12, включая ориентиры 11.18,
+performance baseline, критерии 11.25, порядок 11.26 и разделение CI-профилей.
+Дополняет ADR-048/049; это контракт будущей реализации, не результаты тестов.
+Correctness, safety и resource control — строгие требования; performance
+измеряется на документированной конфигурации. Не вводить формальный процент
+coverage как замену проверке контрактов, отказов и конкурентных сценариев.
+
+**11.3–11.14. Матрица проверок.** Связывать тесты с ADR/разделами контракта,
+без отдельной системы управления требованиями. Детерминированные unit tests
+с fake IQ sources, controlled jobs/clock и управляемыми точками синхронизации;
+не полагаться на произвольные sleep или порядок планирования OS. Реальную
+конкурентность проверять отдельно; воспроизводимые случайные последовательности
+с seed в отчёте. Обязательные сценарии:
+
+- Q1: 1/2/4/8/16/32 потребителя одного отсутствующего физического результата
+  при одновременных подписках без отмены/инвалидации: один job и один payload;
+  разные ключи не объединяются; смешанная нагрузка разных источников,
+  перекрывающихся ROI и оригинала. Служебные подписки могут расти.
+- Q2–3: palette/dB/pan/resize не инвалидируют физически корректные результаты;
+  FFT/window/quantity/geometry создают соответствующие ключи, ROI reuse только
+  при совпадении физической опоры; append сохраняет полные неизменившиеся тайлы,
+  partial tail получает новую immutable версию, изменённые данные исключают
+  затронутые результаты; stale publication rejected. Проверять произвольные
+  положительные FFT sizes, нечётные/не power-of-two, границы сегментов, partial
+  tiles, checked arithmetic индексов, кадров, byte sizes и overflow.
+- Q4: concurrent reservations, deferred/impossible requests, rollback частичного
+  допуска, отмена/исключения, hot resize, idle/unpinned eviction, retired
+  accounting, transfer in-flight -> Cache без двойного учёта. Managed RAM не
+  превышает лимит при неизменном бюджете, кроме сохраняющегося допустимого
+  превышения после shrink; запрещён рост до освобождения/повышения лимита.
+  Все reservations тестовой операции возвращаются. RSS/PSS измеряются отдельно.
+- Q5: byte-size LRU, multi-entry eviction, skip pinned, lease copy/move/destruct,
+  invalidation pinned, retired payload остаётся физически валиден до последнего
+  lease, lease переживает Cache, acquire vs eviction. Проверять фактическое
+  уничтожение payload, не только счётчики.
+- Q6–7: active workers/context limits (при shrink допустим drain старых active),
+  hot increase при наличии RAM, bounded queues/subscriptions, rollback, отмена,
+  blocked memory/context jobs не занимают worker; P0/P1 overload явно, P2 drop,
+  P3 backpressure без потери обязательного запроса. Weighted 8:4:2:1 при всех
+  насыщенных ready queues без aging/resource constraints — доля admissions,
+  не CPU time; fake-clock aging 2 s до P1, RR групп, work-conserving, bypass
+  blocked head, прогресс обязательных больших jobs при освобождении ресурсов.
+  Не обещать прогресс при бесконечно удерживаемых ресурсах.
+- Q8: acquire/evict, publish/invalidate, attach/last detach, cancel/complete
+  (один terminal outcome), old JobId vs successor, resize/reserve, context
+  release/pool resize, source close/read, consumer destruction/delivery,
+  shutdown/submit; stale generation и source revision, coalesced bounded
+  delivery, independent cancellation. Контролируемые interleavings и stress.
+- Q9: synthetic CW/impulses/noise/multiple channels/chirp/FHSS. Exact Max по
+  всем требуемым кадрам, Exact Mean weighted by valid count в линейной шкале
+  с обоснованным numerical tolerance; partial/gaps и границы, sparse preview
+  явно approximate и может пропустить короткий burst. Точные сравнения с
+  полным STFT, не пикселями. Prefetch pressure/direction/cancellation,
+  exact refinement заменяет актуальный preview; измерять пользу и стоимость.
+- ROI: JSON roundtrip точных координат, missing/moved/modified source и relink,
+  strict bounds/absolute mapping/nested ROI, общий Cache и lifetime после
+  закрытия original view, Time Crop 100% byte comparison + SHA-256 + metadata,
+  batch cancel сохраняет завершённое, provenance, reopen независимо от оригинала.
+  DSP/filter/resampling/user blocks — отдельная программа тестов второй очереди.
+- Fault injection: allocation failure, read/short read, revision change,
+  disk-full/write/sidecar failure, failure сохранения коллекции (старая версия
+  остаётся), failure обновления ссылки после публикации (готовый export остаётся),
+  compute exception с terminal state/rollback, блокирующее чтение при shutdown.
+  Использовать test doubles, не исчерпывать реально RAM/системный диск.
+- Q10: idle/queued/FFT/STFT/export/ROI/read/retired/late completion shutdown,
+  повторный запрос, превышение диагностических порогов; finish/cancel export,
+  полная проверка 10.15, включая фактическую остановку pool и освобождение
+  ресурсов. Timeout не основание уничтожать ещё используемые ресурсы.
+
+**11.15–11.16. Нагрузки и fixtures.** Short stress 10–30 s, extended 5–15 min,
+soak 1–8 h — предварительные длительности. Проверять накопление памяти,
+leases/registries/queues/notifications/FD/plans/diagnostic history и деградацию
+после прогрева; допустимый рост кешей до устойчивого состояния не утечка.
+Tiny (bytes–KiB), Small (1–64 MiB), Medium (256 MiB–2 GiB), Large (10–100 GiB),
+Extra large (100 GiB+) — классы тестовых записей. Большие файлы не хранить
+в Git; reproducible generator с параметрами/seed, реальные файлы для I/O perf.
+Virtual/sparse fixtures допустимы для больших offsets, но не заменяют реальный
+дисковый workload. Длительные тесты не обязательны на каждый commit.
+
+**11.17–11.21. Профилирование.** End-to-end request -> queue/resource wait ->
+compute -> publication -> delivery -> render; измерять этапы отдельно,
+Median/P95/Max, P99 при достаточной выборке, число наблюдений и длительность.
+Предварительные ориентиры 11.18 (не универсальные CI gates и не замеры):
+
+| Показатель | Ориентир |
+|---|---:|
+| Scheduler nonblocking submit P95 | ≤ 1 ms |
+| Ready CPU Cache acquire P95 | ≤ 1 ms |
+| GUI navigation control P95 | ≤ 16.7 ms |
+| Delivery small ready result to GUI P95 | ≤ 50 ms |
+| Ordinary bounded-job cancellation P95 | ≤ 100 ms |
+| Normal diagnostics overhead | ≤ 2% |
+| Diagnostic mode overhead | ≤ 5% |
+
+Уточнить на эталонной конфигурации. Navigation control не означает полный
+рендер новой спектрограммы за 16.7 ms. Неделимые FFT, blocking I/O, GPU sync и
+запись измеряются отдельно; stop_token не гарантирует жёсткий deadline.
+Overhead сравнивать на одинаковом workload с минимальным инструментированием,
+без выключения safety/resource invariants. Worker scaling: S(W)=T(1)/T(W),
+E(W)=S(W)/W; подобрать фактический оптимум и проверить default CPU−2, без
+требования линейного ускорения. Cold/warm Cache, prefetch off/on на одинаковых
+traces, exact/sparse, single/multiple consumers: first useful result latency,
+physical jobs, CPU time, memory, interactive latency и throughput. Не требовать
+универсального hit rate; оценить пользу prefetch против стоимости. Memory:
+steady-state, peak/reservations, retired/pinned/idle workspace, RSS/PSS/mappings;
+учитывать allocator/OS/file-backed memory, проверить lifetime и sanitizer results.
+
+**11.22–11.23. Профили и baseline.** Сохранить существующий CI и все настройки
+анализаторов/пороги/suppressions. Standard CI — GCC/Clang, GoogleTest/Qt/CTest
+unit/integration, clang-format, clang-tidy, Cppcheck, Lizard, ASan/UBSan, TSan;
+короткие детерминированные concurrency/fault/cancel/budget/lifetime tests и
+короткий stress остаются в стандартном контроле. Extended Stress — расширенные
+конкурентные нагрузки; Performance — optimized build без sanitizers;
+Soak — длительная устойчивость. Полная приёмка подсистемы требует всех четырёх
+профилей с фиксацией baseline. После приёмки Standard CI остаётся обычным
+прогоном; углублённые профили не запускаются на каждый commit, повторяются
+при существенных изменениях/регрессиях, крупных milestones и релизах.
+Названия/состав GDI profiles и их CI wiring уточнить при реализации; GDI CI
+запускать только по отдельному заданию, свежие capabilities перед запросом.
+
+JSON benchmark report + человекочитаемый отчёт: Git HEAD, build flags/type,
+compiler/Qt/FFTW versions, CPU/GPU/RAM/storage, Scheduler/ResourceBudget,
+FFT/STFT settings, dataset identity/seed, diagnostic mode, workload/repetitions,
+число наблюдений/длительность и результаты. Сохранять воспроизводимый baseline,
+сравнивать только сопоставимые конфигурации. Воспроизводимая деградация >10%
+— повод для обязательного исследования, не автоматический CI fail; автоматические
+performance gates только после оценки стабильности среды и отдельного согласования.
+
+**11.24–11.25. Приёмка.** Сквозной MVP workflow: большая запись (например,
+100 GiB), опциональный overview, STFT pan/zoom/prefetch/LOD, ручные ROI,
+несколько virtual views, FFT/STFT/Waveform/Measurements, hot resize RAM/GPU/
+workers, batch Time Crop/provenance, сохранение/reopen коллекции, shutdown под
+нагрузкой. До появления GUI/ROI принимать Cache/Scheduler с тестовыми
+потребителями; полная end-to-end приёмка Viewer позднее. Строгие условия:
+все обязательные тесты и существующие проверки качества проходят, нет новых
+или необработанных обязательных/существенных замечаний анализаторов, нет
+обнаруженных ASan/UBSan/TSan ошибок, нарушений памяти/очередей/подписок,
+повторных физических вычислений при одновременной дедупликации, stale
+consumer results, use-after-free, ошибочно опубликованных partial results
+или неполных экспортов как complete. Штатный shutdown соответствует 10.15.
+Performance измеряется и фиксируется отдельно, ориентиры уточняются baseline;
+не подменять отсутствие измерений демонстрационными числами. Отдельно проверять
+диагностику 1–10 и ROI: корректные gauges/counters/denominators/N/A, bounded
+history, reset без влияния на ресурсы, overhead, profiling-only mutex timings.
+
+**11.26. Утверждённый порядок реализации.**
+
+1. ResourceBudget и RAII reservations.
+2. Typed Cache, LRU, CacheLease.
+3. STFT keys, tile geometry, revision handling.
+4. FftContextPool.
+5. TaskScheduler и priority queues.
+6. InFlightRegistry, subscriptions, cancellation.
+7. Prefetch и LOD.
+8. Integration, diagnostics, shutdown.
+9. Stress tests и sanitizers.
+10. Profiling и фиксация baseline.
+
+Метрики и тесты каждого компонента реализуются сразу вместе с ним;
+интеграционные тесты наращиваются постепенно. Commit и GDI push после каждого
+значимого этапа (и согласно действующим правилам сохранения работы).
+Согласование архитектуры завершено 11/11; реализация, CI profiles, benchmarks
+и фактическая приёмка ещё не выполнены. Не смешивать согласование с готовностью
+кода; не переносить GUI или DSP второй очереди в текущую реализацию Cache.
+
+Конкретная компоновка GUI и приборов не утверждена. Блок ROI-1–4 согласован (см. ниже).
 
 ## Уточнение ROI-1–4 (2026-12-12): хранение, view, материализация и DSP
 
@@ -2730,10 +2890,9 @@ Cache/Scheduler: согласовано 10 из 11 (все C), включая д
 
 ### Состояние согласования
 
-ROI-1–4 согласованы, архитектура 10/11 Cache/Scheduler утверждена.
-Следующий вопрос 11 — тесты/метрики/приёмка.
+ROI-1–4 и все 11/11 вопросов Cache/Scheduler согласованы (вариант C).
 Ручной ROI-workflow, virtual view, JSON collection и Time Crop/CF32_LE sidecar
 в первой очереди; SigMF, дополнительные форматы IQ, автоматическое обнаружение,
 DSP-экспорт и программируемая композиция DSP во второй очереди с детализацией
-расширяемого графа позднее. Реализация, точные API, GUI и критерии приёмки
-ещё не завершены; не начинать Cache/Scheduler до согласования вопроса 11.
+расширяемого графа позднее. Реализация, точные API, GUI и фактическая приёмка ещё не завершены.
+Следующий этап Cache/Scheduler — ResourceBudget и RAII reservations по 11.26.

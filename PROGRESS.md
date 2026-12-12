@@ -2,6 +2,26 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Пользователь утвердил C по вопросу 11, включая 11.18, performance baseline,
+  11.25 и 11.26. Уточнение профилей: Standard CI сохраняет все сборки, unit/
+  integration, static analysis, ASan/UBSan, TSan и короткие concurrency checks;
+  полная приёмка требует также Extended Stress, Performance и Soak + baseline.
+  После приёмки углублённые прогоны не нужны на каждый commit; повторять при
+  значимых изменениях/регрессиях. Ориентиры предварительные, >10% воспроизводимой
+  деградации — расследование, не CI fail. Зафиксированы матрица проверок, fault
+  injection, fixtures, profiling/report, строгие критерии и порядок 11.26.
+- Архитектурное согласование Cache/Scheduler завершено 11/11, ROI 4/4,
+  диагностика согласована. Следующий этап реализации — ResourceBudget и RAII
+  reservations, с тестами и метриками. Реализация ещё не начата.
+- GDI pull PULLED: local/remote HEAD
+  `0e35c1ed68a925cde3e71ab3491bf30f719807ba`, предыдущий receipt
+  `c52e979f55be4f7a89912dc7933578da` опубликован по master pointer,
+  publication `64d9e2d626534fedc0e181a648eef552cd14ee3ad1702078166f769ec03afd03`,
+  worker hatuncevk. Только документация; код, tests, CI wiring, настройки
+  анализаторов не изменены, CI и benchmarks не запускались.
+
+### Предыдущее согласование shutdown и диагностики 1–5
+
 - Cache/Scheduler: пользователь утвердил C по вопросу 10, включая Shutdown &
   Lifecycle Statistics 10.14 и критерии 10.15. Независимые consumer/source/app
   shutdown, stop producers/admission, cooperative cancellation/drain с

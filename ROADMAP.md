@@ -256,7 +256,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   ranges::equal без изменения проверяемой семантики. Изолированные проверки
   реального файла GCC 14, Clang 17 и ASan/UBSan PASS; повтор локального
   Full CI на целевом toolchain и статических проверок остаётся открытым.
-- [ ] Следующая контрольная точка: детализация Cache/Scheduler по
+- [x] Согласована детализация Cache/Scheduler по
   ADR-013–015/017/019/020/043–045 (ключи, владение и pinning, общий бюджет,
   очереди и приоритеты, coalescing, отмена, stale results, worker pool).
   Согласовать существенные решения до реализации; UI и renderer не включать.
@@ -268,7 +268,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   6.8/7.9/8.12/9.13: bounded context pool, hot worker limit, очереди
   P0–P3, fairness/aging/backpressure, дедупликация/подписки/отмена,
   независимая логическая и физическая актуальность, адаптивный prefetch,
-  Exact Aggregate и Sparse Preview. См. архитектурное уточнение 1–10.
+  Exact Aggregate и Sparse Preview. См. архитектурное уточнение 1–11.
 - [x] Утвердить ROI-workflow C: ручной поиск первой очереди, виртуальные
   ROI по умолчанию, самостоятельный файл по запросу с provenance,
   повторное открытие коллекции и детальный анализ. Автопоиск — вторая очередь.
@@ -290,8 +290,22 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   lifecycle, метрики 10.14 и критерии 10.15.
 - [x] Согласовать дополнительную диагностику вопросов 1–5 и Synchronization
   Profiling, общие правила метрик; диагностика 1–10 утверждена полностью.
-- [ ] Согласовать вопрос 11 Cache/Scheduler: тесты, профилирование, критерии
-  приёмки. Согласование 10/11, реализация не начата.
+- [x] Согласовать вопрос 11 Cache/Scheduler (C): тесты, профилирование,
+  ориентиры 11.18, baseline, критерии 11.25 и порядок 11.26. Согласование 11/11.
+- [ ] Реализация Cache/Scheduler — строго по 11.26: (1) ResourceBudget/RAII,
+  (2) typed Cache/LRU/CacheLease, (3) STFT keys/geometry/revisions,
+  (4) FftContextPool, (5) Scheduler/priority queues, (6) InFlightRegistry/
+  subscriptions/cancel, (7) prefetch/LOD, (8) integration/diagnostics/shutdown,
+  (9) stress/sanitizers, (10) performance baseline. Тесты и метрики вместе
+  с каждым компонентом. Реализация не начата.
+- [ ] Реализовать матрицу тестов вопроса 11: deterministic clocks/interleavings,
+  1–32 consumers, fault injection, reproducible stress, synthetic/real fixtures,
+  проверка всех строгих критериев; сквозной ROI-workflow после GUI/ROI.
+- [ ] Настроить отдельные Extended Stress / Performance / Soak profiles и
+  воспроизводимые JSON + human-readable отчёты; сохранить Standard CI со
+  всеми действующими проверками. Полная приёмка: все 4 профиля + baseline;
+  после неё обычный Standard CI, углублённые по существенным изменениям.
+  CI wiring и пороги не менять без отдельного согласования/задания.
 - [ ] Реализовать shutdown coordinator, закрытие admission/producers,
   разрешённый drain, RAII/lifetime, фактическое завершение pool без
   блокирования GUI, release и итоговый log; проверить критерии 10.15.
@@ -607,7 +621,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Реализовать Shutdown & Lifecycle Statistics 10.14, пороги 1/5/30 s,
   phase timings, remaining jobs/resources, release errors и итоговый лог;
   проверить критерии 10.15. Проверить совпадающие запросы 1/2/4/8/16/32
-  потребителей (один physical job/payload) при согласовании тестов вопроса 11.
+  потребителей (один physical job/payload) по утверждённым тестам вопроса 11.
 - [ ] Выполнить воспроизводимые измерения FFT/I/O/LOD/cache/render, памяти,
   отмены и shutdown на реальном оборудовании (холодный и тёплый кэш).
 - [ ] Зафиксировать baseline и согласовать численные критерии производительности
