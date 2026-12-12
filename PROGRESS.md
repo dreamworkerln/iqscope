@@ -15,7 +15,8 @@
   [D11–D27](agent-driven-development/TASK_MANAGEMENT_DESIGN.md): TODO, inventory,
   independent status axes, dependencies/ready, dedup, AC/DoD, evidence, tasks.py.
   Следующий шаг — согласовать оставшиеся детали, реализовать и проверить
-  расширение шаблона (пока starter 0.1, TODO CLI не реализован). Затем
+  расширение шаблона (пока starter 0.1, TODO CLI не реализован). Все новые
+  согласования и дополнения сохранять [внутри шаблона](agent-driven-development/AGENTS.md). Затем
   инвентаризация и миграция IQScope с сохранением всех норм, проверка
   навигации и commit/GDI push. Только после этого разобрать сообщённый
   пользователем CI FAIL ResourceBudget (job d80a4f3d39a74306acfa966af2caad81;
