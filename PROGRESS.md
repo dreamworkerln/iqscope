@@ -2,6 +2,38 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Начат этап Cache/Scheduler 11.26.1: базовый Qt-free ResourceBudget и RAII
+  MemoryReservation реализованы (`include/iqscope/resources`,
+  `src/core/resources`). Атомарный допуск с Granted/Deferred/Impossible/
+  InvalidRequest, checked sizes, move-only lifetime, перенос charge без
+  дублирования, shrink/reset/rollback, hot resize, exact/estimated categories,
+  availability revision, snapshots, counters/peak/over-budget duration,
+  profiling-only bounded mutex wait (256 samples) и reset статистики.
+  Linux ProcessMemoryStats: VmRSS/VmHWM/RssAnon/RssFile/VmSize/Pss/Swap,
+  optional на отсутствующие поля, отдельно от admission.
+- CMake подключает два новых source и два GoogleTest-файла (20 tests: 17
+  ResourceBudget, 3 ProcessMemoryStats). В локальном окружении production
+  source компилируется GCC 14.2 и Clang 17 с флагами проекта + -Werror.
+  Изолированно те же 20 тестовых тел через временный assertion adapter вне
+  репозитория: GCC 20/20, Clang 20/20, Clang ASan/UBSan 20/20,
+  GCC TSan 20/20, exit 0. Не эквивалент штатного GoogleTest/CI.
+  Проверка configure (GUI OFF, fetch OFF) остановилась на отсутствии
+  development pkg-config fftw3f; GoogleTest/Qt/анализаторы недоступны.
+  Системные пакеты не устанавливались, настройки анализаторов не менялись.
+  GDI CI, Standard CI, benchmarks и углублённая приёмка не запускались.
+- Следующий компонент typed Cache/LRU/CacheLease; Standard CI для этапа 1
+  ещё требуется. Budget не подключён к имеющемуся FFT/выделениям: интеграция
+  с Cache/FftContextPool/Scheduler, локальные caps, eviction, wait notification,
+  GPU, mapped IQ и диагностический GUI — последующие этапы. Исправлен
+  оставшийся устаревший абзац AGENTS о немедленном выходе (уже утверждён Q10).
+- GDI pull PULLED из опубликованного master, local/remote HEAD
+  `997a5a33f7534da3f06529363a5646b74d48b742`, receipt
+  `7e7e12afba744dd5a1ce949d936b05aa`, publication
+  `411dd64c27bafd7d01a5122e68242cbc343d31de1e58aefce2addd1a2b11cad4`,
+  worker hatuncevk. Checkout чист до начала реализации.
+
+### Предыдущее завершение архитектурного согласования
+
 - Пользователь утвердил C по вопросу 11, включая 11.18, performance baseline,
   11.25 и 11.26. Уточнение профилей: Standard CI сохраняет все сборки, unit/
   integration, static analysis, ASan/UBSan, TSan и короткие concurrency checks;

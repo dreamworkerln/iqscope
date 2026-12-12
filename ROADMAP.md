@@ -297,7 +297,8 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   (4) FftContextPool, (5) Scheduler/priority queues, (6) InFlightRegistry/
   subscriptions/cancel, (7) prefetch/LOD, (8) integration/diagnostics/shutdown,
   (9) stress/sanitizers, (10) performance baseline. Тесты и метрики вместе
-  с каждым компонентом. Реализация не начата.
+  с каждым компонентом. Базовый этап 1 реализован, локальные изолированные
+  проверки пройдены; Standard CI/приёмка ещё предстоят. Следующий компонент 2.
 - [ ] Реализовать матрицу тестов вопроса 11: deterministic clocks/interleavings,
   1–32 consumers, fault injection, reproducible stress, synthetic/real fixtures,
   проверка всех строгих критериев; сквозной ROI-workflow после GUI/ROI.
@@ -319,10 +320,16 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   revision checks и bounded delivery (вопрос 8).
 - [ ] Реализовать направленный prefetch и временной LOD 2^L, линейные
   Max/Mean, Exact/Sparse с coverage и общими бюджетами (вопрос 9).
-- [ ] Реализовать общий ResourceBudget и RAII MemoryReservation: 512 МиБ RAM
-  с локальным CPU STFT cache 256 МиБ, отдельный GPU budget 128 МиБ,
-  горячее изменение лимитов, capacity/пиковые выделения, учёт workspace,
-  in-flight и retired, перенос charge без дублирования, допуск вне worker.
+- [x] Базовый Qt-free ResourceBudget и move-only RAII MemoryReservation:
+  checked arithmetic, типизированный допуск, категории/estimated charge,
+  reclassify/shrink/rollback, горячие лимиты, lifetime, bounded diagnostics и
+  profiling mutex wait; constants RAM 512/CPU cache 256/GPU 128 MiB, tile 1 MiB;
+  Linux ProcessMemoryStats. 20 изолированных проверок GCC/Clang, ASan/UBSan,
+  TSan пройдены с временным assertion adapter (не штатный GoogleTest/CI).
+- [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы)
+  и дальнейшая интеграция: локальный CPU cache cap/pinned/eviction, реальные
+  capacity/пиковые выделения FFT и результатов, GPU textures, admission/реакция
+  на release/resize, memory waits из Scheduler, mapped IQ и GUI diagnostics.
 - [ ] Реализовать тайловый движок, обзорные уровни детализации и ограниченный CPU-кэш; не пересчитывать всю запись при перемещении.
 - [ ] Реализовать RAM LRU с pinning, учётом удерживаемых блоков и резервов jobs, приостановкой prefetch при исчерпании бюджета; протестировать вытеснение и сменный контракт backend.
 - [ ] Реализовать QOpenGLWidget renderer и ограниченный GPU-кэш; изменение палитры и динамического диапазона dB без перерасчёта STFT.
