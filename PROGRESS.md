@@ -9,12 +9,24 @@
   starter, шаблоны документов, migration/validation guides, Python checker
   и тесты. Проверка starter: 26 Markdown, 0 ошибок/предупреждений; 7/7
   unittest на Python 3.13.5. Это проверка каркаса, не приёмка IQScope.
-  Действующие docs и AGENTS пока не реорганизованы. Следующий шаг —
-  инвентаризация и миграция документации IQScope с сохранением всех норм,
-  проверка навигации и commit/GDI push. Затем разобрать сообщённый
+  Действующие docs и AGENTS пока не реорганизованы. После исследования TODO
+  Chatter и внешних систем пользователь приостановил остальные работы до
+  завершения универсального шаблона. Зафиксирован проект дополнения
+  [D11–D27](agent-driven-development/TASK_MANAGEMENT_DESIGN.md): TODO, inventory,
+  independent status axes, dependencies/ready, dedup, AC/DoD, evidence, tasks.py.
+  Следующий шаг — согласовать оставшиеся детали, реализовать и проверить
+  расширение шаблона (пока starter 0.1, TODO CLI не реализован). Затем
+  инвентаризация и миграция IQScope с сохранением всех норм, проверка
+  навигации и commit/GDI push. Только после этого разобрать сообщённый
   пользователем CI FAIL ResourceBudget (job d80a4f3d39a74306acfa966af2caad81;
   артефакты результата пока не исследованы), исправить и повторить CI
   по разрешению; далее BuildInfo/Self Benchmark. LoRa Chatter не изменять.
+- Последняя сверка GDI pull PULLED: local/remote HEAD
+  `14ea6bfc40f05904108b6df0d396630d5bffbff5`, publication
+  `6e221d0e26ed3efc11f5e5f0fe171db3c8d085b4ee9de3d0bfd186eacaea72e1`,
+  receipt `e66a0cfe510248358be2f03565bcd90e` PUBLISHED по master pointer,
+  worker hatuncevk. Только фиксация TODO-модели и плана; исходники, CI,
+  анализаторы и действующий starter не менялись.
 - GDI pull PULLED: local/remote HEAD
   `27d93d3318ffe15ad542ff964788774fb71dc51c`, publication
   `a1120c28e96b3edad6492c975b102d3baefd052014819ff75e13c892375ec903`,
