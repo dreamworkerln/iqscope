@@ -2,6 +2,24 @@
 
 ## Текущее состояние (2026-12-12)
 
+- Пользователь утвердил дополнение 11.28 Integrated Self Benchmark & Build
+  Provenance: постоянное Help -> Benchmark... в Qt Viewer, BuildInfo/Git SHA
+  и SystemInfo, реальные production suites, расширяемые по мере разработки,
+  JSON/HTML/optional CSV/log и автоматический ZIP каталога каждого запуска.
+  Инфраструктура после проверки ResourceBudget Standard CI, до 11.26.2;
+  начальные FFT/STFT и ResourceBudget suites, затем добавлять следующие.
+  Архитектурные требования и ROADMAP обновлены; реализация не начата.
+- GDI pull PULLED: local/remote HEAD
+  `76092b740de5c8d90aa0e85172963e4b99bbeb95`, publication
+  `e6300cff2a25322dd45a95b7e99c2856a0788b091e8baf759b54dc37d4211f11`,
+  предыдущий receipt `84bf992ea45c48929d9990f4828fa756` подтверждён master
+  pointer; worker hatuncevk. Standard CI profile full ранее отправлен, job
+  `d80a4f3d39a74306acfa966af2caad81` для этого HEAD, результат в этом шаге
+  не проверялся. Только документация; новые CI запросы, сборки и benchmarks
+  не запускались, настройки анализаторов не менялись.
+
+### Базовая реализация ResourceBudget
+
 - Начат этап Cache/Scheduler 11.26.1: базовый Qt-free ResourceBudget и RAII
   MemoryReservation реализованы (`include/iqscope/resources`,
   `src/core/resources`). Атомарный допуск с Granted/Deferred/Impossible/
@@ -21,8 +39,8 @@
   development pkg-config fftw3f; GoogleTest/Qt/анализаторы недоступны.
   Системные пакеты не устанавливались, настройки анализаторов не менялись.
   GDI CI, Standard CI, benchmarks и углублённая приёмка не запускались.
-- Следующий компонент typed Cache/LRU/CacheLease; Standard CI для этапа 1
-  ещё требуется. Budget не подключён к имеющемуся FFT/выделениям: интеграция
+- После проверки Standard CI для этапа 1 — инфраструктура 11.28, затем
+  typed Cache/LRU/CacheLease. Budget не подключён к имеющемуся FFT/выделениям: интеграция
   с Cache/FftContextPool/Scheduler, локальные caps, eviction, wait notification,
   GPU, mapped IQ и диагностический GUI — последующие этапы. Исправлен
   оставшийся устаревший абзац AGENTS о немедленном выходе (уже утверждён Q10).

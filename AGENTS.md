@@ -436,11 +436,31 @@ milestones, не на каждый commit. Ориентиры 11.18 не жёс�
 воспроизводимая деградация >10% требует расследования, не автоматического fail.
 Не менять настройки анализаторов и не запускать GDI CI без отдельного задания.
 Базовый ResourceBudget/RAII reservations реализован; локальные изолированные
-проверки выполнены, Standard CI ещё не пройден. Следующий компонент — typed
-Cache/LRU/CacheLease (11.26). Резервы выдавать до выделения, токен удерживать
+проверки выполнены, результат Standard CI ещё не подтверждён. Перед typed
+Cache/LRU/CacheLease (11.26.2) реализовать инфраструктуру 11.28 после проверки
+CI. Резервы выдавать до выделения, токен удерживать
 до физического освобождения payload; перенос charge через reclassify, rollback
 явный. Отдельный ProcessMemoryStats не участвует в admission. Сохранить
 порядок реализации, тесты/метрики и commit/GDI push по действующим правилам.
+
+## Integrated Self Benchmark & Build Provenance (11.28)
+
+Утверждено 2026-12-12. Реализовать рано, до 11.26.2: BuildInfo с Git SHA/dirty
+в бинарнике (актуально при rebuild, unknown при отсутствии metadata), SystemInfo,
+минимальное main menu, Help -> Benchmark... dialog, runner/report/ZIP и первые
+FFT/STFT + ResourceBudget suites. Далее расширять suites вместе с компонентами.
+Сохранять Qt-free Core, использовать production components и общий runner для
+GUI/CLI/Performance CI где возможно. Реальная GUI/GPU проверка только с нужным
+контекстом. Тестовая сессия изолирует пользовательские данные/cache, но входит
+в общий бюджет, не создаёт неограниченных workers; GUI responsive, cancel и
+shutdown по утверждённым контрактам. Не запускать недоступные сценарии как PASS.
+Каждый прогон автоматически сохраняет versioned report.json (BuildInfo,
+SystemInfo, workload/results/aggregated metrics/status), report.html,
+опциональный metrics.csv и benchmark.log, затем ZIP каталога рядом с ним;
+каталог сохранить, не включать большие IQ и не отправлять архив без запроса.
+Отчёт об отмене/ошибке явно неполный; ошибка ZIP не уничтожает отчёт. Baseline
+сравнивать только для сопоставимых окружений/сценариев. 11.18/11.25 и обычный
+CI/анализаторы без изменений; полный контракт в ARCHITECTURE 11.28.
 
 ## Утверждённый ROI-workflow (вариант C)
 

@@ -292,13 +292,26 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   Profiling, общие правила метрик; диагностика 1–10 утверждена полностью.
 - [x] Согласовать вопрос 11 Cache/Scheduler (C): тесты, профилирование,
   ориентиры 11.18, baseline, критерии 11.25 и порядок 11.26. Согласование 11/11.
-- [ ] Реализация Cache/Scheduler — строго по 11.26: (1) ResourceBudget/RAII,
+- [x] Согласовать 11.28 Integrated Self Benchmark & Build Provenance:
+  встроенный Help -> Benchmark..., расширяемые suites, BuildInfo/SystemInfo,
+  полный отчёт и автоматический ZIP для передачи.
+- [ ] После проверки Standard CI ResourceBudget, до 11.26.2: реализовать
+  инфраструктуру 11.28: BuildInfo (Git SHA/dirty в бинарнике), SystemInfo,
+  минимальное main menu, BenchmarkDialog, BenchmarkRunner, report.json +
+  report.html + опциональный metrics.csv + benchmark.log, автоматический ZIP
+  каталога; первые suites FFT/STFT и ResourceBudget. Проверить сборку/отмену,
+  сохранение/архивацию и реальный Release-прогон; не подменять отсутствие
+  измерений демонстрационными данными. Далее добавлять suites вместе с каждым
+  компонентом (Cache, Scheduler, dedup, Prefetch/LOD, I/O, GPU/Renderer, GUI,
+  ROI Export); позже сравнение с baseline. Полный контракт ARCHITECTURE 11.28.
+- [ ] Реализация Cache/Scheduler — по 11.26 с ранним этапом 11.28: (1) ResourceBudget/RAII,
   (2) typed Cache/LRU/CacheLease, (3) STFT keys/geometry/revisions,
   (4) FftContextPool, (5) Scheduler/priority queues, (6) InFlightRegistry/
   subscriptions/cancel, (7) prefetch/LOD, (8) integration/diagnostics/shutdown,
   (9) stress/sanitizers, (10) performance baseline. Тесты и метрики вместе
   с каждым компонентом. Базовый этап 1 реализован, локальные изолированные
-  проверки пройдены; Standard CI/приёмка ещё предстоят. Следующий компонент 2.
+  проверки пройдены; Standard CI/приёмка ещё не подтверждены. Следующий шаг
+  после проверки CI — 11.28, затем компонент 2.
 - [ ] Реализовать матрицу тестов вопроса 11: deterministic clocks/interleavings,
   1–32 consumers, fault injection, reproducible stress, synthetic/real fixtures,
   проверка всех строгих критериев; сквозной ROI-workflow после GUI/ROI.
@@ -606,6 +619,8 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Реализовать ограниченные счётчики, панель и режимы Normal / Diagnostic /
   Profiling; проверить накладные расходы и отсутствие блокирования GUI.
 - [ ] Настроить benchmarks, профилирование CPU/heap/GPU и сбор статистики /proc.
+  Встроенная инфраструктура Self Benchmark — ранний этап 11.28 (см. выше),
+  а не задача только после полной реализации Cache/Scheduler.
 - [ ] Реализовать согласованные диагностические метрики Cache/Scheduler:
   managed RAM used/limit/%, CPU cache, worker workspace, in-flight, retired,
   pinned (подмножество), GPU used/limit/%, ProcessMemoryStats (RSS/peak,

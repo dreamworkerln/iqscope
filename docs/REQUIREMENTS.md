@@ -488,8 +488,8 @@ resampling, Channel Extraction, Separate Channels и Combined Band, явные
 runtime, визуального редактора или GNU Radio. Детали API и допуски позднее.
 Обязательны Source & ROI Statistics, Export Statistics, DSP Processing
 Statistics соответствующей очереди (полный состав в ARCHITECTURE, ROI-2–4).
-ADR-051–053 не перенесены в MVP. Cache/Scheduler согласован 11/11, реализация
-пока не начата. Вопрос 11: детерминированные unit/integration/race/fault tests,
+ADR-051–053 не перенесены в MVP. Cache/Scheduler согласован 11/11, базовый
+ResourceBudget реализован, штатная приёмка ещё не подтверждена. Вопрос 11: детерминированные unit/integration/race/fault tests,
 stress, sanitizers, отдельное профилирование, воспроизводимые fixtures и
 baseline (JSON + человекочитаемый отчёт). Standard CI сохраняет существующие
 сборки, тесты, статический анализ и санитайзеры; полная приёмка требует также
@@ -498,3 +498,30 @@ Extended Stress, Performance, Soak, затем углублённые прого
 performance targets 11.18 (не универсальные gates), последовательность 11.26
 и staged acceptance с тестовыми потребителями до полного ROI-workflow —
 см. ARCHITECTURE. Не считать согласование результатом измерений/реализации.
+
+
+### Integrated Self Benchmark & Build Provenance (11.28)
+
+- Встроенный немодальный Help -> Benchmark... доступен в пользовательской
+  Release-сборке; Quick/Standard/Extended, выбор suites, Run/Cancel/progress.
+  Реальные production components, отдельная тестовая сессия в общем бюджете,
+  без изменения пользовательских источников/ROI и без блокирования GUI.
+- BuildInfo в бинарнике: полный Git SHA, dirty/unknown, версия приложения,
+  build type/time, toolchain, Qt/FFTW, sanitizer, architecture и build flags;
+  актуализация при rebuild без ручного configure, Git не нужен в runtime.
+  SystemInfo: фактические hardware, OS, storage, renderer/driver, Qt runtime,
+  display и system load; отсутствующие данные N/A, без лишних идентификаторов.
+- Benchmark suites добавляются с каждым компонентом. Первые FFT/STFT и
+  ResourceBudget, далее Cache, Scheduler, dedup, Prefetch/LOD, I/O, GPU/Renderer,
+  GUI/E2E, ROI Export и другие реализованные компоненты. Не выполненные тесты
+  не получают фиктивных результатов. Общий runner для GUI/CLI/Performance CI
+  там, где это возможно.
+- Каждый запуск: versioned report.json с build/system/workload/results и
+  агрегированными diagnostic metrics, report.html, опциональный metrics.csv
+  и benchmark.log; автоматический ZIP каталога для передачи, сохранить и
+  исходный каталог. Отчёт сохранять и при отмене/ошибке с явным статусом;
+  ошибка архивирования не уничтожает отчёт. Никакой автоматической отправки.
+- Инфраструктура после проверки ResourceBudget Standard CI, до 11.26.2;
+  затем расширять suites по мере разработки. Baseline только сопоставимых
+  измерений, существующие критерии 11.18/11.25, CI и профили без изменений.
+  Полный контракт — ARCHITECTURE 11.28.
