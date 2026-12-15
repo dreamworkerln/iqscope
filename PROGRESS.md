@@ -6,20 +6,19 @@
 
 ## Active Work
 
-[TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md): диагноз исходного CI FAIL
-зафиксирован, исправления ResourceBudget/ProcessMemoryStats реализованы.
-[Первый повторный Standard CI](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/CI_RETRY_1.md)
-подтвердил GCC/Clang, format и tidy, но завершился FAIL на Cppcheck.
-Исправлено ручное суммирование в тесте. Полная приёмка не выполнена.
-Независимая приёмка миграции P7 остаётся открытой:
-[карта и проверки](docs/migration/P7.md).
+[TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md): исправления реализованы.
+[Второй повторный Standard CI](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/CI_RETRY_2.md)
+на `09a542952017c0425ee79d6d3bd90e7b0f3b4c24` — PASS, verified: true.
+Остались пять неблокирующих format-диагностик; AC-02 требует чистого
+форматирования, общий verification FAIL. Независимая приёмка миграции P7
+остаётся открытой: [карта и проверки](docs/migration/P7.md).
 
 ## Next Action
 
-Подтвердить публикацию кандидата через GDI receipt, запустить согласованный
-повторный Standard CI `full` для TODO_001 на опубликованном SHA, разобрать
-результаты и пройти приёмку. До её завершения не переходить к
-11.28 BuildInfo/Self Benchmark или 11.26.2 Typed Cache/LRU/CacheLease согласно
+Исправить форматирование выражения accumulate в ResourceBudgetTest.cpp,
+подтвердить чистый format на актуальном кандидате; новый GDI CI только по
+отдельному заданию. Пройти приёмку TODO_001 до перехода к 11.28 BuildInfo/Self
+Benchmark или 11.26.2 Typed Cache/LRU/CacheLease согласно
 [сохранённому порядку](docs/history/CONTINUE.md). Не считать P7 принятым
 по структурным проверкам.
 

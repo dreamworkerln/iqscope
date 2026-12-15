@@ -13,7 +13,8 @@
   "updated": "2026-12-15",
   "validation_gates": [
     {"id": "LOCAL_SOURCE_SANITY", "required": true, "result": "PASS", "evidence": "evidence/LOCAL_SMOKE.md"},
-    {"id": "STANDARD_CI", "required": true, "result": "FAIL", "evidence": "evidence/CI_RETRY_1.md"}
+    {"id": "STANDARD_CI", "required": true, "result": "PASS", "evidence": "evidence/CI_RETRY_2.md"},
+    {"id": "FORMAT_CLEAN", "required": true, "result": "FAIL", "evidence": "evidence/CI_RETRY_2.md"}
   ]
 }
 ```
@@ -74,19 +75,22 @@ Reuse/Consistency: [карта ресурсов](../../docs/architecture/systems
 
 ## Progress
 
-На опубликованном `5db68d93b62b54db8c69c1c630eda9a3939dd44c` первый повторный
-[Standard CI](evidence/CI_RETRY_1.md) подтвердил GCC/Clang (169/169 каждый),
-format и clang-tidy PASS, но остановился на Cppcheck `useStlAlgorithm`.
-По согласованию исправлен только тест: `std::accumulate`, прежний тип суммы,
-прежние проверки инвариантов. Standard CI нового кандидата ещё не выполнен;
-последний результат обязательного gate остаётся FAIL. AC-03 подтверждён
-локально, AC-02 подтверждён на предыдущем кандидате, AC-04 не выполнен.
-Следующий шаг: публикация, receipt, согласованный повторный CI `full`.
-Приёмка и закрытие задачи не выполнены.
+Первый повторный [Standard CI](evidence/CI_RETRY_1.md) завершился FAIL
+на Cppcheck; по согласованию исправлено суммирование в тесте.
+На опубликованном `09a542952017c0425ee79d6d3bd90e7b0f3b4c24`
+[второй повторный Standard CI](evidence/CI_RETRY_2.md) завершился PASS
+(verified: true), включая GCC/Clang 169/169, clang-tidy, Cppcheck,
+Lizard, ASan/UBSan и TSan (141/141 каждый). AC-03 и AC-04 подтверждены.
+Осталось пять неблокирующих format-диагностик в новом выражении accumulate:
+AC-02 требует чистого форматирования изменённых файлов, поэтому выделен
+обязательный gate FORMAT_CLEAN, общий verification остаётся FAIL.
+Следующий шаг: исправить форматирование и подтвердить на актуальном кандидате;
+новый GDI CI — по отдельному заданию. Приёмка и закрытие не выполнены.
 
 ## Evidence
 
 - [Исходный результат и диагностика](evidence/ORIGINAL_CI.md).
 - [Первый повторный Standard CI](evidence/CI_RETRY_1.md).
+- [Второй повторный Standard CI](evidence/CI_RETRY_2.md).
 - [Локальная проверка кандидата и рецепт](evidence/LOCAL_SMOKE.md).
 - [Предыдущие локальные проверки и границы применимости](../../docs/history/PROGRESS.md#базовая-реализация-resourcebudget).
