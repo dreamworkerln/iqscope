@@ -357,10 +357,9 @@ TEST(ResourceBudgetTest, ConcurrentResizeAndReleaseMaintainAccounting) {
                     }
                 }
                 const auto snapshot = budget.snapshot();
-                const auto sum = std::accumulate(snapshot.categories.begin(), snapshot.categories.end(),
-                                                 std::size_t{0}, [](std::size_t total, const auto& usage) {
-                                                     return total + usage.bytes;
-                                                 });
+                const auto sum =
+                    std::accumulate(snapshot.categories.begin(), snapshot.categories.end(), std::size_t{0},
+                                    [](std::size_t total, const auto& usage) { return total + usage.bytes; });
                 if (sum != snapshot.usedBytes || snapshot.usedBytes > 64U) {
                     valid = false;
                 }
