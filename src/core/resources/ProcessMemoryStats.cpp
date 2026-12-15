@@ -78,17 +78,17 @@ void parseFields(std::istream& stream, const std::array<FieldMapping, N>& fields
 
 } // namespace
 
-ProcessMemoryStats parseLinuxProcessMemoryStats(std::istream& status, std::istream& rollup) {
+ProcessMemoryStats parseLinuxProcessMemoryStats(LinuxProcessMemoryInputs inputs) {
     ProcessMemoryStats stats;
-    parseFields(status, statusFields, stats);
-    parseFields(rollup, rollupFields, stats);
+    parseFields(inputs.status, statusFields, stats);
+    parseFields(inputs.rollup, rollupFields, stats);
     return stats;
 }
 
 ProcessMemoryStats readProcessMemoryStats() {
     std::ifstream status("/proc/self/status");
     std::ifstream rollup("/proc/self/smaps_rollup");
-    return parseLinuxProcessMemoryStats(status, rollup);
+    return parseLinuxProcessMemoryStats({.status = status, .rollup = rollup});
 }
 
 } // namespace iqscope::resources

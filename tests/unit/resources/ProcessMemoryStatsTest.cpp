@@ -12,7 +12,7 @@ TEST(ProcessMemoryStatsTest, ParsesLinuxCountersInBytes) {
                               "RssFile: 60 kB\nVmSize: 200 kB\nVmSwap: 9 kB\n");
     std::istringstream rollup("00400000-00600000 ---p 00000000 00:00 0 [rollup]\n"
                               "Pss: 80 kB\nSwap: 2 kB\nSwapPss: 1 kB\n");
-    const auto stats = parseLinuxProcessMemoryStats(status, rollup);
+    const auto stats = parseLinuxProcessMemoryStats({.status = status, .rollup = rollup});
     EXPECT_EQ(stats.rssBytes, 100U * 1024U);
     EXPECT_EQ(stats.peakRssBytes, 120U * 1024U);
     EXPECT_EQ(stats.anonymousRssBytes, 40U * 1024U);
@@ -26,7 +26,7 @@ TEST(ProcessMemoryStatsTest, MissingAndInvalidFieldsAreNotZero) {
     std::istringstream status("VmRSS: -1 kB\nVmHWM: 18446744073709551615 kB\nRssAnon: 4 MB\n"
                               "RssFile: 0 kB\nVmSize: 12kB\nVmSwap: 9 kB\n");
     std::istringstream rollup("Pss: 5 kB junk\n");
-    const auto stats = parseLinuxProcessMemoryStats(status, rollup);
+    const auto stats = parseLinuxProcessMemoryStats({.status = status, .rollup = rollup});
     EXPECT_FALSE(stats.rssBytes.has_value());
     EXPECT_FALSE(stats.peakRssBytes.has_value());
     EXPECT_FALSE(stats.anonymousRssBytes.has_value());
@@ -39,7 +39,7 @@ TEST(ProcessMemoryStatsTest, MissingAndInvalidFieldsAreNotZero) {
 TEST(ProcessMemoryStatsTest, EmptyProcFilesRemainUnavailable) {
     std::istringstream status;
     std::istringstream rollup;
-    const auto stats = parseLinuxProcessMemoryStats(status, rollup);
+    const auto stats = parseLinuxProcessMemoryStats({.status = status, .rollup = rollup});
     EXPECT_FALSE(stats.rssBytes.has_value());
     EXPECT_FALSE(stats.peakRssBytes.has_value());
     EXPECT_FALSE(stats.anonymousRssBytes.has_value());

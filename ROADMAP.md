@@ -347,7 +347,9 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   profiling mutex wait; constants RAM 512/CPU cache 256/GPU 128 MiB, tile 1 MiB;
   Linux ProcessMemoryStats. 20 изолированных проверок GCC/Clang, ASan/UBSan,
   TSan пройдены с временным assertion adapter (не штатный GoogleTest/CI).
-- [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы)
+- [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы):
+  [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) — исправления реализованы,
+  новый полный CI и приёмка ещё не выполнены;
   и дальнейшая интеграция: локальный CPU cache cap/pinned/eviction, реальные
   capacity/пиковые выделения FFT и результатов, GPU textures, admission/реакция
   на release/resize, memory waits из Scheduler, mapped IQ и GUI diagnostics.

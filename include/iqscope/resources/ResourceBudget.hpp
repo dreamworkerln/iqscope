@@ -9,18 +9,19 @@
 
 namespace iqscope::resources {
 
-inline constexpr std::size_t defaultManagedRamBytes = 512U * 1024U * 1024U;
-inline constexpr std::size_t defaultCpuCacheBytes = 256U * 1024U * 1024U;
-inline constexpr std::size_t defaultGpuCacheBytes = 128U * 1024U * 1024U;
-inline constexpr std::size_t defaultTilePayloadBytes = 1024U * 1024U;
+inline constexpr std::size_t defaultManagedRamBytes = std::size_t{512} * 1024U * 1024U;
+inline constexpr std::size_t defaultCpuCacheBytes = std::size_t{256} * 1024U * 1024U;
+inline constexpr std::size_t defaultGpuCacheBytes = std::size_t{128} * 1024U * 1024U;
+inline constexpr std::size_t defaultTilePayloadBytes = std::size_t{1024} * 1024U;
 
 // A checked multiplication for buffer capacities, not logical element counts.
 [[nodiscard]] std::optional<std::size_t> checkedByteSize(std::size_t capacity,
-                                                        std::size_t elementBytes) noexcept;
+                                                         std::size_t elementBytes) noexcept;
 
-enum class MemoryCategory { InFlight, Workspace, Cache, Retired, Other, Count };
-enum class MemoryAccuracy { Exact, Estimated };
-enum class ReservationStatus { Granted, Deferred, Impossible, InvalidRequest };
+enum class MemoryCategory : std::uint8_t { InFlight, Workspace, Cache, Retired, Other, Count };
+// Invalid is a rejected sentinel; only Exact and Estimated are admissible.
+enum class MemoryAccuracy : std::uint8_t { Exact, Estimated, Invalid };
+enum class ReservationStatus : std::uint8_t { Granted, Deferred, Impossible, InvalidRequest };
 
 struct ReservationRequest {
     std::size_t bytes{};

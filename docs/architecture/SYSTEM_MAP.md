@@ -7,7 +7,7 @@
 
 | Механизм и поисковые названия | Владелец и маршрут | Реализация и проверка |
 | --- | --- | --- |
-| Managed memory, admission, ResourceBudget, MemoryReservation, ProcessMemoryStats | Qt-free core, [ресурсы и интеграция](systems/RESOURCE_BUDGET.md) | Базовый бюджет и наблюдение за памятью реализованы. Standard CI требует разбора причины FAIL |
+| Managed memory, admission, ResourceBudget, MemoryReservation, ProcessMemoryStats | Qt-free core, [ресурсы и интеграция](systems/RESOURCE_BUDGET.md) | Базовый бюджет и наблюдение за памятью реализованы. Причина CI FAIL разобрана, исправления TODO_001 реализованы; новый Standard CI ожидается |
 | FFT, STFT, Window, Spectrum, selection FFT | Qt-free core, [спектральные механизмы](systems/SPECTRAL.md) | Расчёт и сетки реализованы частично относительно Viewer. Тайлы и GUI — следующие этапы |
 | SampleCoordinates, TimeCoordinates, FrequencyCoordinates, PhysicalRoi | [ADR-040](../adr/ADR-040-coordinates.md), [API](../../include/iqscope/coordinates), [тесты](../../tests/unit/coordinates) | Базовые типы и физические ROI реализованы. Экранные преобразования и полный ROI workflow имеют отдельные контракты |
 | RawIqFile, SampleBlock, GQRX, SyntheticIqSource | [контракт чтения](../IO.md), [API](../../include/iqscope/io), [тесты](../../tests/unit/io) | Диапазонное чтение и тестовый источник. Контракт live — отдельный |

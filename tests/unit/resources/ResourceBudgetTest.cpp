@@ -54,7 +54,7 @@ TEST(ResourceBudgetTest, DistinguishesTemporaryAndImpossibleRequests) {
     EXPECT_EQ(budget.tryReserve({101}).status, ReservationStatus::Impossible);
     EXPECT_EQ(budget.tryReserve({0}).status, ReservationStatus::InvalidRequest);
     EXPECT_EQ(budget.tryReserve({1, MemoryCategory::Count}).status, ReservationStatus::InvalidRequest);
-    EXPECT_EQ(budget.tryReserve({1, MemoryCategory::Cache, static_cast<MemoryAccuracy>(42)}).status,
+    EXPECT_EQ(budget.tryReserve({1, MemoryCategory::Cache, MemoryAccuracy::Invalid}).status,
               ReservationStatus::InvalidRequest);
     auto last = budget.tryReserve({20});
     ASSERT_EQ(last.status, ReservationStatus::Granted);
@@ -286,11 +286,18 @@ TEST(ResourceBudgetTest, ProfilingIsOptionalAndBounded) {
         EXPECT_EQ(budget.tryReserve({8}).status, ReservationStatus::Granted);
     }
     const auto stats = budget.trySnapshot();
-    ASSERT_TRUE(stats.has_value());
-    ASSERT_TRUE(stats->mutexWait.has_value());
-    EXPECT_EQ(stats->mutexWait->sampleCount, 256U);
-    EXPECT_LE(stats->mutexWait->median, stats->mutexWait->p95);
-    EXPECT_LE(stats->mutexWait->p95, stats->mutexWait->max);
+    if (!stats) {
+        ADD_FAILURE() << "Expected a budget snapshot without contention";
+        return;
+    }
+    const auto& wait = stats->mutexWait;
+    if (!wait) {
+        ADD_FAILURE() << "Expected mutex wait observations";
+        return;
+    }
+    EXPECT_EQ(wait->sampleCount, 256U);
+    EXPECT_LE(wait->median, wait->p95);
+    EXPECT_LE(wait->p95, wait->max);
     budget.resetStatistics();
     EXPECT_FALSE(budget.snapshot().mutexWait.has_value());
     budget.setProfilingEnabled(false);

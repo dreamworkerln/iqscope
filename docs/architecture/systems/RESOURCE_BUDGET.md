@@ -16,4 +16,8 @@ scheduler сначала проверить существующий MemoryReser
 - [Контракт бюджета](../contracts/CACHE_SCHEDULER.md#4-общий-бюджет-управляемой-памяти-вариант-c), [LRU и pinning](../contracts/CACHE_SCHEDULER.md#5-lru-pinning-и-lifetime-вариант-c).
 - [Критерии приёмки и профилирования](../contracts/ROI_WORKFLOW.md).
 - [История базового инкремента и неполных проверок](../../history/PROGRESS.md#базовая-реализация-resourcebudget).
+- Локальный кандидат TODO_001: enum с базой `std::uint8_t`, `Invalid` —
+  недопустимое значение accuracy; именованные borrowed procfs inputs.
+  Поведение бюджета и наблюдаемой памяти прежнее. Локальный smoke пройден,
+  штатный Standard CI ожидается.
 - [Разбор CI FAIL](../../../todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md).
