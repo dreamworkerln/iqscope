@@ -5,18 +5,18 @@
 - Утверждена Hierarchical Agent-Oriented Documentation (D1–D10), включая
   L0–L4, обязательный Reuse Before Invention, отдельные ADR, канонические
   контракты, независимые статусы и миграцию без потери решений. Создан
-  переносимый пилотный шаблон [agent-driven-development](../../agent-driven-development/README.md):
+  переносимый пилотный шаблон [agent-driven-development](../migration/P7.md#исторический-снимок-01):
   starter, шаблоны документов, migration/validation guides, Python checker
   и тесты. Проверка starter: 26 Markdown, 0 ошибок/предупреждений; 7/7
   unittest на Python 3.13.5. Это проверка каркаса, не приёмка IQScope.
   Действующие docs и AGENTS пока не реорганизованы. После исследования TODO
   Chatter и внешних систем пользователь приостановил остальные работы до
   завершения универсального шаблона. Зафиксирован проект дополнения
-  [D11–D27](../../agent-driven-development/TASK_MANAGEMENT_DESIGN.md): TODO, inventory,
+  [D11–D27](../migration/P7.md#проект-d11d27): TODO, inventory,
   independent status axes, dependencies/ready, dedup, AC/DoD, evidence, tasks.py.
   Следующий шаг — согласовать оставшиеся детали, реализовать и проверить
   расширение шаблона (пока starter 0.1, TODO CLI не реализован). Все новые
-  согласования и дополнения сохранять [внутри шаблона](../../agent-driven-development/AGENTS.md). Затем
+  согласования и дополнения сохранять [внутри шаблона](../migration/P7.md#правила-исторического-шаблона). Затем
   инвентаризация и миграция IQScope с сохранением всех норм, проверка
   навигации и commit/GDI push. Только после этого разобрать сообщённый
   пользователем CI FAIL ResourceBudget (job d80a4f3d39a74306acfa966af2caad81;
