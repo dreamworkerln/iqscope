@@ -69,3 +69,6 @@ Testing/
 
 # Local GDI metadata
 /.gdi/
+
+# Machine-local paths to external evidence stores
+evidence.local.json

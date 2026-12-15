@@ -524,4 +524,4 @@ performance targets 11.18 (не универсальные gates), послед�
 - Инфраструктура после проверки ResourceBudget Standard CI, до 11.26.2;
   затем расширять suites по мере разработки. Baseline только сопоставимых
   измерений, существующие критерии 11.18/11.25, CI и профили без изменений.
-  Полный контракт — ARCHITECTURE 11.28.
+  Полный контракт — [ARCHITECTURE 11.28](architecture/contracts/SELF_BENCHMARK.md).

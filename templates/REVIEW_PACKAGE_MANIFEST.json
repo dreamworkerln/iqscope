@@ -1,0 +1,18 @@
+{
+  "package_id": "<actual stable package identity>",
+  "request_id": "<actual request identity>",
+  "kind": "<REQUEST or RESPONSE>",
+  "created": "<actual YYYY-MM-DD>",
+  "target": {
+    "repository": "<actual repository locator>",
+    "commit": "<full verified SHA or explicitly unknown for historical import>",
+    "checkout": "<CLEAN or DIRTY>"
+  },
+  "artifacts": [
+    {
+      "path": "<relative file path>",
+      "size": 0,
+      "sha256": "<actual lowercase SHA-256>"
+    }
+  ]
+}
