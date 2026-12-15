@@ -7,16 +7,18 @@
 ## Active Work
 
 [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md): диагноз исходного CI FAIL
-зафиксирован, исправления ResourceBudget/ProcessMemoryStats реализованы,
-локальная целевая проверка GCC/Clang PASS. Standard CI ещё не запускался;
-полная приёмка не выполнена. Независимая приёмка миграции P7 остаётся открытой:
+зафиксирован, исправления ResourceBudget/ProcessMemoryStats реализованы.
+[Первый повторный Standard CI](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/CI_RETRY_1.md)
+подтвердил GCC/Clang, format и tidy, но завершился FAIL на Cppcheck.
+Исправлено ручное суммирование в тесте. Полная приёмка не выполнена.
+Независимая приёмка миграции P7 остаётся открытой:
 [карта и проверки](docs/migration/P7.md).
 
 ## Next Action
 
-Подтвердить публикацию текущего кандидата через GDI receipt. По отдельному
-разрешению владельца запустить полный Standard CI для TODO_001 на опубликованном
-SHA, разобрать результаты и пройти приёмку. До её завершения не переходить к
+Подтвердить публикацию кандидата через GDI receipt, запустить согласованный
+повторный Standard CI `full` для TODO_001 на опубликованном SHA, разобрать
+результаты и пройти приёмку. До её завершения не переходить к
 11.28 BuildInfo/Self Benchmark или 11.26.2 Typed Cache/LRU/CacheLease согласно
 [сохранённому порядку](docs/history/CONTINUE.md). Не считать P7 принятым
 по структурным проверкам.

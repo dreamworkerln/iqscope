@@ -13,5 +13,5 @@ Do not edit generated rows or infer permission from READY.
 <!-- BEGIN GENERATED TODO INVENTORY -->
 | ID | Title | Design | Execution | Verification | Scheduling |
 | --- | --- | --- | --- | --- | --- |
-| [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | IMPLEMENTED | PARTIAL | READY |
+| [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | IMPLEMENTED | FAIL | READY |
 <!-- END GENERATED TODO INVENTORY -->

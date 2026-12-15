@@ -19,5 +19,6 @@ scheduler сначала проверить существующий MemoryReser
 - Локальный кандидат TODO_001: enum с базой `std::uint8_t`, `Invalid` —
   недопустимое значение accuracy; именованные borrowed procfs inputs.
   Поведение бюджета и наблюдаемой памяти прежнее. Локальный smoke пройден,
-  штатный Standard CI ожидается.
+  первый повторный Standard CI прошёл GCC/Clang, format и tidy, но FAIL
+  на Cppcheck; тест исправлен, новый прогон ожидается.
 - [Разбор CI FAIL](../../../todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md).

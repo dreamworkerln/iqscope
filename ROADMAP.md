@@ -349,7 +349,8 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   TSan пройдены с временным assertion adapter (не штатный GoogleTest/CI).
 - [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы):
   [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) — исправления реализованы,
-  новый полный CI и приёмка ещё не выполнены;
+  первый повторный CI FAIL на Cppcheck, тест исправлен, новый прогон
+  и приёмка ещё не выполнены;
   и дальнейшая интеграция: локальный CPU cache cap/pinned/eviction, реальные
   capacity/пиковые выделения FFT и результатов, GPU textures, admission/реакция
   на release/resize, memory waits из Scheduler, mapped IQ и GUI diagnostics.

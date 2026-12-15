@@ -8,12 +8,12 @@
   "title": "Разбор CI FAIL ResourceBudget",
   "design": "ACCEPTED",
   "execution": "IMPLEMENTED",
-  "verification": "PARTIAL",
+  "verification": "FAIL",
   "created": "2026-12-15",
   "updated": "2026-12-15",
   "validation_gates": [
     {"id": "LOCAL_SOURCE_SANITY", "required": true, "result": "PASS", "evidence": "evidence/LOCAL_SMOKE.md"},
-    {"id": "STANDARD_CI", "required": true, "result": "NOT_RUN"}
+    {"id": "STANDARD_CI", "required": true, "result": "FAIL", "evidence": "evidence/CI_RETRY_1.md"}
   ]
 }
 ```
@@ -44,6 +44,9 @@ clang-tidy (15 уникальных замечаний) и одно неблок
 - `LinuxProcessMemoryInputs` — именованные заимствованные потоки status и
   rollup; обновить все вызовы парсера, включая три существующих теста.
 - Явно проверить оба уровня optional в тесте профилирования до доступа.
+- 2026-12-15: владелец согласовал замену ручного суммирования в тесте
+  `ConcurrentResizeAndReleaseMaintainAccounting` на `std::accumulate` с
+  `std::size_t{0}` и повторный GDI CI `full` после receipt.
 - Не менять бюджет, алгоритмы, владельцев, требования, настройки CI,
   suppressions, пороги или покрытие. Не начинать 11.28/11.26.2.
 
@@ -71,16 +74,19 @@ Reuse/Consistency: [карта ресурсов](../../docs/architecture/systems
 
 ## Progress
 
-Исправления в двух заголовках, одном исходнике и двух тестах реализованы.
-Локальная компиляция и ограниченный smoke PASS (GCC/Clang), но штатные
-тесты и анализаторы не проверены в текущем контейнере. AC-01/02 ещё не
-подтверждены штатно; AC-03 подтверждён, AC-04 не запускался. Следующий шаг:
-публикация кандидата, затем отдельное разрешение на полный Standard CI,
-разбор результата и приёмка. Не считать устранение исходной диагностики
-доказанным до нового анализа.
+На опубликованном `5db68d93b62b54db8c69c1c630eda9a3939dd44c` первый повторный
+[Standard CI](evidence/CI_RETRY_1.md) подтвердил GCC/Clang (169/169 каждый),
+format и clang-tidy PASS, но остановился на Cppcheck `useStlAlgorithm`.
+По согласованию исправлен только тест: `std::accumulate`, прежний тип суммы,
+прежние проверки инвариантов. Standard CI нового кандидата ещё не выполнен;
+последний результат обязательного gate остаётся FAIL. AC-03 подтверждён
+локально, AC-02 подтверждён на предыдущем кандидате, AC-04 не выполнен.
+Следующий шаг: публикация, receipt, согласованный повторный CI `full`.
+Приёмка и закрытие задачи не выполнены.
 
 ## Evidence
 
 - [Исходный результат и диагностика](evidence/ORIGINAL_CI.md).
+- [Первый повторный Standard CI](evidence/CI_RETRY_1.md).
 - [Локальная проверка кандидата и рецепт](evidence/LOCAL_SMOKE.md).
 - [Предыдущие локальные проверки и границы применимости](../../docs/history/PROGRESS.md#базовая-реализация-resourcebudget).
