@@ -347,11 +347,11 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   profiling mutex wait; constants RAM 512/CPU cache 256/GPU 128 MiB, tile 1 MiB;
   Linux ProcessMemoryStats. 20 изолированных проверок GCC/Clang, ASan/UBSan,
   TSan пройдены с временным assertion adapter (не штатный GoogleTest/CI).
-- [ ] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы):
-  [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) — исправления реализованы,
-  второй повторный Standard CI PASS; остались неблокирующие format-замечания
-  и приёмка TODO_001;
-  и дальнейшая интеграция: локальный CPU cache cap/pinned/eviction, реальные
+- [x] Standard CI для ResourceBudget (включая реальный GoogleTest и анализаторы):
+  [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) закрыт 2026-12-16;
+  [финальная приёмка](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md),
+  full Standard CI PASS без format-замечаний.
+- [ ] Дальнейшая интеграция ResourceBudget: локальный CPU cache cap/pinned/eviction, реальные
   capacity/пиковые выделения FFT и результатов, GPU textures, admission/реакция
   на release/resize, memory waits из Scheduler, mapped IQ и GUI diagnostics.
 - [ ] Реализовать тайловый движок, обзорные уровни детализации и ограниченный CPU-кэш; не пересчитывать всю запись при перемещении.

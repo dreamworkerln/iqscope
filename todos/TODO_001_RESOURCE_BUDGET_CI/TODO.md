@@ -7,14 +7,29 @@
   "id": "TODO_001",
   "title": "Разбор CI FAIL ResourceBudget",
   "design": "ACCEPTED",
-  "execution": "IMPLEMENTED",
-  "verification": "FAIL",
+  "execution": "CLOSED",
+  "verification": "PASS",
   "created": "2026-12-15",
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "validation_gates": [
-    {"id": "LOCAL_SOURCE_SANITY", "required": true, "result": "PASS", "evidence": "evidence/LOCAL_SMOKE.md"},
-    {"id": "STANDARD_CI", "required": true, "result": "PASS", "evidence": "evidence/CI_RETRY_2.md"},
-    {"id": "FORMAT_CLEAN", "required": true, "result": "FAIL", "evidence": "evidence/CI_RETRY_2.md"}
+    {
+      "id": "LOCAL_SOURCE_SANITY",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/ACCEPTANCE.md"
+    },
+    {
+      "id": "STANDARD_CI",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/ACCEPTANCE.md"
+    },
+    {
+      "id": "FORMAT_CLEAN",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/ACCEPTANCE.md"
+    }
   ]
 }
 ```
@@ -75,20 +90,29 @@ Reuse/Consistency: [карта ресурсов](../../docs/architecture/systems
 
 ## Progress
 
-Первый повторный [Standard CI](evidence/CI_RETRY_1.md) завершился FAIL
-на Cppcheck; по согласованию исправлено суммирование в тесте.
-На опубликованном `09a542952017c0425ee79d6d3bd90e7b0f3b4c24`
-[второй повторный Standard CI](evidence/CI_RETRY_2.md) завершился PASS
-(verified: true), включая GCC/Clang 169/169, clang-tidy, Cppcheck,
-Lizard, ASan/UBSan и TSan (141/141 каждый). AC-03 и AC-04 подтверждены.
-Осталось пять неблокирующих format-диагностик в новом выражении accumulate:
-AC-02 требует чистого форматирования изменённых файлов, поэтому выделен
-обязательный gate FORMAT_CLEAN, общий verification остаётся FAIL.
-Следующий шаг: исправить форматирование и подтвердить на актуальном кандидате;
-новый GDI CI — по отдельному заданию. Приёмка и закрытие не выполнены.
+История двух первых повторных прогонов сохранена в evidence: первый FAIL
+на Cppcheck; второй PASS по Standard CI с пятью format-замечаниями.
+Кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d183e0` включает только
+форматирование выражения accumulate поверх предыдущего checkpoint.
+Повторный запуск `ce414d3822434e0db89e411dc994ac05` прошёл проверки
+IQScope, но завершился общим FAIL при запуске отдельного Ubuntu 22.04
+binary-build workflow на несовместимом worker (отсутствие нужного act image,
+по уточнению владельца). Этот workflow не является Standard CI gate TODO_001.
+Повторный GDI CI `f18c48b3bf6344daa0f4072338efd1b9`, явно нацеленный
+на `.github/workflows/ci.yml`, завершился PASS без format-замечаний.
+
+## Result
+
+2026-12-16: владелец явно принял задачу («хорошо, принимаем»).
+Принята точная опубликованная ревизия
+`a30476f70bbed4ee6cb83f8bfe39dcb9a8d183e0`, все AC-01–AC-04 и три
+обязательных gates PASS; [проверка и ограничения](evidence/ACCEPTANCE.md).
+Задача CLOSED. Закрытие касается исправления Standard CI ResourceBudget,
+а не интеграции ResourceBudget в Cache/Scheduler, P7 или сборки Ubuntu 22.04.
 
 ## Evidence
 
+- [Финальная приёмка и Standard CI](evidence/ACCEPTANCE.md).
 - [Исходный результат и диагностика](evidence/ORIGINAL_CI.md).
 - [Первый повторный Standard CI](evidence/CI_RETRY_1.md).
 - [Второй повторный Standard CI](evidence/CI_RETRY_2.md).

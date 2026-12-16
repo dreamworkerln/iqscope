@@ -6,12 +6,12 @@ Do not edit generated rows or infer permission from READY.
 
 ## Agreed Next-Action Order
 
-1. [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) — первый продуктовый пункт после пилота. Последующий порядок сохранён в [плане](docs/history/CONTINUE.md).
+Активных TODO нет. TODO_001 закрыт; следующий продуктовый пункт — BuildInfo после согласования scope/AC. Последующий порядок сохранён в [плане](docs/history/CONTINUE.md).
 
 ## Generated Task Inventory
 
 <!-- BEGIN GENERATED TODO INVENTORY -->
 | ID | Title | Design | Execution | Verification | Scheduling |
 | --- | --- | --- | --- | --- | --- |
-| [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | IMPLEMENTED | FAIL | READY |
+| [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | CLOSED | PASS | — |
 <!-- END GENERATED TODO INVENTORY -->

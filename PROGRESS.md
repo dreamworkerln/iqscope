@@ -6,21 +6,20 @@
 
 ## Active Work
 
-[TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md): исправления реализованы.
-[Второй повторный Standard CI](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/CI_RETRY_2.md)
-на `09a542952017c0425ee79d6d3bd90e7b0f3b4c24` — PASS, verified: true.
-Остались пять неблокирующих format-диагностик; AC-02 требует чистого
-форматирования, общий verification FAIL. Независимая приёмка миграции P7
-остаётся открытой: [карта и проверки](docs/migration/P7.md).
+[TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) принят владельцем
+2026-12-16 и закрыт (CLOSED / PASS). [Финальная приёмка](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md):
+Standard CI `full`, job `f18c48b3bf6344daa0f4072338efd1b9`, PASS без
+format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d183e0`.
+Отдельная Ubuntu 22.04 binary build не подтверждена; это не gate TODO_001.
+Независимая приёмка P7 остаётся открытой: [карта и проверки](docs/migration/P7.md).
 
 ## Next Action
 
-Исправить форматирование выражения accumulate в ResourceBudgetTest.cpp,
-подтвердить чистый format на актуальном кандидате; новый GDI CI только по
-отдельному заданию. Пройти приёмку TODO_001 до перехода к 11.28 BuildInfo/Self
-Benchmark или 11.26.2 Typed Cache/LRU/CacheLease согласно
-[сохранённому порядку](docs/history/CONTINUE.md). Не считать P7 принятым
-по структурным проверкам.
+Предъявить scope/AC следующего продуктового инкремента 11.28 BuildInfo
+(Git SHA и характеристики сборки) по [сохранённому порядку](docs/history/CONTINUE.md).
+До начала реализации — Task Deduplication Gate и согласование задачи.
+Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
+её структурными проверками. Новый GDI CI — только по отдельному заданию.
 
 [Предыдущие проверки, SHA, результаты и ограничения](docs/history/PROGRESS.md).
 
