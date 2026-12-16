@@ -2,4 +2,8 @@
 
 - [ResourceBudget и ProcessMemoryStats](RESOURCE_BUDGET.md)
 - [FFT/STFT и спектральная сетка](SPECTRAL.md)
+- [Координаты сигнала и физический ROI](COORDINATES.md)
+- [Диапазонное чтение I/Q](IQ_IO.md)
+- [Sidecar и метаданные записи](SIDECAR.md)
+- [Логирование и интеграция с Qt](LOGGING.md)
 - [Остальные механизмы](../SYSTEM_MAP.md)
