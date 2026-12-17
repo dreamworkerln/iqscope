@@ -6,33 +6,30 @@
 
 ## Обязательный маршрут
 
-1. Прочитать этот файл и [PROGRESS](PROGRESS.md); сверить задачу, scope,
-   актуальные ref/HEAD, рабочее дерево и полномочия. Выбрать нужный сценарий
-   по [PLAYBOOK](docs/development/PLAYBOOK.md#выбор-сценария), открыть только
-   соответствующий раздел и связанные политики. Синтаксис команд, read/write
-   границы, диагностика и evidence — [TOOLING](docs/development/TOOLING.md).
-   Playbook не выдаёт новых полномочий; не читать всё руководство заранее.
-2. Для инженерной задачи открыть [TODO_INVENTORY](TODO_INVENTORY.md)
-   и соответствующий TODO.md, при необходимости [TODO policy](docs/development/TODO_MANAGEMENT_POLICY.md).
-   ROADMAP задаёт стратегию; READY не разрешает работу. Перед новой задачей
-   Task Deduplication Gate по active/archive TODO, findings, source/contracts.
-3. Открыть [SYSTEM_MAP](docs/architecture/SYSTEM_MAP.md), relevant cards,
-   specs/contracts, requirements/ADR и исходники/тесты. При необходимости
-   [ARCHITECTURE](docs/ARCHITECTURE.md) и [docs index](docs/README.md).
-   Не загружать несвязанный контекст; читать все применимые ограничения.
-4. Перед новым механизмом выполнить [Reuse Before Invention](docs/development/WORKFLOW.md#reuse-before-invention).
-   Отсутствие записи в карте не доказывает отсутствия реализации:
-   адресный поиск по коду. Перед существенной реализацией — Consistency Gate,
-   затем согласованный scope и AC, разрешение на действие.
-5. Если задача — review/ИАР, сначала [REVIEWER](docs/development/REVIEWER.md)
-   и [REVIEW_MANAGEMENT_POLICY](docs/development/REVIEW_MANAGEMENT_POLICY.md).
-   REVIEW_INVENTORY открывать при активации. Review-only не означает
-   разрешение исправлять код/создавать TODO/закрывать задачи/публиковать.
-   Внешний импорт и triage отдельные действия.
-6. Работать малыми проверяемыми шагами по [WORKFLOW](docs/development/WORKFLOW.md).
-   При изменении поведения обновить затронутые нормативные документы,
-   карту, tests, TODO/evidence, inventory и PROGRESS; общий DoD — WORKFLOW.
-   Правила evidence — [EVIDENCE_POLICY](docs/development/EVIDENCE_POLICY.md).
+1. Сверить scope, права, ref/HEAD и дерево по [PROGRESS](PROGRESS.md). Выбрать
+   [сценарий](docs/development/PLAYBOOK.md#выбор-сценария), прочитать Required
+   reading и checkpoint; команды — в [TOOLING](docs/development/TOOLING.md).
+   При обязательном блокере остановить затронутое действие. Правила разрешений
+   и предварительных предложений в чате — в [WORKFLOW](docs/development/WORKFLOW.md).
+2. Открыть [TODO_INVENTORY](TODO_INVENTORY.md) и нужный TODO. READY не разрешает
+   работу. Перед новой задачей — dedup по [TODO policy](docs/development/TODO_MANAGEMENT_POLICY.md).
+   Приложенный результат проверять по read-only части
+   [WF-08](docs/development/PLAYBOOK.md#wf-08-validate-and-close) и
+   [EVIDENCE_POLICY](docs/development/EVIDENCE_POLICY.md), включая диагностику
+   отсутствующего локального mapping.
+3. Открыть [SYSTEM_MAP](docs/architecture/SYSTEM_MAP.md), нужные карточки,
+   контракты, ADR, исходники и тесты. Для поиска и reuse — [WF-03](docs/development/PLAYBOOK.md#wf-03-architecture-discovery).
+   Для архитектурного предложения, включая черновик в чате, — [WF-04](docs/development/PLAYBOOK.md#wf-04-design-system).
+   До реализации сверить Consistency Gate, scope/AC и права. Новый механизм
+   регистрировать L1–L3 до кода по [DOCUMENTATION](docs/development/DOCUMENTATION.md).
+4. Для ИАР — [REVIEWER](docs/development/REVIEWER.md) и
+   [review policy](docs/development/REVIEW_MANAGEMENT_POLICY.md).
+   Архитектурная ревизия — [WF-21](docs/development/PLAYBOOK.md#wf-21-architecture-and-documentation-audit).
+   Отдельно согласовывать изменения, triage, импорт и закрытие.
+5. Работать малыми проверяемыми шагами; синхронизировать затронутые нормативы,
+   tests, TODO/evidence, inventory и PROGRESS. Перед закрытием проверить
+   Architecture Coverage в обе стороны, включая обоснование NONE.
+   [Индекс документации](docs/README.md) · [ROADMAP](ROADMAP.md).
 
 ## Непереговорные правила
 
@@ -117,3 +114,12 @@
 ## Утверждённый ROI-workflow (вариант C)
 
 [Открыть раздел](docs/development/IQSCOPE.md#утверждённый-roi-workflow-вариант-c)
+
+## Project normative routes
+
+| Scope | Required document |
+| --- | --- |
+| Инженерные ограничения IQScope и границы модулей | [IQSCOPE](docs/development/IQSCOPE.md) |
+| Проверка и публикация IQScope | [WORKFLOW_IQSCOPE](docs/development/WORKFLOW_IQSCOPE.md) |
+| Сборка и локальная CI | [BUILD](docs/BUILD.md) |
+| Запуск и проверка GDI CI | [GDI_CI](docs/GDI_CI.md) |

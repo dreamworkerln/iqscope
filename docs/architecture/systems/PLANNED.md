@@ -1,0 +1,363 @@
+# Согласованное развитие IQScope
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+
+Записи представляют согласованные области работ. Границы, отмеченные как открытые, нужно детализировать по существующим контрактам до реализации.
+
+## L2 system-info
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Runtime сведения об окружении сборочных диагностик и Benchmark.
+
+### Purpose and capabilities
+
+Runtime сведения об окружении сборочных диагностик и Benchmark.
+
+### Owner and boundaries
+
+Снимать сведения о системе отдельно от compile-time BuildInfo.
+
+### Interfaces
+
+Контракт SystemInfo по 11.28; детальный API при планировании инкремента.
+
+### Reuse / extension points
+
+Перед реализацией проверить смежную диагностику и границы BuildInfo.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | N/A: согласование содержится в контракте 11.28 |
+
+## L2 self-benchmark
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Пользовательские измерения с точным происхождением сборки и окружения.
+
+### Purpose and capabilities
+
+Пользовательские измерения с точным происхождением сборки и окружения.
+
+### Owner and boundaries
+
+Оркестрация измерений и создание отчёта. Вычислительные модули сохраняют собственных владельцев.
+
+### Interfaces
+
+Help → Benchmark, профили и отчёт согласно 11.28.
+
+### Reuse / extension points
+
+Использовать BuildInfo и SystemInfo, вызывать реальные реализации измеряемых модулей.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Профилирование](../../adr/ADR-048-performance.md) |
+
+## L2 typed-cache
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Типизированные записи, поиск, вытеснение, pinning и lease.
+
+### Purpose and capabilities
+
+Типизированные записи, поиск, вытеснение, pinning и lease.
+
+### Owner and boundaries
+
+Кэш владеет записями и сообщает о miss; запуск вычислений относится к scheduler.
+
+### Interfaces
+
+Типизированные ключи, lookup/acquire и CacheLease согласно Q1–Q9.
+
+### Reuse / extension points
+
+Резервы проводить через ResourceBudget; расчёты FFT/STFT переиспользовать отдельно.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Типизированный кэш и Scheduler](../contracts/CACHE_SCHEDULER.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Вытеснение](../../adr/ADR-014-cache-eviction.md) |
+
+## L2 task-scheduler
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Приоритеты, отмена и планирование фоновых вычислений.
+
+### Purpose and capabilities
+
+Приоритеты, отмена и планирование фоновых вычислений.
+
+### Owner and boundaries
+
+Планировщик управляет работой и приоритетами, но не владеет записями кэша.
+
+### Interfaces
+
+Очереди, приоритеты, отмена и замена устаревшей работы по Q1–Q9.
+
+### Reuse / extension points
+
+Использовать существующие Qt-free вычисления и учтённые резервы.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Типизированный кэш и Scheduler](../contracts/CACHE_SCHEDULER.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Scheduler](../../adr/ADR-019-scheduler.md) |
+
+## L2 fft-context-pool
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Управление повторным использованием контекстов и workspace.
+
+### Purpose and capabilities
+
+Управление повторным использованием контекстов и workspace.
+
+### Owner and boundaries
+
+Пул управляет контекстами, не запускает прикладную работу.
+
+### Interfaces
+
+Контракт пула и ресурсных резервов в Cache/Scheduler.
+
+### Reuse / extension points
+
+Переиспользовать FftContext и MemoryReservation.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Ресурсный контракт](../contracts/CACHE_SCHEDULER.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [FFTW contexts](../../adr/ADR-020-fftw-contexts.md) |
+
+## L2 viewer-presentation
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Тайловый спектр, waveform/LOD, viewport и измерения первой очереди.
+
+### Purpose and capabilities
+
+Тайловый спектр, waveform/LOD, viewport и измерения первой очереди.
+
+### Owner and boundaries
+
+Отображение и экранные преобразования отделены от физических координат и DSP.
+
+### Interfaces
+
+Механизмы отображения и измерений по существующим ADR, интерфейсы детализируются отдельно.
+
+### Reuse / extension points
+
+Переиспользовать спектральные вычисления, физические координаты и ресурсный контракт.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракт Viewer](#l3-viewer-presentation) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Измерения и LOD](../../adr/ADR-042-measurement-lod.md) |
+
+## L2 roi-workflow
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Хранение ROI, views, time crop, материализация и экспорт.
+
+### Purpose and capabilities
+
+Хранение ROI, views, time crop, материализация и экспорт.
+
+### Owner and boundaries
+
+Коллекция, чтение через views и DSP разделены согласно согласованным контрактам.
+
+### Interfaces
+
+Модель коллекции, IqSourceView, материализация и DSP export по ROI-1–4.
+
+### Reuse / extension points
+
+Переиспользовать PhysicalRoi, диапазонные источники и контракт координат.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [ROI-1–4](../contracts/ROI_CONTRACTS.md) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [DSP export](../../adr/ADR-037-dsp-export.md) |
+
+## L2 sdr-live
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Поддержка живых диапазонов, backends и ограниченной истории.
+
+### Purpose and capabilities
+
+Поддержка живых диапазонов, backends и ограниченной истории.
+
+### Owner and boundaries
+
+Источник сигнала, приложение и запись разделены в согласованных ADR.
+
+### Interfaces
+
+Контракты backends, источника и сегментов; интерфейсы детализируются по очереди.
+
+### Reuse / extension points
+
+Сохранить диапазонный IO и обработку сегментов; SyntheticIqSource остаётся тестовым.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракт живых источников](#l3-sdr-live) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [SDR backends](../../adr/ADR-028-sdr-backends.md) |
+
+## L2 recording
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Запись потока I/Q и восстановление незавершённых записей.
+
+### Purpose and capabilities
+
+Запись потока I/Q и восстановление незавершённых записей.
+
+### Owner and boundaries
+
+Жизненный цикл записи описан в ADR; существующий sidecar/store сохраняет собственную границу.
+
+### Interfaces
+
+Форматы записи, метаданные и recovery по согласованным ADR.
+
+### Reuse / extension points
+
+Переиспользовать sidecar, сегменты и ресурсные ограничения.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракт записи и recovery](#l3-recording) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Recording recovery](../../adr/ADR-035-recording-recovery.md) |
+
+## L2 post-mvp-analysis
+
+- Design: Accepted
+- Implementation: Planned
+- Verification: Not tested
+- Scope: Пост-MVP инструменты фазового, канального и спектрального анализа.
+
+### Purpose and capabilities
+
+Пост-MVP инструменты фазового, канального и спектрального анализа.
+
+### Owner and boundaries
+
+Границы отдельных приборов определяются ADR-051–053; существующие вычислительные ядра не дублируются.
+
+### Interfaces
+
+Интерфейсы отдельных инструментов уточняются при детализации по ADR-051–053.
+
+### Reuse / extension points
+
+Переиспользовать FFT, физические координаты и диапазонный IO.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Контракты инструментов](#l3-post-mvp-analysis) |
+| Source | None: реализация в данном scope ещё не начата |
+| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Фазовый анализ](../../adr/ADR-051-phase.md) |
+
+## L3 viewer-presentation
+
+Действующие ADR: [навигация](../../adr/ADR-009-navigation.md),
+[views и измерения](../../adr/ADR-010-views-measurements.md),
+[отрисовка спектрограммы](../../adr/ADR-011-lazy-spectrogram.md),
+[waveform LOD](../../adr/ADR-018-waveform-lod.md) и
+[LOD измерений](../../adr/ADR-042-measurement-lod.md).
+
+## L3 sdr-live
+
+Действующие ADR: [SDR backends](../../adr/ADR-028-sdr-backends.md),
+[история сигнала](../../adr/ADR-030-air-history.md),
+[источник I/Q](../../adr/ADR-032-iq-source.md) и [сегменты](../../adr/ADR-033-segments.md).
+
+## L3 recording
+
+Действующие ADR: [активная запись](../../adr/ADR-004-active-recording.md),
+[форматы](../../adr/ADR-029-recording-formats.md) и
+[восстановление](../../adr/ADR-035-recording-recovery.md).
+
+## L3 post-mvp-analysis
+
+Действующие ADR: [Phase](../../adr/ADR-051-phase.md),
+[канальная waveform](../../adr/ADR-052-channel-waveform.md),
+[selection spectrum](../../adr/ADR-053-selection-spectrum.md).

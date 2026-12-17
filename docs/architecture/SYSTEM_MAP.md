@@ -3,7 +3,31 @@
 Контракты и реализация имеют независимые статусы. Этапы и итоговые gates
 доступны в [ROADMAP](../../ROADMAP.md).
 
+## Mechanisms
+
+| ID | Mechanism / aliases | Owner / boundary | Implementation | L2 |
+| --- | --- | --- | --- | --- |
+| resource-budget | ResourceBudget, MemoryReservation, ProcessMemoryStats, admission | Qt-free core / учёт и наблюдение ресурсов | Partial | [Обзор](systems/RESOURCE_BUDGET.md#l2-resource-budget) |
+| spectral | FFT, STFT, Window, Spectrum, SelectionFft | Qt-free core / синхронные спектральные вычисления | Partial | [Обзор](systems/SPECTRAL.md#l2-spectral) |
+| coordinates | SampleCoordinates, TimeCoordinates, FrequencyCoordinates, PhysicalRoi | Qt-free core / координаты сигнала | Implemented | [Обзор](systems/COORDINATES.md#l2-coordinates) |
+| iq-io | RawIqFile, SampleBlock, GQRX, SyntheticIqSource | Qt-free IO / диапазонное чтение | Implemented | [Обзор](systems/IQ_IO.md#l2-iq-io) |
+| sidecar | SidecarRecording, SidecarCodec, SidecarFile, RecordingMetadataStore | Qt-free модель и Qt application / метаданные записи | Implemented | [Обзор](systems/SIDECAR.md#l2-sidecar) |
+| logging | Logger, LogQueue, QtLogBridge, LoggingSettings | Qt-free core и Qt application / логирование | Implemented | [Обзор](systems/LOGGING.md#l2-logging) |
+| build-info | Version, BuildInfo, build provenance | Qt-free core / версия сборки | Partial | [Обзор](systems/BUILD_INFO.md#l2-build-info) |
+| system-info | SystemInfo, runtime environment | Qt application / сведения о среде | Planned | [Обзор](systems/PLANNED.md#l2-system-info) |
+| self-benchmark | BenchmarkDialog, suites, report | Qt application / оркестрация измерений | Planned | [Обзор](systems/PLANNED.md#l2-self-benchmark) |
+| typed-cache | Typed Cache, LRU, CacheLease, STFT keys | Qt-free core / хранение и выдача записей | Planned | [Обзор](systems/PLANNED.md#l2-typed-cache) |
+| task-scheduler | TaskScheduler, queues, cancellation, prefetch | Qt application / планирование | Planned | [Обзор](systems/PLANNED.md#l2-task-scheduler) |
+| fft-context-pool | FftContextPool, workspace | Qt-free FFT / контексты | Planned | [Обзор](systems/PLANNED.md#l2-fft-context-pool) |
+| viewer-presentation | Viewer, spectrogram, waveform, viewport, measurements | Qt Viewer / представление; границы конкретных компонентов уточняются | Planned | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
+| roi-workflow | ROI collection, IqSourceView, time crop, DSP export | ROI-1–4 / границы коллекций, views и материализации | Planned | [Обзор](systems/PLANNED.md#l2-roi-workflow) |
+| sdr-live | SDR backends, live source, air history | SDR / получение и история живого сигнала | Planned | [Обзор](systems/PLANNED.md#l2-sdr-live) |
+| recording | Recording, raw formats, recovery | Прикладная запись / recovery | Planned | [Обзор](systems/PLANNED.md#l2-recording) |
+| post-mvp-analysis | Phase, channel waveform, selection spectrum | Инструменты после MVP / интерфейсы отдельных приборов уточняются | Planned | [Обзор](systems/PLANNED.md#l2-post-mvp-analysis) |
+
 ## Механизмы с реализацией
+
+Пояснения прежнего пилота к действующему реестру выше.
 
 | Механизм и поисковые названия | Владелец и маршрут | Реализация и проверка |
 | --- | --- | --- |

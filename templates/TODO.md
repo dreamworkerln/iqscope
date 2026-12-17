@@ -10,7 +10,12 @@
   "execution": "OPEN",
   "verification": "NOT_RUN",
   "created": "<actual YYYY-MM-DD>",
-  "updated": "<actual YYYY-MM-DD>"
+  "updated": "<actual YYYY-MM-DD>",
+  "architecture_coverage": {
+    "impact": "UNASSESSED",
+    "mechanisms": [],
+    "result": "NOT_RUN"
+  }
 }
 ```
 
@@ -38,10 +43,21 @@ fields and validation_gates must follow TODO_MANAGEMENT_POLICY. -->
 
 <Actual completed/remaining work and dated significant checkpoints.>
 
+## Architecture Coverage
+
+<Actual target identity, impact and scope, affected mechanisms, L1–L4 applicability,
+updated docs or no-impact rationale, result and limitations. When applicable,
+set assessment in metadata to #architecture-coverage. Do not copy fixture PASS.>
+
+### Evidence
+
+<Applicable compact evidence links, not arbitrary architecture references.>
+
 ## Result
 
 <Only actual implementation and evidence; closure/DoD checkpoint if accepted.>
 
 <!-- Remove empty/inapplicable sections in the actual record.
+Use related_adrs/origin_adrs only for real relationships; see TODO_MANAGEMENT_POLICY.
 Evidence records link Recipe/Result/Run according to EVIDENCE_POLICY;
 do not include full logs or fabricate PASS. -->

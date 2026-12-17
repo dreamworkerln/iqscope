@@ -1,5 +1,9 @@
 # Raw IQ sidecar v1: recording layout
 
+- Design: Accepted
+- Implementation: Implemented
+- Verification: Partial
+
 ADR-024/033/034/035/040. First increment: schema for the recording section,
 Qt-free types and validation. Second increment: the Qt application-layer
 JSON codec. Third increment: read-only file preflight. Fourth increment:

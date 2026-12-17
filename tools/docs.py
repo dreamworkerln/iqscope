@@ -11,17 +11,14 @@ import sys
 sys.dont_write_bytecode = True
 
 from common import ContractError, Diagnostics, project_root
-from markdown_support import (Markdown, local_destination, local_link,
+from architecture_support import (inspect_architecture, inspect_normative_routes,
+                                  ADR_NAME, adr_path_id, adr_status)
+from markdown_support import (Markdown, local_link,
                               supported_anchor)
 
 ENTRY_FILES = ('AGENTS.md', 'ROADMAP.md', 'PROGRESS.md', 'docs/README.md',
                'docs/ARCHITECTURE.md', 'docs/architecture/SYSTEM_MAP.md')
 OPTIONAL_ENTRIES = ('README.md', 'TODO_INVENTORY.md', 'REVIEW_INVENTORY.md')
-DESIGN = {'Draft', 'Accepted', 'Superseded', 'Deprecated'}
-FIELDS = {'Design': DESIGN, 'Implementation': {'Planned', 'Partial', 'Implemented'},
-          'Verification': {'Not tested', 'Partial', 'Failed', 'Verified'}}
-COMPONENT_DIRS = ('systems', 'specifications', 'contracts')
-ADR_NAME = re.compile(r'ADR-(\d+)-[^/]+\.md\Z')
 
 
 def walk_markdown(root, diagnostics):
@@ -73,13 +70,19 @@ def inspect(root):
     for domain in ('docs', 'todos', 'reviews'):
         documents.update(walk_markdown(root / domain, diagnostics))
     parsed = {}
+    unreadable = set()
     for path in sorted(documents):
         try:
             parsed[path] = Markdown(path.read_text(encoding='utf-8'))
         except UnicodeError as exc:
             diagnostics.add('ERROR', f'{path.relative_to(root)}: invalid UTF-8: {exc}')
         except OSError as exc:
-            diagnostics.add('SKIPPED', str(exc), incomplete=True)
+            unreadable.add(path)
+            diagnostics.add('SKIPPED', f'{path.relative_to(root)}: {exc}', incomplete=True)
+    catalog = inspect_architecture(root, parsed, diagnostics)
+    project_documents = inspect_normative_routes(root, parsed, diagnostics, unreadable, catalog)
+    parsed.update(project_documents)
+    documents.update(project_documents)
     edges = defaultdict(set)
     ids = {}
     for path, md in parsed.items():
@@ -108,7 +111,9 @@ def inspect(root):
                         diagnostics.add('SKIPPED', f'{rel}:{number}: {raw}: unsupported/unscanned anchor')
                     elif fragment not in parsed[target].anchors():
                         raise ContractError('missing heading anchor')
-            except (ValueError, OSError) as exc:
+            except OSError as exc:
+                diagnostics.add('SKIPPED', f'{rel}:{number}: {raw}: {exc}', incomplete=True)
+            except ValueError as exc:
                 diagnostics.add('ERROR', f'{rel}:{number}: {raw}: {exc}')
         if path.name == 'README.md':
             continue
@@ -121,28 +126,39 @@ def inspect(root):
                 if adr_id in ids:
                     diagnostics.add('ERROR', f'{rel}: duplicate ADR ID {adr_id} (also {ids[adr_id]})')
                 ids[adr_id] = rel
-            if len(metadata['Status']) != 1 or metadata['Status'][0] not in DESIGN:
-                diagnostics.add('ERROR', f'{rel}: missing/invalid ADR Status')
+                try:
+                    if path.parent != root / 'docs/adr':
+                        raise ContractError('ADR must be directly under docs/adr')
+                    adr_path_id(path)
+                except ContractError as exc:
+                    diagnostics.add('ERROR', f'ACOV-ADR-REF {rel}: {exc}')
+            try:
+                adr_status(md)
+            except ContractError as exc:
+                diagnostics.add('ERROR', f'{rel}: {exc}')
             if metadata['Status'] == ['Superseded']:
-                targets = []
+                replacement_found = False
                 for number, raw in md.link_uses():
                     if number not in replacement_lines:
                         continue
                     try:
-                        target = local_destination(root, path, raw)
-                        if (target in parsed and target != path
-                                and target.is_relative_to(root / 'docs/adr')
-                                and ADR_NAME.fullmatch(target.name)):
-                            targets.append(target)
-                    except (ValueError, OSError):
-                        pass
-                if not targets:
+                        target, _ = local_link(root, path, raw, reject_symlinks=True,
+                                               directory_index=False)
+                        if target is None or target == path or target.parent != root / 'docs/adr':
+                            continue
+                        adr_path_id(target)
+                        if target in unreadable:
+                            replacement_found = True  # The read failure already marks the check incomplete.
+                        elif target in parsed:
+                            adr_status(parsed[target])
+                            replacement_found = True
+                    except ValueError:
+                        continue
+                    except OSError:
+                        # Ordinary link validation already reported incomplete target resolution.
+                        replacement_found = True
+                if not replacement_found:
                     diagnostics.add('ERROR', f'{rel}: Superseded ADR requires a local replacement ADR link')
-        if any(rel.startswith(f'docs/architecture/{kind}/') for kind in COMPONENT_DIRS):
-            for field, allowed in FIELDS.items():
-                values = metadata[field]
-                if len(values) != 1 or values[0] not in allowed:
-                    diagnostics.add('ERROR', f'{rel}: missing/invalid {field}')
     # Preserve architecture reachability. Managed task/review records are
     # discovered independently, not required to be linked by docs indexes.
     queue = deque(sorted(entrypoints))
@@ -152,9 +168,15 @@ def inspect(root):
         if path not in visited:
             visited.add(path)
             queue.extend(sorted(edges[path] - visited))
+    # Unreadable reachable nodes may contain the only outgoing route to a
+    # document. Report incomplete reachability, not a proven orphan.
+    unknown_edges = bool(visited & unreadable)
     for path in sorted(documents - visited):
         if path.is_relative_to(root / 'docs'):
-            diagnostics.add('ERROR', f'{path.relative_to(root)}: unreachable documentation')
+            if unknown_edges:
+                diagnostics.add('SKIPPED', f'{path.relative_to(root)}: reachability unknown (unreadable route)', incomplete=True)
+            else:
+                diagnostics.add('ERROR', f'{path.relative_to(root)}: unreachable documentation')
     agents = root / 'AGENTS.md'
     if agents in parsed and agents.stat().st_size > 10 * 1024:
         diagnostics.add('WARNING', 'AGENTS.md exceeds 10 KiB suggested size; review context routing')

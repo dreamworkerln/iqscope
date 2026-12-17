@@ -1,8 +1,33 @@
 # FFT/STFT и спектральная сетка
 
+## L2 spectral
+
 - Design: Accepted
 - Implementation: Partial
 - Verification: Partial
+- Scope: FFTW, окна, спектральные шкалы, сетки и выборочный расчёт.
+
+### Purpose and capabilities
+
+Плоский спектр, FFT выделения и синхронный расчёт STFT.
+
+### Owner and boundaries
+
+Qt-free FFTW слой. Viewer, тайлы и планирование относятся к другим границам.
+
+### Interfaces
+
+FftContext, Spectrum, StftEngine, SelectionFft, сетки времени и частоты.
+
+### Reuse / extension points
+
+В будущих тайлах и пуле контекстов использовать текущие преобразования и сетки.
+
+### Implementation scope
+
+Синхронный расчёт и тесты реализованы. Полный путь Viewer, тайлы и пул контекстов ещё предстоят.
+
+### Сохранённое описание и навигация
 
 Qt-free FFTW слой предоставляет FftContext, окна, нормализацию,
 плоские спектры, сетки частот и времени и выборочный расчёт. Перед добавлением
@@ -15,3 +40,18 @@ Qt-free FFTW слой предоставляет FftContext, окна, норм�
 - [Тайлы, ключи и ресурсный контракт](../contracts/CACHE_SCHEDULER.md).
 - [Unit tests](../../../tests/unit/fft) и [интеграция](../../../tests/integration/FftStftIntegrationTest.cpp).
 - [История реализованных инкрементов и проверок](../../history/PROGRESS.md).
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Согласованные спектральные контракты](#l3-spectral) |
+| Source | [StftEngine.cpp](../../../src/core/fft/StftEngine.cpp) |
+| Tests | [StftEngineTest.cpp](../../../tests/unit/fft/StftEngineTest.cpp) |
+| Evidence | [Исторические результаты с ограничениями](../../history/PROGRESS.md) |
+| ADR | [Сетка FFT/STFT](../../adr/ADR-041-stft-grid.md) |
+| ADR | [Контексты FFTW](../../adr/ADR-020-fftw-contexts.md) |
+
+## L3 spectral
+
+Каноническая [сетка FFT/STFT](../../adr/ADR-041-stft-grid.md), [нормализация мощности](../../adr/ADR-022-power-normalization.md) и [время жизни контекстов](../../adr/ADR-020-fftw-contexts.md).

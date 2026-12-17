@@ -1,8 +1,33 @@
 # ResourceBudget и ProcessMemoryStats
 
+## L2 resource-budget
+
 - Design: Accepted
 - Implementation: Partial
 - Verification: Partial
+- Scope: Резервы управляемой памяти и диагностическое чтение статистики процесса Linux.
+
+### Purpose and capabilities
+
+Ограничение учтённых резервов и отдельное наблюдение за фактической памятью процесса.
+
+### Owner and boundaries
+
+ResourceBudget владеет допуском и учётом. Наблюдаемые счётчики ProcessMemoryStats не управляют admission.
+
+### Interfaces
+
+ResourceBudget, MemoryReservation и ProcessMemoryStats в публичных заголовках.
+
+### Reuse / extension points
+
+Подключать будущие кэш, FFT pool и scheduler к существующему учёту и lifetime резервов.
+
+### Implementation scope
+
+Базовые резервы и наблюдение реализованы. Интеграция с кэшем, пулом FFT, scheduler и GPU остаётся вне принятого инкремента.
+
+### Сохранённое описание и навигация
 
 Qt-free core управляет допуском и временем жизни учтённых резервов.
 ProcessMemoryStats отдельно считывает наблюдаемую память Linux. Системные
@@ -24,3 +49,13 @@ scheduler сначала проверить существующий MemoryReser
   [финальная приёмка](../../../todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md).
   Implementation/Verification остаются Partial для всей подсистемы:
   интеграция в кэш, FFT pool, scheduler и GPU ещё предстоит.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Бюджет управляемой памяти](../contracts/CACHE_SCHEDULER.md#4-общий-бюджет-управляемой-памяти-вариант-c) |
+| Source | [ResourceBudget.cpp](../../../src/core/resources/ResourceBudget.cpp) |
+| Tests | [ResourceBudgetTest.cpp](../../../tests/unit/resources/ResourceBudgetTest.cpp) |
+| Evidence | [Приёмка TODO_001](../../../todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md) |
+| ADR | [Управляемые ресурсы приложения](../../adr/ADR-005-ownership-shutdown.md) |

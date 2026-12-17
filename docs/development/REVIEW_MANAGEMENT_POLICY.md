@@ -81,6 +81,40 @@ the independent basis; generic evidence links do not imply verdict dependency.
 Review candidate before closure; separate independence/scope/evidence/
 applicability judgment and DoD. No automatic TODO acceptance.
 
+## Architecture coverage profile (WF-21)
+
+For a standalone [WF-21](PLAYBOOK.md#wf-21-architecture-and-documentation-audit)
+record use `type: ARCHITECTURE_REVIEW`, `audit_profile: ARCHITECTURE_COVERAGE`
+and `audit_scope: DELTA|SUBSYSTEM|FULL` in Metadata. The two optional fields
+are required together and only for this type. Ordinary architectural reviews,
+IAR and historical imports without this profile retain their existing contract;
+do not fabricate profile data. `reviews.py new --audit-scope` initializes all
+required directions as NOT_CHECKED. Establish actual scope, base where
+applicable, and exclusions; use SELF_REVIEW or INDEPENDENT as appropriate.
+
+The `## Audit Coverage` table has the exact header
+`Direction | Method / scope | Status | Evidence / limitations` and exactly one
+row for each mandatory direction:
+DOC_TO_CODE, CODE_TO_DOC, L1_L4, CONTRACT_SEMANTICS, STATUS_EVIDENCE,
+NORMATIVE_ROUTES, ADR_TODO, CHECKS. Additional distinct project directions
+are allowed. Each row has nonempty method/scope and evidence/limits; explicitly
+justify OUT_OF_SCOPE or NOT_APPLICABLE there. FULL cannot exclude mandatory
+directions; neither DOC_TO_CODE nor CODE_TO_DOC may be excluded or declared
+inapplicable in any scope. Unavailable applicable checks are PARTIAL or
+NOT_CHECKED, not NOT_APPLICABLE. COMPLETE/GREEN requires no PARTIAL or
+NOT_CHECKED direction. RED with established blocker and INCONCLUSIVE with
+insufficient evidence may retain incomplete coverage; preserve actual findings.
+
+A COMPLETE profiled review also requires a nonempty `## Mechanism inventory`
+with the two independently obtained inventories, comparison, method/scope,
+limitations and findings or links to supplementary analysis. Do not copy the
+map as the source-side inventory. See [REVIEWER](REVIEWER.md) for semantics.
+Checker validates structure and declared coverage, not the truth of the
+inventory, applicability claims, evidence or verdict. Existing history,
+triage, evidence and acceptance rules apply. Chat-only reports have the same
+logical content without a new record; delta DoD may remain in TODO, and WF-11
+may include this method without allocating a separate review.
+
 ## Findings
 
 In ## Findings, each heading "### F001 — Title" (em dash), then one JSON
@@ -225,3 +259,11 @@ graph. Shared parser/ID/reservations/safe writes/diagnostics per TODO policy.
 Check status/verdict, exact target, finding schemas, triage backlinks,
 history/reassessment, addenda, inventory, archive, evidence, optional
 activation. No external scan by default, no automatic judgment or writes.
+
+### Normative route when activated
+
+При активации Review Management обеспечить действительную локальную ссылку
+на REVIEW_INVENTORY из достижимого из AGENTS индекса (например docs/README).
+Не создавать битую ссылку в неактивном starter. Обновление документации входит
+в разрешённый checkpoint; `reviews.py index` не переписывает AGENTS/индексы
+документации автоматически. См. [DOCUMENTATION](DOCUMENTATION.md).

@@ -125,6 +125,17 @@ def compact_links(md, finding=None):
     for name in (('Evidence',) if finding else ('Evidence', 'Validation')):
         if any(h.level == 2 and h.title == name for h in md.headings):
             ranges.append(md.section(name))
+    # Architecture references are not necessarily evidence. Follow only the
+    # explicit Evidence subsection of an assessment, not all its spec/ADR links.
+    if finding is None:
+        for h in md.headings:
+            if h.title != 'Architecture Coverage':
+                continue
+            end = next((x.line for x in md.headings if x.line > h.line and x.level <= h.level), len(md.lines) + 1)
+            for sub in md.headings:
+                if h.line < sub.line < end and sub.level == h.level + 1 and sub.title == 'Evidence':
+                    stop = next((x.line for x in md.headings if x.line > sub.line and x.level <= sub.level), end)
+                    ranges.append((sub.line, min(stop, end)))
     if any(h.level == 2 and h.title == 'Findings' for h in md.headings):
         start, end = md.section('Findings')
         # Only H3 starts another finding. H4+ and arbitrary bold captions
@@ -147,6 +158,8 @@ class EvidenceCatalog:
         self.store = store
         self.entries, self.edges, self.typed = {}, {}, {}
         for (tid, _), path in store.gate_targets.items():
+            self.typed.setdefault(store.records[tid].path, []).append((path, None))
+        for tid, path in store.architecture.assessments.items():
             self.typed.setdefault(store.records[tid].path, []).append((path, None))
         for rid, info in store.review_info.items():
             path = store.reviews[rid].path
@@ -210,8 +223,10 @@ class EvidenceCatalog:
         for record in list(self.store.records.values()) + list(self.store.reviews.values()):
             try:
                 self.collect(record.path)
-            except (ValueError, OSError, RuntimeError) as exc:
+            except (FileNotFoundError, NotADirectoryError, ValueError, RuntimeError) as exc:
                 self.store.error(record.id, exc)
+            except OSError as exc:
+                self.store.diagnostics.add('SKIPPED', f'ACOV-UNAVAILABLE {record.id}: {exc}', incomplete=True)
 
     def verify(self, record, hashed):
         diagnostics = Diagnostics()

@@ -30,7 +30,16 @@
       "result": "PASS",
       "evidence": "evidence/ACCEPTANCE.md"
     }
-  ]
+  ],
+  "architecture_coverage": {
+    "impact": "UNASSESSED",
+    "mechanisms": [],
+    "result": "NOT_RUN",
+    "legacy": {
+      "baseline_commit": "c179909de9d44a0a9c343f08fc83c7d9c498594e",
+      "reason": "Исторически закрытая задача до внедрения P7/1. Новый архитектурный gate при переносе не выполнялся."
+    }
+  }
 }
 ```
 

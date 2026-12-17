@@ -13,6 +13,7 @@ from markdown_support import Markdown
 from record_validation import search_details
 from record_support import Record, allocate, create_record, make_slug
 from task_model import TaskStore, scheduling, validate_body, validate_metadata
+from task_architecture import initial_coverage
 
 
 def main(argv=None):
@@ -23,6 +24,7 @@ def main(argv=None):
         sub.add_parser(name)
     sub.add_parser('show').add_argument('id')
     sub.add_parser('search').add_argument('query')
+    sub.add_parser('related-adr').add_argument('id')
     new = sub.add_parser('new')
     new.add_argument('title')
     new.add_argument('--description', required=True)
@@ -40,6 +42,7 @@ def main(argv=None):
             inventory = store.inventory(stale=command == 'check', required=command == 'index')
         else:
             inventory = None
+        adr = store.architecture.related(args.id) if command == 'related-adr' else None
         store.diagnostics.emit()
         if store.diagnostics.exit_code:
             return store.diagnostics.exit_code
@@ -78,6 +81,24 @@ def main(argv=None):
                 for gate in record.metadata.get('validation_gates', []):
                     print(f'{gate["id"]}: {gate["result"]}; {gate.get("evidence", "no record")}')
                 return store.evidence.verify(record, args.hash)
+        elif command == 'related-adr':
+            store.recheck()
+            verify_snapshot(root, store.snapshot)
+            path, status = adr
+            print(f'{args.id} [{status}] {path.relative_to(root)}')
+            count = 0
+            for tid in store.ordered():
+                record = store.records[tid]
+                m = record.metadata
+                rows = [(r['relation'], r['scope']) for r in m.get('related_adrs', []) if r['id'] == args.id]
+                if not rows and args.id in m.get('origin_adrs', []):
+                    rows.append(('ORIGIN', 'origin only'))
+                for relation, scope in sorted(rows):
+                    print(f'{tid} {m["execution"]} {relation} {scope} '
+                          f'{"archive" if record.archived else "active"} {record.path.relative_to(root)}')
+                    count += 1
+            if not count:
+                print('INFO: no related TODO records')
         elif command == 'search':
             if not args.query.strip():
                 raise ContractError('empty search query')
@@ -88,7 +109,7 @@ def main(argv=None):
             tid = allocate('TODO', store.records, store.retired, store.ranges, args.reservation_owner)
             slug = make_slug(args.title, args.slug)
             date = datetime.date.today().isoformat()
-            metadata = dict(id=tid, title=args.title, design='DRAFT', execution='OPEN', verification='NOT_RUN', created=date, updated=date)
+            metadata = dict(id=tid, title=args.title, design='DRAFT', execution='OPEN', verification='NOT_RUN', created=date, updated=date, architecture_coverage=initial_coverage())
             validate_metadata(metadata)
             content = '# ' + args.title + '\n\n## Metadata\n\n```json\n' + json.dumps(metadata, ensure_ascii=False, indent=2) + '\n```\n\n## Description\n\n' + args.description.strip() + '\n'
             md = Markdown(content)

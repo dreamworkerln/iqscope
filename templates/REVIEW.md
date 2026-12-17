@@ -36,6 +36,21 @@ requires target.snapshot_evidence. Optional fields follow policy.>
 | --- | --- | --- | --- |
 | <applicable direction> | <actual method> | <COMPLETE/PARTIAL/NOT_CHECKED/OUT_OF_SCOPE/NOT_APPLICABLE> | <actual evidence> |
 
+<!-- For standalone WF-21 add both Metadata fields:
+"audit_profile": "ARCHITECTURE_COVERAGE", "audit_scope": "DELTA|SUBSYSTEM|FULL"
+(select one scope). Type must be ARCHITECTURE_REVIEW. Replace the illustrative
+Audit Coverage row with exactly one row for each of DOC_TO_CODE, CODE_TO_DOC,
+L1_L4, CONTRACT_SEMANTICS, STATUS_EVIDENCE, NORMATIVE_ROUTES, ADR_TODO, CHECKS.
+Optional additional distinct directions. Start NOT_CHECKED; record actual
+methods and evidence/limits; justify exclusions. COMPLETE requires Mechanism
+inventory. For other reviews omit the profile and inapplicable section. -->
+
+## Mechanism inventory
+
+<WF-21 only: registered inventory and independently discovered production
+inventory, comparison, methods/scope/limits and findings or links to details.
+Do not treat SYSTEM_MAP as the independent source inventory.>
+
 ## Findings
 
 <!-- Illustrative finding structure only. Do not retain fictitious F001.

@@ -7,3 +7,6 @@
 - [Sidecar и метаданные записи](SIDECAR.md)
 - [Логирование и интеграция с Qt](LOGGING.md)
 - [Остальные механизмы](../SYSTEM_MAP.md)
+
+- [Версия сборки и BuildInfo](BUILD_INFO.md)
+- [Механизмы согласованного развития](PLANNED.md)

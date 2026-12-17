@@ -1,6 +1,7 @@
 """TODO structural model; no permission, acceptance or historical inference."""
 from pathlib import Path
 import re
+import stat
 from urllib.parse import quote
 
 from common import (ContractError, Diagnostics, fields, managed_path,
@@ -12,6 +13,7 @@ from record_validation import (body_section, cell, enum, finding_ref, graph_erro
                                string, unique_strings)
 from review_model import check_reviews
 from evidence_support import EvidenceCatalog
+from task_architecture import TaskArchitecture, validate_architecture_metadata
 
 TERMINAL = {'CLOSED', 'CANCELLED', 'SUPERSEDED'}
 EXECUTION = TERMINAL | {'OPEN', 'IN_PROGRESS', 'PARTIAL', 'IMPLEMENTED'}
@@ -36,7 +38,8 @@ def aggregate(gates):
 def validate_metadata(m):
     fields(m, ('id', 'title', 'design', 'execution', 'verification', 'created', 'updated'),
            ('milestone', 'priority', 'depends_on', 'blockers', 'deferred', 'superseded_by',
-            'assignee', 'tags', 'cancellation_reason', 'origin_findings', 'validation_gates'))
+            'assignee', 'tags', 'cancellation_reason', 'origin_findings', 'validation_gates',
+            'architecture_coverage', 'related_adrs', 'origin_adrs'))
     id_number('TODO', m['id'])
     string(m['title'], 'title')
     require(m['title'].splitlines() == [m['title']], 'title must be single line')
@@ -80,6 +83,7 @@ def validate_metadata(m):
     require(m['verification'] == aggregate(gates), f'verification must equal aggregate {aggregate(gates)}')
     if m['execution'] == 'CLOSED':
         require(m['design'] == 'ACCEPTED' and m['verification'] == 'PASS', 'CLOSED requires ACCEPTED + PASS')
+    validate_architecture_metadata(m)
 
 
 def ac_definitions(lines):
@@ -168,6 +172,7 @@ class TaskStore:
         self.gate_targets = {}
         self.prospective_path = None
         self.prospective_content = None
+        self.architecture = TaskArchitecture(self)
         self.load()
 
     def read(self, path, optional=False):
@@ -175,10 +180,14 @@ class TaskStore:
         if path == self.prospective_path:
             return self.prospective_content
         if path not in self.snapshot:
-            if optional and not path.exists():
-                self.absent.add(path)
-                return None
-            require(path.is_file(), f'{path}: expected regular file')
+            try:
+                mode = path.stat().st_mode
+            except (FileNotFoundError, NotADirectoryError) as exc:
+                if optional:
+                    self.absent.add(path)
+                    return None
+                raise ContractError(f'{path}: expected regular file') from exc
+            require(stat.S_ISREG(mode), f'{path}: expected regular file')
             self.snapshot[path] = path.read_bytes()
         return self.snapshot[path].decode('utf-8')
 
@@ -205,6 +214,7 @@ class TaskStore:
                 md = Markdown(self.read(record.path))
                 require(md.metadata() == record.metadata, 'record changed during discovery')
                 validate_metadata(record.metadata)
+                self.architecture.check(record)
                 validate_body(record, md, self)
                 for gate in record.metadata.get('validation_gates', []):
                     if 'evidence' in gate:
@@ -349,6 +359,7 @@ class TaskStore:
             return None
 
     def recheck(self):
+        self.architecture.recheck()
         for domain, previous in [('TODO', self.records), ('REVIEW', self.reviews)]:
             current, errors = discover(self.root, domain)
             require(not errors and current == previous, f'{domain} records changed during operation')

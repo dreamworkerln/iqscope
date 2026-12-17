@@ -24,3 +24,6 @@
 
 ## Related requirements and verification
 <Links to current canonical contracts and validation; accepted != implemented.>
+
+## Related tasks / impact analysis
+<Canonical relations are stored in TODO metadata. Use `python3 tools/tasks.py related-adr ADR-NNN` with the actual ID; preserve historical links and assess affected tasks before supersession. Do not maintain a duplicate manual registry.>

@@ -54,6 +54,7 @@ fields опускать; null не использовать. Arrays typed, бе�
 | execution | OPEN / IN_PROGRESS / PARTIAL / IMPLEMENTED / CLOSED / CANCELLED / SUPERSEDED |
 | verification | NOT_RUN / PARTIAL / PASS / FAIL / INCONCLUSIVE |
 | created, updated | dates |
+| architecture_coverage | object (see below) |
 
 | Optional | Type / condition |
 | --- | --- |
@@ -66,6 +67,8 @@ fields опускать; null не использовать. Arrays typed, бе�
 | assignee | string |
 | tags | array strings |
 | origin_findings | array full REVIEW-ID/F-ID, current backlinks |
+| related_adrs | array of {id, relation, scope} |
+| origin_adrs | array of unique canonical ADR IDs |
 | validation_gates | array of objects below |
 
 Gate object: id (unique local [A-Z][A-Z0-9_]*), required (boolean),
@@ -75,6 +78,62 @@ reason. Evidence required for recorded result other than NOT_RUN; reason
 required at NOT_APPLICABLE (may link justification in TODO).
 No direct external raw path as gate evidence; use compact record and locator.
 No stored readiness, archive flag, percentage, AC/plan duplication.
+
+## Architecture Coverage and ADR traceability
+
+Каждый TODO содержит `architecture_coverage`. `new` создаёт начальный объект:
+
+```json
+{"architecture_coverage": {"impact": "UNASSESSED", "mechanisms": [], "result": "NOT_RUN"}}
+```
+
+- `impact`: UNASSESSED/NONE/CHANGE. До начала ACCEPTED implementation
+  определить impact и конкретный scope, не выставлять PASS заранее.
+- `mechanisms`: массив уникальных объектов `{id, action}`, ID из SYSTEM_MAP;
+  action NEW/EXTEND/REUSE/AFFECTED/REMOVE/REPLACE. NONE допускает только
+  REUSE/AFFECTED или пустой массив. CHANGE без механизма допустим для
+  конкретного нормативного scope с обоснованием. Retired ID сохраняется
+  в истории; при активной работе допустим REMOVE/REPLACE/AFFECTED.
+- `result`: NOT_RUN/PARTIAL/PASS/FAIL/INCONCLUSIVE. Не входит в aggregate
+  validation_gates и не является новым lifecycle. PASS при UNASSESSED
+  недопустим; N/A для всей оценки не предусмотрен.
+- `assessment`: локальная ссылка с anchor на heading `Architecture Coverage`
+  в TODO или связанном Markdown detail, например `#architecture-coverage`.
+  Обязательна для результата кроме NOT_RUN и для ACCEPTED задач в
+  IN_PROGRESS/PARTIAL/IMPLEMENTED/CLOSED. Раздел непустой: точный target
+  (full SHA/восстановимый dirty identity), scope, затронутые механизмы,
+  L1–L4 applicability, фактическое влияние, актуализированные документы
+  или обоснование NONE, результат, evidence/limits. Compact evidence links
+  помещать в подраздел Evidence внутри оценки (или обычный Evidence
+  раздел linked detail). Assessment подключён к EvidenceCatalog; это
+  не замена прямому review-based validation_gate.
+
+CLOSED требует определённый impact и Architecture Coverage PASS отдельно
+от прежних ACCEPTED + verification PASS и всех остальных условий DoD.
+Checker проверяет форму и ссылки, не устанавливает PASS и не доказывает
+полноту фактической архитектуры. По применимым правилам — WF-21.
+
+Исторические CLOSED до внедрения P7 допускают только специальную форму:
+UNASSESSED, пустой mechanisms, NOT_RUN, без assessment и с
+`legacy: {baseline_commit, reason}` (реальный согласованный full SHA снимка
+до внедрения, причина отсутствия оценки). Checker сообщает WARNING;
+это не новая приёмка. Подтвердить историческое происхождение по baseline/diff
+при миграции, не по дате записи. При reopen удалить legacy, выполнить
+актуальную оценку, не переписывать исходный acceptance. Для CANCELLED,
+SUPERSEDED и других задач — актуальная схема без legacy; не выдумывать PASS.
+
+`related_adrs`: объекты `{id, relation, scope}`; ID вида ADR-001, ADR-1000,
+relation IMPLEMENTS/AFFECTED_BY/PROPOSES_CHANGE/VERIFIES; scope — конкретная
+непустая строка. Уникальность пары (id, relation), несколько частей одного
+отношения описывать в scope. `origin_adrs` фиксирует только достоверное
+происхождение, независимо от related_adrs и origin_findings. Связать все
+применимые ADR; если их нет, не создавать фиктивное решение. Реализация и
+верификация ACCEPTED активной задачи не опираются на Draft ADR. При замене
+ADR выполнить impact analysis active/archive, сохранить исторические связи;
+Superseded/Deprecated в активной задаче требует оценки и согласования,
+не автоматической замены. Историческая ссылка CLOSED сохраняется.
+Связь хранится в TODO; обратный read-only поиск `tasks.py related-adr ADR-001`.
+Accepted ADR не означает реализацию, CLOSED TODO не доказывает полноту ADR.
 
 ## Body and lifecycle
 
@@ -131,7 +190,7 @@ review of review itself; assess relevance and preserve actual SHA.
 
 Closure requires ACCEPTED + IMPLEMENTED + PASS, all applicable mandatory
 AC/gates/DoD, hard dependencies CLOSED, current sufficient evidence,
-docs sync and owner/delegated authority. Checker never closes automatically.
+docs sync, Architecture Coverage PASS and owner/delegated authority. Checker never closes automatically.
 Preserve dated closure checkpoint, exact accepted revision, decisions and
 evidence. Historical acceptance is not new acceptance of modified code.
 An invalidated review verdict cannot support new PASS; historical CLOSED
@@ -173,6 +232,7 @@ it does not traverse unrelated records, source trees or external journals.
 python3 tools/tasks.py [--root PATH] check|index|ready|blocked|graph
 python3 tools/tasks.py [--root PATH] show TODO_042
 python3 tools/tasks.py [--root PATH] search "cache"
+python3 tools/tasks.py [--root PATH] related-adr ADR-001
 python3 tools/tasks.py [--root PATH] new "Title" --description "Actual problem" [--slug NAME] [--reservation-owner OWNER]
 python3 tools/tasks.py [--root PATH] evidence TODO_042 [--hash]
 ```

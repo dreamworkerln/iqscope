@@ -1,6 +1,6 @@
 # Tooling — руководство по CLI
 
-Справочник по реализованным инструментам P5 для агента и человека.
+Справочник по инструментам для агента и человека (P5 и расширение P7).
 Нормативные форматы и полномочия определены в [DOCUMENTATION](DOCUMENTATION.md),
 [TODO policy](TODO_MANAGEMENT_POLICY.md), [Review policy](REVIEW_MANAGEMENT_POLICY.md),
 [EVIDENCE_POLICY](EVIDENCE_POLICY.md) и [WORKFLOW](WORKFLOW.md).
@@ -53,7 +53,7 @@ python3 tools/reviews.py check
 
 | Команда | Действие | Запись |
 | --- | --- | --- |
-| check | Markdown-пути, поддерживаемые anchors, reachability docs/, ADR ID/status/replacement, архитектурные поля L2/L3 | Нет |
+| check | Markdown-пути, поддерживаемые anchors, reachability docs/, ADR ID/status/replacement, формальное покрытие SYSTEM_MAP/L2–L4 | Нет |
 
 Проверяет обязательные entrypoints, опциональные README/inventories и
 Markdown под docs/, todos/, reviews/, включая архив. Не требует архитектурной
@@ -70,7 +70,22 @@ fenced blocks, literal inline code, images и HTML comments. Это не
 непроверенные heading fragments не гарантированно покрыты; см. DOCUMENTATION.
 Source line fragments — проверка существования пути, не проверка номера строки.
 Symlink trees/documents не обходятся; local target не должен выходить из root.
-Не проверяет семантическое соответствие code/contracts.
+P7.1: проверяет активные/retired mechanism IDs, адресуемые L2-разделы,
+структуру полей, статусы и typed L3/L4/ADR references. Для обязательных
+ссылок не подставляет README вместо файла; недоступный target не считается
+отсутствующим. Не обнаруживает гарантированно механизм, отсутствующий во всех
+архитектурных записях, и не проверяет семантическое соответствие code/contracts.
+P7.2: независимо проверяет обязательный минимум нормативов и WF-01–21,
+прямые ссылки AGENTS, достижимость обязательных документов из AGENTS alone,
+project normative routes, architecture/development/ADR indexes, таблицу выбора
+WF, точные anchors, структуру H3 и ссылки именно в Required reading.
+Общий multi-entry граф сохранён для прежней проверки docs reachability, но не
+подменяет L0. Managed routes требуют реальных локальных Markdown-файлов
+(без symlink/directory fallback). Удаление обязательного норматива вместе с
+индексом или ссылками — ERROR. Недоступная обязательная проверка — SKIPPED
+с exit 2, если нет ERROR; exit 1 имеет приоритет. Наличие маршрута не доказывает
+содержание инструкции или фактическое её выполнение; применить
+[WF-21](PLAYBOOK.md#wf-21-architecture-and-documentation-audit).
 
 ## tasks.py
 
@@ -82,6 +97,7 @@ Symlink trees/documents не обходятся; local target не должен 
 | blocked | WAITING/BLOCKED/DEFERRED и причины | Нет |
 | graph | depends_on и superseded_by edges | Нет |
 | show ID | Путь и основной TODO.md | Нет |
+| related-adr ADR-ID | Типизированные отношения и origin-only active/archive TODO | Нет |
 | search QUERY | Поиск в записях и связанных Markdown внутри их каталогов, включая архив | Нет |
 | new TITLE --description TEXT | Создать DRAFT/OPEN/NOT_RUN | Да |
 | evidence ID [--hash] | Выбранная цепочка evidence: availability / integrity | Нет |
@@ -94,7 +110,17 @@ python3 tools/tasks.py blocked
 python3 tools/tasks.py graph
 python3 tools/tasks.py search "cache"
 python3 tools/tasks.py show TODO_042
+python3 tools/tasks.py related-adr ADR-001
 ```
+
+`related-adr` проверяет канонический ADR ID и наличие решения, выводит статус,
+TODO ID, execution, relation, scope, active/archive и путь; отсутствие связей
+известного ADR — INFO/0, неизвестный ADR — ERROR/1, недоступная обязательная
+проверка — SKIPPED/2. Не переписывает ссылки и не является impact analysis.
+`check` проверяет architecture_coverage и его применимые механизмы, локальную
+assessment и связанные ADR; CLOSED без допустимого PASS — ERROR, исторический
+legacy — WARNING, подлинность baseline проверяется отдельно. Отдельный
+`docs.py check` нужен для полного покрытия документации; exit 0 не приёмка.
 
 search — case-insensitive substring, вспомогательный поиск, не semantic
 dedup и не обход всего дерева исходников, чужих задач или внешних журналов.
@@ -147,6 +173,10 @@ disposition. history не превращает ветвящийся граф в 
 активировано. Реальные ссылки на отсутствующие records — ошибка.
 После первого нового отчёта выполнить reviews.py index; явный index может
 создать и пустой реестр, но без необходимости не активировать подсистему.
+При первой активации добавить действительную ссылку на REVIEW_INVENTORY.md
+из достижимого от AGENTS индекса (например docs/README.md) согласно Review
+policy. index не редактирует документационный граф; затем применить все три
+check по разрешению. Не создавать ссылку на ещё не существующий inventory.
 
 Для разрешённого нового прохода сначала установить фактический target.
 Пример POSIX shell **только если проверяется чистый текущий HEAD**;
@@ -174,6 +204,19 @@ NOT_CHECKED, не заявленной выполненной coverage. CLI new 
 импортёром исторического отчёта с неизвестными полями; нормализовать
 такой отчёт по Review policy вручную. Не применять new для повторного
 импорта того же pass. Не выдавать self-review за независимое.
+
+Для отдельного WF-21 при разрешённом создании использовать `reviews.py new`
+с `--type ARCHITECTURE_REVIEW --audit-scope DELTA|SUBSYSTEM|FULL` (выбрать
+одно значение), остальными обязательными аргументами выше и фактическими
+scope/contracts. Комбинация с другим type недопустима. CLI создаёт
+`audit_profile: ARCHITECTURE_COVERAGE` и восемь строк Audit Coverage
+NOT_CHECKED; это заготовка, не проведённая ревизия. Без `--audit-scope`
+старые типы и обычный ARCHITECTURE_REVIEW сохраняют прежнее поведение.
+`reviews.py check` проверяет парность полей, обязательные направления,
+совместимость статусов покрытия с GREEN/FULL, наличие Mechanism inventory
+у COMPLETE профиля (`ACOV-REVIEW-PROFILE`). Не оценивает фактическую
+полноту исходного поиска или корректность verdict. См.
+[Review policy](REVIEW_MANAGEMENT_POLICY.md#architecture-coverage-profile-wf-21).
 
 ## Evidence и локальное хранилище
 
@@ -238,7 +281,7 @@ Evidence самого finding.
 | ERROR | Нарушение формального контракта; остановить операцию и выяснить причину |
 | WARNING | Значимое ограничение/историческое несоответствие; оценить, не игнорировать автоматически |
 | INFO | Информация, в том числе неактивированная подсистема или отсутствие артефактов |
-| SKIPPED | Проверка не проведена или не применена; читать причину и exit code |
+| SKIPPED | Проверка не проведена; читать причину, обязательность и exit code; не равна N/A |
 
 | Exit | Интерпретация |
 | --- | --- |
@@ -298,6 +341,8 @@ Evidence самого finding.
 | record_support.py | Record identity/discovery/reservations и exclusive creation |
 | record_validation.py | Shared schema primitives, graphs, search и inventory cell escaping |
 | task_model.py | Общий project snapshot, TODO validation/scheduling/inventory |
+| architecture_support.py | Общая grammar L1–L4, ADR identity, normative routing |
+| task_architecture.py | TODO architecture coverage, scoped assessment и ADR resolver через snapshot |
 | review_model.py | REVIEW schema/history/triage/inventory, shared reciprocal checks |
 | evidence_support.py | Shared evidence discovery, structure, availability/hash |
 

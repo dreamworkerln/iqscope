@@ -26,6 +26,19 @@ negative evidence, retired numbers and reservations. Do not invent missing
 facts or new acceptance. Map external imports with original provenance.
 Unresolved status mappings remain explicit in coverage/conflicts.
 
+## P7/1 architecture and normative coverage (when migrating to P7)
+
+| Stable mechanism ID / original owner | Active / retired | L1 and L2/L3/L4 destinations | Old vs new status/scope | Code-side inventory and limitations |
+| --- | --- | --- | --- | --- |
+
+| Required route / project rule | Old location | New local target / route from L0 | Preservation / unresolved |
+| --- | --- | --- | --- |
+
+For legacy CLOSED TODO record baseline SHA and original acceptance evidence in
+Identity and record mapping; do not infer eligible legacy by date alone. Record
+actual ADR relation provenance and keep old review reports without fabricated
+WF-21 profile. Track all ambiguous identities and project-specific differences.
+
 ## Evidence and external references
 
 | Original locator / exact target | Destination locator | Identity check | Availability / limitations |

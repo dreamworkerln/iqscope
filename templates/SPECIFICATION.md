@@ -34,3 +34,7 @@ conditions, performance suites where applicable; not fictional results.>
 ## Related decisions and sources
 <Relative links to requirements, ADR, shared contracts, code/test paths,
 evidence and dependencies; unresolved issues and explicit exclusions.>
+
+<!-- Standalone L3 keeps the document-level status fields. For a combined
+L2/L3 document use SYSTEM_CARD and a distinct ## L3 heading; demote the
+normative subsections to ###. See templates/README.md for scope/status rules. -->

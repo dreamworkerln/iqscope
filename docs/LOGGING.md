@@ -1,5 +1,9 @@
 # Логирование (ADR-026)
 
+- Design: Accepted
+- Implementation: Implemented
+- Verification: Partial
+
 Первый инкремент: Qt-free `LogFilter` и `LogQueue` в `src/core/logging`.
 Типы категорий/уровней — `include/iqscope/logging/LogTypes.hpp`.
 Очередь — внутренний компонент явно владеющего `Logger`, не Singleton.

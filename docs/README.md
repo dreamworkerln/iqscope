@@ -3,7 +3,7 @@
 | Вид | Точка входа |
 | --- | --- |
 | Общая архитектура и зависимости | [ARCHITECTURE](ARCHITECTURE.md) |
-| Карта механизмов (L1), карточки (L2), спецификации (L3) | [SYSTEM_MAP](architecture/SYSTEM_MAP.md) |
+| Карта механизмов (L1), карточки (L2), спецификации (L3) | [SYSTEM_MAP](architecture/SYSTEM_MAP.md), [карточки](architecture/systems/README.md), [спецификации](architecture/specifications/README.md) |
 | Сквозные контракты | [contracts](architecture/contracts/README.md) |
 | Архитектурные решения | [ADR index](adr/README.md) |
 | Требования | [REQUIREMENTS](REQUIREMENTS.md), [навигация по требованиям](requirements/README.md) |

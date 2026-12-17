@@ -12,3 +12,7 @@
 - [Сборка и локальная CI](../BUILD.md), [GDI CI](../GDI_CI.md),
   [стратегия тестирования](../adr/ADR-047-testing.md) и
   [профилирование](../adr/ADR-048-performance.md).
+
+- [BUILD](BUILD.md) — обязательный маршрут к профилям сборки IQScope.
+- [TESTING](TESTING.md) — стратегия, тестовые профили и условия проверки.
+- [PERFORMANCE](PERFORMANCE.md) — измерения, профилирование и критерии.

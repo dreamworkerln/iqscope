@@ -12,7 +12,8 @@ from common import ContractError, atomic_create, atomic_replace, project_root, v
 from markdown_support import Markdown
 from record_support import Record, allocate, create_record, make_slug
 from record_validation import search_details
-from review_model import (MODES, TYPES, UNRESOLVED, inventory, ordered, parse_review)
+from review_model import (ARCHITECTURE_DIRECTIONS, ARCHITECTURE_PROFILE, AUDIT_SCOPES,
+                          COVERAGE_HEADER, MODES, TYPES, UNRESOLVED, inventory, ordered, parse_review)
 from task_model import TaskStore
 
 
@@ -36,6 +37,8 @@ def history(store, rid):
 
 
 def new_review(store, args):
+    if args.audit_scope is not None and args.type != 'ARCHITECTURE_REVIEW':
+        raise ContractError('--audit-scope requires --type ARCHITECTURE_REVIEW')
     rid = allocate('REVIEW', store.reviews, store.review_retired, store.review_ranges, args.reservation_owner)
     slug = make_slug(args.title, args.slug)
     date = datetime.date.today().isoformat()
@@ -46,10 +49,16 @@ def new_review(store, args):
             target[key] = value
     metadata = dict(id=rid, title=args.title, type=args.type, status='IN_PROGRESS', verdict='NOT_ISSUED',
                     reviewer=args.reviewer, review_mode=args.mode, created=date, updated=date, target=target)
+    if args.audit_scope is not None:
+        metadata.update(audit_profile=ARCHITECTURE_PROFILE, audit_scope=args.audit_scope)
     contracts = args.contracts if args.contracts is not None else 'Not yet established; record applicable contracts before review proceeds.'
     content = '# ' + args.title + '\n\n## Metadata\n\n```json\n' + json.dumps(metadata, ensure_ascii=False, indent=2) + '\n```\n\n## Scope\n\n' + args.scope.strip() + '\n\n## Governing Contracts\n\n' + contracts.strip() + '\n'
     if args.type == 'IMPLEMENTATION_ENGINEERING_AUDIT':
         content += '\n## Audit Coverage\n\n| Direction | Method / scope | Status | Evidence / limitations |\n| --- | --- | --- | --- |\n| Requested scope | Not yet assessed | NOT_CHECKED | New review; no evidence yet. |\n'
+    if args.audit_scope is not None:
+        content += '\n## Audit Coverage\n\n| ' + ' | '.join(COVERAGE_HEADER) + ' |\n| --- | --- | --- | --- |\n'
+        for direction in ARCHITECTURE_DIRECTIONS:
+            content += f'| {direction} | Not yet assessed | NOT_CHECKED | New review; no evidence yet. |\n'
     path = store.root / 'reviews' / f'{rid}_{slug}' / 'REVIEW.md'
     md = Markdown(content)
     if md.metadata() != metadata:
@@ -88,6 +97,8 @@ def main(argv=None):
     new.add_argument('--commit', required=True)
     new.add_argument('--checkout', required=True, choices=['CLEAN', 'DIRTY'])
     new.add_argument('--scope', required=True)
+    new.add_argument('--audit-scope', choices=sorted(AUDIT_SCOPES),
+                     help='initialize WF-21 profile for ARCHITECTURE_REVIEW')
     for name in ('contracts', 'branch', 'snapshot-evidence', 'slug', 'reservation-owner'):
         new.add_argument('--' + name)
     args = parser.parse_args(argv)

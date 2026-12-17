@@ -1,5 +1,9 @@
 # IO: диапазонное чтение и подсказки GQRX
 
+- Design: Accepted
+- Implementation: Implemented
+- Verification: Partial
+
 Реализация ADR-006/007/008/025/032/033/036/040/046; Qt-free core.
 
 ## Контракт

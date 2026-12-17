@@ -3,7 +3,8 @@ from dataclasses import dataclass, field
 import re
 from urllib.parse import quote
 
-from common import fields, nonempty_string, replace_generated, strict_object, valid_date
+from architecture_support import cells, has_section_content, meaningful
+from common import ContractError, fields, nonempty_string, replace_generated, strict_object, valid_date
 from markdown_support import Markdown
 from record_support import id_number
 from record_validation import (FINDING_LABELS, finding_fields, body_section, cell, enum, finding_ref, graph_errors, ids,
@@ -19,6 +20,13 @@ DISPOSITIONS = {'PENDING', 'TRACKED', 'NO_ACTION', 'DEFERRED', 'DISPUTED', 'RETR
 UNRESOLVED = {'PENDING', 'DEFERRED', 'DISPUTED'}
 REASSESSMENTS = {'FIXED', 'STILL_PRESENT', 'PARTIALLY_FIXED', 'RETRACTED', 'INCONCLUSIVE', 'NOT_CHECKED'}
 COVERAGE = {'COMPLETE', 'PARTIAL', 'NOT_CHECKED', 'OUT_OF_SCOPE', 'NOT_APPLICABLE'}
+ARCHITECTURE_PROFILE = 'ARCHITECTURE_COVERAGE'
+AUDIT_SCOPES = {'DELTA', 'SUBSYSTEM', 'FULL'}
+ARCHITECTURE_DIRECTIONS = (
+    'DOC_TO_CODE', 'CODE_TO_DOC', 'L1_L4', 'CONTRACT_SEMANTICS',
+    'STATUS_EVIDENCE', 'NORMATIVE_ROUTES', 'ADR_TODO', 'CHECKS',
+)
+COVERAGE_HEADER = ('Direction', 'Method / scope', 'Status', 'Evidence / limitations')
 FINDING_FIELDS = {
     'severity': {'CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'},
     'confidence': {'VERIFIED', 'LIKELY', 'HYPOTHESIS', 'UNKNOWN'},
@@ -41,14 +49,28 @@ def has_section(md, name):
     return any(h.level == 2 and h.title == name for h in md.headings)
 
 
+def validate_architecture_metadata(m):
+    if not ('audit_profile' in m or 'audit_scope' in m):
+        return
+    try:
+        require('audit_profile' in m and 'audit_scope' in m,
+                'audit_profile and audit_scope are required together')
+        require(m['type'] == 'ARCHITECTURE_REVIEW', 'profile requires ARCHITECTURE_REVIEW')
+        enum(m['audit_profile'], {ARCHITECTURE_PROFILE}, 'audit_profile')
+        enum(m['audit_scope'], AUDIT_SCOPES, 'audit_scope')
+    except ContractError as exc:
+        raise ContractError(f'ACOV-REVIEW-PROFILE: {exc}') from exc
+
+
 def validate_metadata(m, md):
     fields(m, ('id', 'title', 'type', 'status', 'verdict', 'reviewer', 'review_mode', 'created', 'updated', 'target'),
-           ('base', 'previous_reviews', 'related_todos', 'tags', 'imported_from', 'blockers', 'cancellation_reason'))
+           ('base', 'previous_reviews', 'related_todos', 'tags', 'imported_from', 'blockers', 'cancellation_reason', 'audit_profile', 'audit_scope'))
     id_number('REVIEW', m['id'])
     string(m['title'], 'title')
     require(m['title'].splitlines() == [m['title']], 'title must be single line')
     require(valid_date(m['created']) and valid_date(m['updated']) and m['created'] <= m['updated'], 'invalid created/updated dates or order')
     enum(m['type'], TYPES, 'type')
+    validate_architecture_metadata(m)
     enum(m['review_mode'], MODES, 'review_mode')
     imported = m.get('imported_from')
     historical = False
@@ -124,14 +146,48 @@ def finding_labels(md, start, end):
         require(label in seen, f'missing finding label {label}')
 
 
-def coverage_table(md):
-    lines = [line.strip() for _, line in body_section(md, 'Audit Coverage') if line.strip().startswith('|')]
-    require(len(lines) >= 3, 'Audit Coverage requires table header, separator and rows')
-    rows = [[c.strip() for c in re.split(r'(?<!\\)\|', l.strip('|'))] for l in lines]
+def coverage_table(md, *, strict=False):
+    lines = body_section(md, 'Audit Coverage')
+    if strict:
+        rows = [cells(line) for _, line in lines if line.strip()]
+    else:
+        rows = [[c.strip() for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
+                for _, line in lines if line.strip().startswith('|')]
+    require(len(rows) >= 3, 'Audit Coverage requires table header, separator and rows')
     require(all(len(row) == 4 and all(row) for row in rows), 'Audit Coverage: expected four nonempty columns')
     require(all(re.fullmatch(r':?-{3,}:?', c) for c in rows[1]), 'Audit Coverage: invalid table separator')
     for row in rows[2:]:
         enum(row[2], COVERAGE, 'Audit Coverage status')
+    return rows
+
+
+def architecture_coverage_table(m, md):
+    """Validate declared coverage, not the truth of the audit or its verdict."""
+    try:
+        rows = coverage_table(md, strict=True)
+        require(tuple(rows[0]) == COVERAGE_HEADER, 'Audit Coverage: invalid profile header')
+        seen = set()
+        for direction, method, status, evidence in rows[2:]:
+            require(direction not in seen, f'duplicate direction {direction}')
+            seen.add(direction)
+            if status in {'NOT_APPLICABLE', 'OUT_OF_SCOPE'}:
+                require(meaningful(evidence), f'{direction}: exclusion requires an explicit reason')
+            if direction in ARCHITECTURE_DIRECTIONS:
+                require(not (m['audit_scope'] == 'FULL' and status == 'OUT_OF_SCOPE'),
+                        f'{direction}: FULL cannot exclude mandatory direction')
+                require(not (direction in ARCHITECTURE_DIRECTIONS[:2] and
+                             status in {'OUT_OF_SCOPE', 'NOT_APPLICABLE'}),
+                        f'{direction}: both audit directions are required')
+            if m['status'] == 'COMPLETE' and m['verdict'] == 'GREEN':
+                require(status not in {'PARTIAL', 'NOT_CHECKED'},
+                        f'{direction}: incomplete coverage cannot support GREEN')
+        missing = set(ARCHITECTURE_DIRECTIONS) - seen
+        require(not missing, 'missing directions: ' + ', '.join(sorted(missing)))
+        if m['status'] == 'COMPLETE':
+            require(has_section_content(md, *md.section('Mechanism inventory')),
+                    'Mechanism inventory: empty section or placeholder')
+    except ContractError as exc:
+        raise ContractError(f'ACOV-REVIEW-PROFILE: {exc}') from exc
 
 
 @dataclass
@@ -169,6 +225,8 @@ def parse_review(record, md):
         require(has_section(md, 'Findings'), 'COMPLETE requires Findings')
     if m['type'] == 'IMPLEMENTATION_ENGINEERING_AUDIT' and (not historical or has_section(md, 'Audit Coverage')):
         coverage_table(md)
+    if m.get('audit_profile') == ARCHITECTURE_PROFILE:
+        architecture_coverage_table(m, md)
     if 'snapshot_evidence' in m['target']:
         info.evidence.append(('snapshot', m['target']['snapshot_evidence'], False))
     if has_section(md, 'Findings'):

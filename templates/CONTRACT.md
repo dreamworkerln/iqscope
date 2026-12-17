@@ -18,3 +18,7 @@ permission boundary for changes.>
 
 ## Related components and ADR
 <Relative links, no independent copy of the same rule elsewhere.>
+
+<!-- Standalone L3 keeps the document-level status fields. For a combined
+L2/L3 document use SYSTEM_CARD and a distinct ## L3 heading; demote the
+normative subsections to ###. See templates/README.md for scope/status rules. -->

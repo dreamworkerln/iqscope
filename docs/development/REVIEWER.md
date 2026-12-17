@@ -68,6 +68,42 @@ NOT_APPLICABLE; unavailable tool is not an exclusion. Cover all relevant
 engineering directions above; project-specific RF/RTOS/GUI/etc extensions
 as appropriate, no universal domain-specific requirements.
 
+## Architecture and documentation audit (WF-21)
+
+[WF-21](PLAYBOOK.md#wf-21-architecture-and-documentation-audit) is a scoped
+architecture/documentation review using the existing ARCHITECTURE_REVIEW type.
+Choose DELTA, SUBSYSTEM or FULL and SELF_REVIEW or INDEPENDENT. Review the
+precise snapshot and authorized scope; read [DOCUMENTATION](DOCUMENTATION.md),
+[WORKFLOW](WORKFLOW.md), [SYSTEM_MAP](../architecture/SYSTEM_MAP.md) and relevant
+L2/L3, requirements, ADR, TODO, source/tests/evidence. Establish the registered
+mechanism inventory and independently derive an inventory from production
+entry points, interfaces, owners, resources, state, call sites and dependencies.
+Compare the two; a map-only walk cannot detect wholly undocumented mechanisms.
+Explain independent discovery scope/method/limits and the comparison in
+Mechanism inventory. Use both documentation-to-code and code-to-documentation;
+check logical L1–L4 by stage, actual behavior, statuses, tests and evidence.
+
+Audit Coverage directions for the architecture coverage profile:
+DOC_TO_CODE, CODE_TO_DOC, L1_L4, CONTRACT_SEMANTICS, STATUS_EVIDENCE,
+NORMATIVE_ROUTES, ADR_TODO, CHECKS. Examine required routes from AGENTS,
+workflow semantics and project-specific declarations against the actual stack
+and baseline, not just files or successful checker output. Explain exclusions
+for DELTA/SUBSYSTEM; FULL covers every applicable direction. Never exclude either
+direction from the declared architecture-review scope. Unavailable is not
+NOT_APPLICABLE. COMPLETE means the direction was examined, not that no defects
+exist. GREEN requires adequate applicable coverage; report incomplete coverage
+honestly. Use the same verdict/findings/evidence rules as other reviews.
+
+A delta DoD assessment may be recorded in TODO without a separate REVIEW.
+WF-11 can include this method without allocating a second REVIEW; use WF-15
+for a separate reassessment. Chat-only/read-only means no file or inventory
+changes. For a standalone recorded WF-21 use `ARCHITECTURE_REVIEW`,
+`audit_profile: ARCHITECTURE_COVERAGE`, and `audit_scope: DELTA|SUBSYSTEM|FULL`
+according to [Review policy](REVIEW_MANAGEMENT_POLICY.md#architecture-coverage-profile-wf-21).
+Use the exact mandatory direction IDs and nonempty Mechanism inventory.
+The structural checker does not verify the truth of coverage or independence.
+A review does not authorize fixes, triage, task closure, publication or CI.
+
 ## Findings and verdict
 
 Each substantial finding has stable local F-ID, severity, confidence,
