@@ -52,16 +52,20 @@ Qt-free ядра и его тестов. Для сборки только ядр
 
 ## CI
 
-Подготовка образа с зависимостями и его подключение к воркеру описаны в
-[руководстве по GDI CI](GDI_CI.md).
+Локальный CI выполняется через Docker и `act` с тем же workflow и образом,
+что на GDI-воркере. Из корня репозитория:
 
 ```bash
-./ci/run_local_ci.sh --list-stages
-./ci/run_local_ci.sh --stage environment
-./ci/run_local_ci.sh --full
+./scripts/run_full_ci_act.sh
 ```
 
-Этапы: environment, gcc, clang, format, tidy, cppcheck, complexity,
+Запускателю нужны доступ к локальному Docker Engine, уже имеющийся образ
+`iqscope-ci:2` и читаемый профиль seccomp для TSan. Подготовка описана в
+[руководстве по GDI CI](GDI_CI.md). Для сопоставления окружений сверяйте ID или
+digest локального образа с образом воркера. Если образ или профиль недоступен,
+локальный CI заблокирован. Системные инструменты хоста для него не используются.
+
+`ci/run_local_ci.sh` выполняет этапы внутри CI-образа. Этапы: environment, gcc, clang, format, tidy, cppcheck, complexity,
 asan-ubsan, tsan. В полном прогоне сбой `format` или `complexity` выводит
 `WARNING` с кодом выхода, после чего выполняются следующие этапы. Сбой
 любого другого этапа останавливает прогон. При отдельном запуске через
@@ -71,7 +75,9 @@ asan-ubsan, tsan. В полном прогоне сбой `format` или `compl
 
 Статический анализ использует реальные compile commands. Cppcheck загружает
 поставляемую модель `--library=googletest` для корректного разбора тестовых
-макросов; в `iqscope-ci:2` проверена версия 2.13.0. Lizard применяет
+макросов. В локальном `iqscope-ci:2` с ID
+`sha256:5cbbbfcc1d1a0ff6120acd2dbb8efd5e72274930e85cca84ac5e6c14ce4ce68b`
+подтверждена версия Cppcheck 2.13.0. Lizard применяет
 пороги ADR-050. Превышения разбираются вручную. Наличие инструментов для
 всех этапов проверяется на обязательном этапе `environment`.
 
