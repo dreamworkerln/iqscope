@@ -51,7 +51,7 @@ Runtime сведения об окружении сборочных диагно
 ## L2 self-benchmark
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Partial
 - Verification: Not tested
 - Scope: Пользовательские измерения с точным происхождением сборки и окружения.
 
@@ -71,12 +71,18 @@ Help → Benchmark, профили и отчёт согласно 11.28.
 
 Использовать BuildInfo и SystemInfo, вызывать реальные реализации измеряемых модулей.
 
+### Implementation scope
+
+Help → Benchmark… открывает немодальное окно с выбором профиля и
+доступностью сценариев. Run выключена. Запуск измерений и создание
+отчётов появятся после подключения BenchmarkRunner и сценариев.
+
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
-| Source | None: реализация в данном scope ещё не начата |
+| Source | [Диалог Benchmark](../../../src/app/BenchmarkDialog.cpp) |
 | Tests | None: отдельные тесты этого компонента ещё не добавлены |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Профилирование](../../adr/ADR-048-performance.md) |

@@ -30,10 +30,14 @@ smoke на хосте: запущено действие меню, окно на
 согласованном объёме. Help → System Information… показывает окружение и
 позволяет скопировать сводку. Тесты не запускались.
 
+[TODO_005 — диалог Benchmark](todos/TODO_005_BENCHMARK_DIALOG/TODO.md)
+реализован. Help → Benchmark… открывает окно с профилями и списком сценариев.
+Запуск пока недоступен.
+
 ## Next Action
 
-После SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md)
-следует [Help → Benchmark и его диалог](todos/TODO_005_BENCHMARK_DIALOG/TODO.md).
+Следующий инкремент по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) —
+BenchmarkRunner и отчётность.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

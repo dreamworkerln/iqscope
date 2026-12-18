@@ -6,15 +6,16 @@
 {
   "id": "TODO_005",
   "title": "Self Benchmark: диалог запуска",
-  "design": "DRAFT",
-  "execution": "OPEN",
+  "design": "ACCEPTED",
+  "execution": "IMPLEMENTED",
   "verification": "NOT_RUN",
   "created": "2026-12-19",
   "updated": "2026-12-19",
   "architecture_coverage": {
-    "impact": "UNASSESSED",
-    "mechanisms": [],
-    "result": "NOT_RUN"
+    "impact": "CHANGE",
+    "mechanisms": [{"id": "self-benchmark", "action": "EXTEND"}],
+    "result": "NOT_RUN",
+    "assessment": "#architecture-coverage"
   }
 }
 ```
@@ -29,7 +30,7 @@
 [контракту 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md) и
 [карточке Self Benchmark](../../docs/architecture/systems/PLANNED.md#l2-self-benchmark).
 
-Предлагаемый первый экран:
+Согласованный первый экран:
 
 - Сверху выбор профиля Quick / Standard / Extended. Это профили встроенного
   Benchmark.
@@ -55,4 +56,16 @@ BenchmarkRunner, реализация измерений, опция расши�
 
 ## Progress
 
-Подготовлен черновик первого экрана.
+Владелец согласовал первый экран и поручил реализацию.
+Реализованы окно и действие меню, профили и список недоступных сценариев.
+Запуск измерений ожидает BenchmarkRunner и реализации сценариев. Тесты
+не запускались.
+
+## Architecture Coverage
+
+Инкремент развивает существующий механизм self-benchmark. [Карта L1](../../docs/architecture/SYSTEM_MAP.md#mechanisms)
+ведёт к [карточке L2](../../docs/architecture/systems/PLANNED.md#l2-self-benchmark).
+Поведение диалога опирается на [контракт 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md) (L3).
+
+Реализация L4: [диалог](../../src/app/BenchmarkDialog.cpp) и
+[действие меню](../../src/app/main.cpp).
