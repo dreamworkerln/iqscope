@@ -6,7 +6,8 @@ Do not edit generated rows or infer permission from READY.
 
 ## Agreed Next-Action Order
 
-Активных TODO нет. TODO_001 и [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) закрыты. Следующий инкремент согласовать по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+[TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) оформлен как черновик.
+Порядок реализации определяет [контракт 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 
 ## Generated Task Inventory
 
@@ -15,4 +16,5 @@ Do not edit generated rows or infer permission from READY.
 | --- | --- | --- | --- | --- | --- |
 | [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | CLOSED | PASS | — |
 | [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) | BuildInfo: происхождение сборки | ACCEPTED | CLOSED | PASS | — |
+| [TODO_003](todos/TODO_003_BASE_GUI/TODO.md) | Базовый GUI IQScope | DRAFT | OPEN | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->
