@@ -16,6 +16,7 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) принят владельцем 2026-12-18
 и закрыт (CLOSED / PASS). BuildInfo проверен на `8181c7f19d6a221a67a36cf76039dda94f5f8b06`.
 [Локальные проверки](todos/TODO_002_BUILD_INFO/evidence/LOCAL.md).
+По IQ-01 дополнены [архитектурная оценка и связь с ADR-027](todos/TODO_002_BUILD_INFO/TODO.md#architecture-coverage). Исходная приёмка сохранена.
 
 ## Next Action
 
