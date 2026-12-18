@@ -6,15 +6,16 @@
 {
   "id": "TODO_004",
   "title": "SystemInfo: окружение запуска IQScope",
-  "design": "DRAFT",
-  "execution": "OPEN",
+  "design": "ACCEPTED",
+  "execution": "IMPLEMENTED",
   "verification": "NOT_RUN",
   "created": "2026-12-19",
   "updated": "2026-12-19",
   "architecture_coverage": {
-    "impact": "UNASSESSED",
-    "mechanisms": [],
-    "result": "NOT_RUN"
+    "impact": "CHANGE",
+    "mechanisms": [{"id": "system-info", "action": "EXTEND"}],
+    "result": "NOT_RUN",
+    "assessment": "#architecture-coverage"
   }
 }
 ```
@@ -31,7 +32,7 @@ Benchmark сможет использовать снимок вместе с Bui
 [SystemInfo в контракте 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md) ·
 [Архитектурная карточка](../../docs/architecture/systems/PLANNED.md#l2-system-info).
 
-Предложение для первого инкремента:
+Согласованный первый инкремент:
 
 - ОС, дистрибутив и ядро, версия Qt в runtime и активный платформенный плагин.
 - Модель CPU, физические и логические ядра, CPU, доступные процессу.
@@ -60,4 +61,17 @@ Benchmark сможет использовать снимок вместе с Bui
 ## Progress
 
 Владелец согласовал размещение SystemInfo в отдельном диалоге меню Help
-и копирование сводки. Реализация ещё не начата.
+и копирование сводки, затем поручил реализацию без запуска тестов.
+Сборщик и диалог реализованы. Результат проверки исполнения не заявлен.
+
+## Architecture Coverage
+
+Инкремент развивает зарегистрированный механизм system-info. [L1-карта](../../docs/architecture/SYSTEM_MAP.md#mechanisms)
+ведёт к [L2-карточке](../../docs/architecture/systems/PLANNED.md#l2-system-info).
+Раздел SystemInfo в [контракте 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md)
+описывает необходимый снимок среды (L3). Сборщик готовит снимок отдельно
+от диалога, чтобы его мог использовать будущий Benchmark.
+
+L4: [сборщик](../../src/app/SystemInfo.cpp),
+[диалог](../../src/app/SystemInfoDialog.cpp) и
+[действие в Help](../../src/app/main.cpp).

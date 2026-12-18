@@ -9,7 +9,7 @@
 ## L2 system-info
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Partial
 - Verification: Not tested
 - Scope: Runtime сведения об окружении сборочных диагностик и Benchmark.
 
@@ -23,18 +23,27 @@ Runtime сведения об окружении сборочных диагно
 
 ### Interfaces
 
-Контракт SystemInfo по 11.28; детальный API при планировании инкремента.
+Типизированный снимок SystemInfo собирается вне GUI. Help → System Information…
+открывает текущую сводку и позволяет скопировать её целиком.
 
 ### Reuse / extension points
 
-Перед реализацией проверить смежную диагностику и границы BuildInfo.
+Будущий Benchmark может использовать снимок отдельно от диалога и
+измеряемого участка. BuildInfo остаётся источником данных сборки.
+
+### Implementation scope
+
+Доступны сведения об ОС и Qt, топологии CPU, CPU affinity, RAM и swap.
+Часть полей контракта, в том числе графический контекст, диск и сбор
+данных во время Benchmark, будет подключена в следующих инкрементах.
 
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
-| Source | None: реализация в данном scope ещё не начата |
+| Source | [Сборщик SystemInfo](../../../src/app/SystemInfo.cpp) |
+| Source | [Диалог System Information](../../../src/app/SystemInfoDialog.cpp) |
 | Tests | None: отдельные тесты этого компонента ещё не добавлены |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | N/A: согласование содержится в контракте 11.28 |

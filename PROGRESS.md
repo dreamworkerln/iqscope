@@ -26,9 +26,14 @@ BuildInfo. Release `2437598` собран в Ubuntu 22.04 и прошёл offscr
 smoke на хосте: запущено действие меню, окно найдено и отображаемый Git SHA
 сверен с BuildInfo. Полный CI для этого изменения не запускался.
 
+[TODO_004 — SystemInfo](todos/TODO_004_SYSTEM_INFO/TODO.md) реализован в
+согласованном объёме. Help → System Information… показывает окружение и
+позволяет скопировать сводку. Тесты не запускались.
+
 ## Next Action
 
-Следующий продуктовый инкремент — [SystemInfo](todos/TODO_004_SYSTEM_INFO/TODO.md) по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+После SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md)
+следует Help → Benchmark и его диалог.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

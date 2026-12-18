@@ -15,7 +15,7 @@
 | logging | Logger, LogQueue, QtLogBridge, LoggingSettings | Qt-free core и Qt application / логирование | Implemented | [Обзор](systems/LOGGING.md#l2-logging) |
 | build-info | Version, BuildInfo, build provenance | Qt-free core / версия сборки | Implemented | [Обзор](systems/BUILD_INFO.md#l2-build-info) |
 | performance-monitor | Performance Monitor, View → Performance Monitor | Qt application / показ текущих метрик | Partial | [Обзор](systems/PERFORMANCE_MONITOR.md#l2-performance-monitor) |
-| system-info | SystemInfo, runtime environment | Qt application / сведения о среде | Planned | [Обзор](systems/PLANNED.md#l2-system-info) |
+| system-info | SystemInfo, runtime environment | Qt application / сведения о среде | Partial | [Обзор](systems/PLANNED.md#l2-system-info) |
 | self-benchmark | BenchmarkDialog, suites, report | Qt application / оркестрация измерений | Planned | [Обзор](systems/PLANNED.md#l2-self-benchmark) |
 | typed-cache | Typed Cache, LRU, CacheLease, STFT keys | Qt-free core / хранение и выдача записей | Planned | [Обзор](systems/PLANNED.md#l2-typed-cache) |
 | task-scheduler | TaskScheduler, queues, cancellation, prefetch | Qt application / планирование | Planned | [Обзор](systems/PLANNED.md#l2-task-scheduler) |

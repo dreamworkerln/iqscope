@@ -60,6 +60,8 @@ if(IQSCOPE_BUILD_GUI)
     add_executable(iqscope
         src/app/main.cpp
         src/app/PerformanceMonitorDock.cpp
+        src/app/SystemInfo.cpp
+        src/app/SystemInfoDialog.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp

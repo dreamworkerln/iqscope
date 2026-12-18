@@ -3,6 +3,7 @@
 #include "LoggingSettings.hpp"
 #include "PerformanceMonitorDock.hpp"
 #include "QtLogBridge.hpp"
+#include "SystemInfoDialog.hpp"
 
 #include <QAction>
 #include <QApplication>
@@ -166,6 +167,13 @@ int main(int argc, char* argv[]) {
     view->addAction(monitor->toggleViewAction());
 
     auto* help = window.menuBar()->addMenu(QStringLiteral("&Help"));
+    auto* systemInfo = new iqscope::app::SystemInfoDialog(&window);
+    auto* showSystemInfo = help->addAction(QStringLiteral("System &Information…"));
+    QObject::connect(showSystemInfo, &QAction::triggered, systemInfo, [systemInfo] {
+        systemInfo->show();
+        systemInfo->raise();
+        systemInfo->activateWindow();
+    });
     auto* about = help->addAction(QStringLiteral("&About IQScope"));
     QObject::connect(about, &QAction::triggered, &window, [&window] { showAbout(window); });
     auto* label = new QLabel(QStringLiteral("IQScope — Viewer development skeleton"), &window);
