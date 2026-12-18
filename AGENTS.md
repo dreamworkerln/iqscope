@@ -56,8 +56,8 @@
 - Перед работой сверить применимые [инженерные правила IQScope](docs/development/IQSCOPE.md),
   [порядок проверки и публикации](docs/development/WORKFLOW_IQSCOPE.md) и
   [утверждённые границы Viewer и SDR](docs/REQUIREMENTS.md).
-- Не менять CI и настройки анализаторов и не запускать GDI CI без отдельного
-  задания. Не запускать сборки с установкой системных пакетов без разрешения.
+- GDI CI для IQScope отключён. CI запускать локально через Docker и act.
+  Настройки анализаторов и установка системных пакетов требуют разрешения.
 - Локальный CI выполнять через [запускатель workflow](scripts/run_full_ci_act.sh)
   в том же образе, что на GDI-воркере. Системные компиляторы и анализаторы
   хоста для CI не использовать. Порядок запуска — в [BUILD](docs/BUILD.md).
@@ -125,4 +125,4 @@
 | Инженерные ограничения IQScope и границы модулей | [IQSCOPE](docs/development/IQSCOPE.md) |
 | Проверка и публикация IQScope | [WORKFLOW_IQSCOPE](docs/development/WORKFLOW_IQSCOPE.md) |
 | Сборка и локальная CI | [BUILD](docs/BUILD.md) |
-| Запуск и проверка GDI CI | [GDI_CI](docs/GDI_CI.md) |
+| Справочник образа CI и история GDI | [GDI_CI](docs/GDI_CI.md) |
