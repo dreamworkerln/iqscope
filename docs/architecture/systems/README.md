@@ -10,3 +10,5 @@
 
 - [Версия сборки и BuildInfo](BUILD_INFO.md)
 - [Механизмы согласованного развития](PLANNED.md)
+
+- [Performance Monitor](PERFORMANCE_MONITOR.md)

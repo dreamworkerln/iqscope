@@ -1,10 +1,13 @@
 #include "iqscope/Version.hpp"
 
 #include "LoggingSettings.hpp"
+#include "PerformanceMonitorDock.hpp"
 #include "QtLogBridge.hpp"
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
+#include <QEventLoop>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
@@ -14,6 +17,8 @@
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <QTabWidget>
+#include <QTimer>
 #include <cstdlib>
 
 namespace {
@@ -66,6 +71,79 @@ void showAbout(QMainWindow& window) {
     dialog->show();
 }
 
+bool waitForMemorySample(const QLabel& rss) {
+    QEventLoop loop;
+    QTimer poll;
+    const auto waiting = QStringLiteral("Waiting for sample");
+    QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+        if (rss.text() != waiting) {
+            loop.quit();
+        }
+    });
+    poll.start(20);
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    loop.exec();
+    return rss.text() != waiting && rss.text() != QStringLiteral("Unavailable");
+}
+
+bool checkFloatingMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor,
+                          QCheckBox& pin) {
+    monitor.setFloating(true);
+    if (!monitor.isFloating() || !pin.isEnabled()) {
+        return false;
+    }
+    const auto hasTopFlag = [&] { return monitor.windowFlags().testFlag(Qt::WindowStaysOnTopHint); };
+    for (const bool expected : {true, false, true}) {
+        pin.click();
+        if (!monitor.isVisible() || hasTopFlag() != expected) {
+            return false;
+        }
+    }
+    monitor.setFloating(false);
+    return !monitor.isFloating() && window.dockWidgetArea(&monitor) == Qt::RightDockWidgetArea &&
+           !pin.isEnabled() && !pin.isChecked() && !hasTopFlag();
+}
+
+bool checkMonitorMenu(iqscope::app::PerformanceMonitorDock& monitor) {
+    auto* action = monitor.toggleViewAction();
+    monitor.close();
+    if (monitor.isVisible() || action->isChecked()) {
+        return false;
+    }
+    action->trigger();
+    if (!monitor.isVisible()) {
+        return false;
+    }
+    action->trigger();
+    return !monitor.isVisible();
+}
+
+bool checkMonitorTabsAndMemory(const iqscope::app::PerformanceMonitorDock& monitor) {
+    auto* tabs = monitor.findChild<QTabWidget*>(QStringLiteral("performanceMonitorTabs"));
+    auto* rss = monitor.findChild<QLabel*>(QStringLiteral("processResidentMemory"));
+    if (!tabs || !rss || tabs->count() < 3) {
+        return false;
+    }
+    tabs->setCurrentIndex(1);
+    if (!tabs->widget(1)->isVisible()) {
+        return false;
+    }
+    tabs->setCurrentIndex(0);
+    return waitForMemorySample(*rss);
+}
+
+bool checkPerformanceMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor) {
+    auto* action = monitor.toggleViewAction();
+    auto* pin = monitor.findChild<QCheckBox*>(QStringLiteral("performanceMonitorAlwaysOnTop"));
+    if (!window.isMaximized() || window.dockWidgetArea(&monitor) != Qt::RightDockWidgetArea ||
+        monitor.isVisible() || action->isChecked() || !pin) {
+        return false;
+    }
+    action->trigger();
+    return monitor.isVisible() && !pin->isEnabled() && checkMonitorTabsAndMemory(monitor) &&
+           checkFloatingMonitor(window, monitor, *pin) && checkMonitorMenu(monitor);
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -81,6 +159,12 @@ int main(int argc, char* argv[]) {
 
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("IQScope"));
+    auto* monitor = new iqscope::app::PerformanceMonitorDock(&window);
+    window.addDockWidget(Qt::RightDockWidgetArea, monitor);
+    monitor->hide();
+    auto* view = window.menuBar()->addMenu(QStringLiteral("&View"));
+    view->addAction(monitor->toggleViewAction());
+
     auto* help = window.menuBar()->addMenu(QStringLiteral("&Help"));
     auto* about = help->addAction(QStringLiteral("&About IQScope"));
     QObject::connect(about, &QAction::triggered, &window, [&window] { showAbout(window); });
@@ -88,8 +172,13 @@ int main(int argc, char* argv[]) {
     label->setAlignment(Qt::AlignCenter);
     window.setCentralWidget(label);
     window.resize(960, 600);
-    window.show();
+    window.showMaximized();
     if (app.arguments().contains(QStringLiteral("--smoke-test"))) {
+        if (!checkPerformanceMonitor(window, *monitor)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Performance Monitor smoke test failed");
+            return EXIT_FAILURE;
+        }
         about->trigger();
         auto* dialog = window.findChild<QMessageBox*>();
         const auto shaLine = QStringLiteral("Git SHA: ") + toQString(iqscope::buildInfo().gitSha);

@@ -59,6 +59,7 @@ if(IQSCOPE_BUILD_GUI)
     find_package(OpenGL REQUIRED)
     add_executable(iqscope
         src/app/main.cpp
+        src/app/PerformanceMonitorDock.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp

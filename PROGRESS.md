@@ -18,7 +18,7 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 [Локальные проверки](todos/TODO_002_BUILD_INFO/evidence/LOCAL.md).
 По IQ-01 дополнены [архитектурная оценка и связь с ADR-027](todos/TODO_002_BUILD_INFO/TODO.md#architecture-coverage). Исходная приёмка сохранена.
 
-[TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) открыт как черновик.
+[TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) содержит базовую панель Performance Monitor.
 По заданию владельца добавлено меню Help → About IQScope с данными
 BuildInfo. Release `2437598` собран в Ubuntu 22.04 и прошёл offscreen
 smoke на хосте: запущено действие меню, окно найдено и отображаемый Git SHA
@@ -28,7 +28,7 @@ smoke на хосте: запущено действие меню, окно на
 
 Следующий продуктовый инкремент — SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
-Согласование будущего GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
+Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 
 Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
 её структурными проверками. Операции GDI приостановлены, работа сохраняется
