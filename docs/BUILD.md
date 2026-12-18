@@ -75,21 +75,24 @@ CMake и закреплённой версии spdlog. Release собирает�
 что на GDI-воркере. Из корня репозитория:
 
 ```bash
-./scripts/run_full_ci_act.sh
+./scripts/run_full_ci_act.sh quick
+./scripts/run_full_ci_act.sh full
 ```
 
-Запускателю нужны доступ к локальному Docker Engine, уже имеющийся образ
-`iqscope-ci:2` и читаемый профиль seccomp для TSan. Подготовка описана в
-[руководстве по GDI CI](GDI_CI.md). Для сопоставления окружений сверяйте ID или
-digest локального образа с образом воркера. Если образ или профиль недоступен,
-локальный CI заблокирован. Системные инструменты хоста для него не используются.
+Запускателю нужны доступ к локальному Docker Engine и локальный образ
+`iqscope-ci:2`. Для `full` также нужен читаемый профиль seccomp для TSan.
+Подготовка описана в [руководстве по GDI CI](GDI_CI.md). Системные
+компиляторы и анализаторы хоста не используются.
 
-При промежуточной работе проверяйте затронутый scope в том же образе:
-целевой CTest, нужный этап или профиль сборки. Полный workflow с clang-tidy
-запускайте перед приёмкой инкремента или по отдельному заданию.
+| Профиль | Проверки | Лог |
+| --- | --- | --- |
+| `quick` | Environment, GCC и Clang с CTest, форматирование, Cppcheck и Lizard | `scripts/run_quick_ci_act.log` |
+| `full` | Все этапы quick плюс clang-tidy, ASan/UBSan и TSan | `scripts/run_full_ci_act.log` |
 
-`ci/run_local_ci.sh` выполняет этапы внутри CI-образа. Этапы: environment, gcc, clang, format, tidy, cppcheck, complexity,
-asan-ubsan, tsan. В полном прогоне сбой `format` или `complexity` выводит
+`quick` подходит для промежуточного прогона. `full` запускайте перед приёмкой
+инкремента или по отдельному заданию. Вызов без аргументов сохраняет `full`.
+`ci/run_local_ci.sh` выполняет этапы внутри CI-образа. Сбой `format`
+или `complexity` выводит
 `WARNING` с кодом выхода, после чего выполняются следующие этапы. Сбой
 любого другого этапа останавливает прогон. При отдельном запуске через
 `--stage` код выхода проверки сохраняется.
@@ -105,8 +108,8 @@ asan-ubsan, tsan. В полном прогоне сбой `format` или `compl
 всех этапов проверяется на обязательном этапе `environment`.
 
 `.github/workflows/ci.yml` выбирает платформу `iqscope-ci`. Job `full` делает
-checkout и вызывает `--full --skip-tsan`; обязательный job `tsan` запускает
-`--stage tsan` с Clang и отдельным профилем seccomp. В образе уже есть APT-пакеты,
+checkout и вызывает `--quick` либо `--full --skip-tsan`. Для `full` отдельный
+job `tsan` запускает `--stage tsan` с Clang и профилем seccomp. В образе уже есть APT-пакеты,
 Lizard и runtime Clang TSan. Подготовка профиля и команда CI описаны
 в [настройке окружения GDI CI](GDI_CI.md#настройка-окружения).
 

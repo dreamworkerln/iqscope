@@ -2,14 +2,30 @@ name: IQScope CI
 on:
   push:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Local CI profile
+        type: choice
+        default: full
+        options:
+          - full
+          - quick
 jobs:
   full:
     runs-on: iqscope-ci
     steps:
       - uses: actions/checkout@v5
       - name: Build and test
-        run: bash ci/run_local_ci.sh --full --skip-tsan
+        env:
+          IQSCOPE_CI_PROFILE: ${{ inputs.profile || 'full' }}
+        run: |
+          case "$IQSCOPE_CI_PROFILE" in
+            full) bash ci/run_local_ci.sh --full --skip-tsan ;;
+            quick) bash ci/run_local_ci.sh --quick ;;
+            *) printf 'Unknown CI profile: %s\n' "$IQSCOPE_CI_PROFILE" >&2; exit 2 ;;
+          esac
   tsan:
+    if: ${{ (inputs.profile || 'full') == 'full' }}
     needs: full
     runs-on: iqscope-ci
     container:

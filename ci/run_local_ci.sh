@@ -47,13 +47,16 @@ run_stage() {
         *) echo "Unknown stage: $1" >&2; return 2 ;;
     esac
 }
-case "${1:---full}" in
+mode=${1:---full}
+case "$mode" in
     --list-stages) printf '%s\n' "${stages[@]}" ;;
     --stage) [[ $# == 2 ]] || exit 2; run_stage "$2" ;;
-    --full)
-        [[ $# -le 1 || ( $# == 2 && "$2" == --skip-tsan ) ]] || exit 2
+    --full|--quick)
+        [[ $# -le 1 || ( "$mode" == --full && $# == 2 && "$2" == --skip-tsan ) ]] || exit 2
         for stage in "${stages[@]}"; do
-            if [[ "${2:-}" == --skip-tsan && "$stage" == tsan ]]; then
+            if [[ ( "$mode" == --quick && "$stage" =~ ^(tidy|asan-ubsan|tsan)$ ) ||
+                  ( "$stage" == tsan && "${2:-}" == --skip-tsan ) ]]; then
+                printf '[iqscope-ci] stage %s SKIPPED by profile\n' "$stage"
                 continue
             fi
             # A separate Bash preserves errexit and pipefail during the status check.
@@ -73,5 +76,5 @@ case "${1:---full}" in
             fi
         done
         ;;
-    *) echo "Usage: $0 [--full [--skip-tsan] | --list-stages | --stage NAME]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--full [--skip-tsan] | --quick | --list-stages | --stage NAME]" >&2; exit 2 ;;
 esac
