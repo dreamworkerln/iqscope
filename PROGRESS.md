@@ -20,8 +20,12 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 ## Next Action
 
 Согласовать следующий инкремент по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
-Первым после BuildInfo в контракте указан SystemInfo. Главное меню и Help → About
-пока не реализованы.
+Первым после BuildInfo в контракте указан SystemInfo.
+
+По заданию владельца добавлено меню Help → About IQScope с данными
+BuildInfo. Release `2437598` собран в Ubuntu 22.04 и прошёл offscreen
+smoke на хосте: запущено действие меню, окно найдено и отображаемый Git SHA
+сверен с BuildInfo. Полный CI для этого изменения не запускался.
 Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
 её структурными проверками. GDI CI отключён. Локальный CI выполнять через
 [Docker и act](docs/BUILD.md#ci).
