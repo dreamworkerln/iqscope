@@ -8,7 +8,7 @@
   "title": "Базовый GUI IQScope",
   "design": "ACCEPTED",
   "execution": "IMPLEMENTED",
-  "verification": "NOT_RUN",
+  "verification": "PASS",
   "created": "2026-12-19",
   "updated": "2026-12-19",
   "architecture_coverage": {
@@ -18,9 +18,17 @@
       {"id": "resource-budget", "action": "REUSE"},
       {"id": "build-info", "action": "REUSE"}
     ],
-    "result": "NOT_RUN",
+    "result": "PASS",
     "assessment": "#architecture-coverage"
   },
+  "validation_gates": [
+    {
+      "id": "GUI_RELEASE_SMOKE",
+      "required": true,
+      "result": "PASS",
+      "evidence": "#проверка-базовой-панели"
+    }
+  ],
   "related_adrs": [
     {
       "id": "ADR-048",
@@ -100,8 +108,8 @@
 Владелец согласовал реализацию первого GUI-инкремента: развёрнутое главное
 окно, правая отстыковываемая панель с вкладками и опцией «Поверх окон».
 Полный CI для этого изменения не требуется. Реализованы панель и живые
-показания памяти процесса. Остальные вкладки показывают доступность их
-источников по мере подключения.
+показания памяти процесса. Остальные вкладки показывают Unavailable
+до подключения источников.
 
 Для `24375986dbe05b921b6afd1a4dcae0b68a65c3dc`
 [скрипт release](../../scripts/build_local_release.sh) собрал бинарник
@@ -120,3 +128,20 @@ Performance Monitor регистрируется как Qt-потребител�
 переиспользуются без изменения. Связи L1–L3:
 [карта механизмов](../../docs/architecture/SYSTEM_MAP.md#mechanisms) и
 [карточка панели](../../docs/architecture/systems/PERFORMANCE_MONITOR.md).
+
+L1 и L2 отражают частичную реализацию. L3 описывает принятый интерфейс панели;
+L4 — [Qt-код](../../src/app/PerformanceMonitorDock.cpp),
+[подключение в приложении и smoke](../../src/app/main.cpp) и
+[результат проверки](#проверка-базовой-панели). Сверка цепочки выполнена
+для реализованного инкремента.
+
+## Проверка базовой панели
+
+`./scripts/build_local_release.sh` собрал
+`639ee0cf593682c90e3b0ee7779fe1a0ff5ca5c2` в Ubuntu 22.04 (Qt 6.2.4)
+и запустил `iqscope --smoke-test` с `QT_QPA_PLATFORM=offscreen` на хосте.
+PASS: развёрнутый старт, меню View, панель справа, смена вкладки, живой
+RSS, отстыковка, Qt-флаг Always on top в обоих состояниях, возврат в док,
+закрытие и повторное открытие, Help → About с точным Git SHA.
+Поведение оконного менеджера проверкой offscreen не покрыто.
+Адресные clang-format и Lizard в `iqscope-ci:2` прошли. Полный CI не запускался.

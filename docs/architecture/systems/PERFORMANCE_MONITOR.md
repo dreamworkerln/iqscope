@@ -4,7 +4,7 @@
 
 - Design: Accepted
 - Implementation: Partial
-- Verification: Not tested
+- Verification: Partial
 - Scope: Вкладочная панель текущих метрик с первым источником ProcessMemoryStats.
 
 ### Purpose and capabilities
@@ -39,7 +39,7 @@ View → Performance Monitor переключает видимость. Отст
 | Specification | [Поведение панели](#поведение-панели) |
 | Source | [PerformanceMonitorDock.cpp](../../../src/app/PerformanceMonitorDock.cpp) |
 | Tests | [Viewer.Startup](../../../CMakeLists.txt) |
-| Evidence | None: проверка впереди |
+| Evidence | [Release smoke](../../../todos/TODO_003_BASE_GUI/TODO.md#проверка-базовой-панели) |
 | ADR | [ADR-048](../../adr/ADR-048-performance.md) |
 | ADR | [ADR-044](../../adr/ADR-044-notifications.md) |
 

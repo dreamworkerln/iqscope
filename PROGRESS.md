@@ -19,6 +19,8 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 По IQ-01 дополнены [архитектурная оценка и связь с ADR-027](todos/TODO_002_BUILD_INFO/TODO.md#architecture-coverage). Исходная приёмка сохранена.
 
 [TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) содержит базовую панель Performance Monitor.
+[Smoke панели на Ubuntu 22.04 Release](todos/TODO_003_BASE_GUI/TODO.md#проверка-базовой-панели)
+прошёл для `639ee0c`. Приёмка владельцем открыта.
 По заданию владельца добавлено меню Help → About IQScope с данными
 BuildInfo. Release `2437598` собран в Ubuntu 22.04 и прошёл offscreen
 smoke на хосте: запущено действие меню, окно найдено и отображаемый Git SHA
