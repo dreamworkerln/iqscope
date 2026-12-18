@@ -23,4 +23,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_004](todos/TODO_004_SYSTEM_INFO/TODO.md) | SystemInfo: окружение запуска IQScope | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_005](todos/TODO_005_BENCHMARK_DIALOG/TODO.md) | Self Benchmark: диалог запуска | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_006](todos/TODO_006_BENCHMARK_RUNNER/TODO.md) | Self Benchmark: первый запуск и отчёт | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md) | Viewer: компоновка и связь приборов | DRAFT | OPEN | NOT_RUN | DEFERRED |
 <!-- END GENERATED TODO INVENTORY -->
