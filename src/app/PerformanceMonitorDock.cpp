@@ -75,41 +75,7 @@ PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent)
     tabs->setElideMode(Qt::ElideNone);
     layout->addWidget(tabs, 1);
 
-    auto* memory = new QWidget(tabs);
-    auto* memoryPageLayout = new QVBoxLayout(memory);
-    auto* summary = new QFormLayout;
-    summary->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    memoryPageLayout->addLayout(summary);
-
-    auto* detailsButton = new QToolButton(memory);
-    detailsButton->setText(QStringLiteral("Details"));
-    detailsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    detailsButton->setArrowType(Qt::RightArrow);
-    detailsButton->setCheckable(true);
-    memoryPageLayout->addWidget(detailsButton, 0, Qt::AlignLeft);
-
-    auto* details = new QWidget(memory);
-    auto* detailsLayout = new QFormLayout(details);
-    detailsLayout->setContentsMargins(0, 0, 0, 0);
-    detailsLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    memoryPageLayout->addWidget(details);
-    memoryPageLayout->addStretch();
-    details->hide();
-    connect(detailsButton, &QToolButton::toggled, details, [detailsButton, details](bool expanded) {
-        detailsButton->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        details->setVisible(expanded);
-    });
-    static_assert(memoryMetrics.size() == std::tuple_size_v<decltype(memoryValues_)>);
-    for (std::size_t index = 0; index < memoryMetrics.size(); ++index) {
-        auto* form = index < 2 ? summary : detailsLayout;
-        auto* owner = index < 2 ? memory : details;
-        auto* value = new QLabel(QStringLiteral("Waiting for sample"), owner);
-        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        memoryValues_[index] = value;
-        form->addRow(QString::fromLatin1(memoryMetrics[index].label), value);
-    }
-    memoryValues_.front()->setObjectName(QStringLiteral("processResidentMemory"));
-    tabs->addTab(memory, QStringLiteral("Memory"));
+    tabs->addTab(createMemoryPage(tabs), QStringLiteral("Memory"));
 
     for (const auto& group : otherGroups) {
         auto* page = new QWidget(tabs);
@@ -150,6 +116,44 @@ PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent)
     timer_.setInterval(500);
     timer_.setTimerType(Qt::PreciseTimer);
     connect(&timer_, &QTimer::timeout, this, &PerformanceMonitorDock::sampleMemory);
+}
+
+QWidget* PerformanceMonitorDock::createMemoryPage(QWidget* parent) {
+    auto* memory = new QWidget(parent);
+    auto* memoryPageLayout = new QVBoxLayout(memory);
+    auto* summary = new QFormLayout;
+    summary->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    memoryPageLayout->addLayout(summary);
+
+    auto* detailsButton = new QToolButton(memory);
+    detailsButton->setText(QStringLiteral("Details"));
+    detailsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    detailsButton->setArrowType(Qt::RightArrow);
+    detailsButton->setCheckable(true);
+    memoryPageLayout->addWidget(detailsButton, 0, Qt::AlignLeft);
+
+    auto* details = new QWidget(memory);
+    auto* detailsLayout = new QFormLayout(details);
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    detailsLayout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    memoryPageLayout->addWidget(details);
+    memoryPageLayout->addStretch();
+    details->hide();
+    connect(detailsButton, &QToolButton::toggled, details, [detailsButton, details](bool expanded) {
+        detailsButton->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        details->setVisible(expanded);
+    });
+    static_assert(memoryMetrics.size() == std::tuple_size_v<decltype(memoryValues_)>);
+    for (std::size_t index = 0; index < memoryMetrics.size(); ++index) {
+        auto* form = index < 2 ? summary : detailsLayout;
+        auto* owner = index < 2 ? memory : details;
+        auto* value = new QLabel(QStringLiteral("Waiting for sample"), owner);
+        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        memoryValues_[index] = value;
+        form->addRow(QString::fromLatin1(memoryMetrics[index].label), value);
+    }
+    memoryValues_.front()->setObjectName(QStringLiteral("processResidentMemory"));
+    return memory;
 }
 
 PerformanceMonitorDock::~PerformanceMonitorDock() {

@@ -22,6 +22,7 @@ class PerformanceMonitorDock final : public QDockWidget {
     void hideEvent(QHideEvent* event) override;
 
   private:
+    QWidget* createMemoryPage(QWidget* parent);
     void sampleMemory();
 
     std::array<QLabel*, 7> memoryValues_{};
