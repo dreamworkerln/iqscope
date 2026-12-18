@@ -54,8 +54,17 @@
 
 ## Progress
 
-По заданию владельца Help → About IQScope реализован в
-`24375986dbe05b921b6afd1a4dcae0b68a65c3dc`. Release собрали в контейнере
-Ubuntu 22.04. При offscreen smoke на хосте открыли About из меню, нашли
-диалог и сверили Git SHA с BuildInfo.
-[Запись проверки](../../PROGRESS.md#active-work).
+Владелец согласовал разовое исключение из [порядка 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md):
+добавить Help → About IQScope до SystemInfo. Действие меню и диалог
+переиспользуют API [BuildInfo](../../docs/architecture/systems/BUILD_INFO.md#l2-build-info)
+в [точке входа Qt](../../src/app/main.cpp). SystemInfo остаётся следующим
+инкрементом. Дизайн панели Performance Monitor остаётся черновиком.
+
+Для `24375986dbe05b921b6afd1a4dcae0b68a65c3dc`
+[скрипт release](../../scripts/build_local_release.sh) собрал бинарник
+в контейнере Ubuntu 22.04 и запустил на хосте `iqscope --smoke-test`
+с `QT_QPA_PLATFORM=offscreen`. Проверка открыла About через действие
+меню, нашла диалог и сверила показанный Git SHA с BuildInfo.
+[CTest Viewer.Startup](../../CMakeLists.txt) использует тот же режим.
+Запись подтверждает только release smoke на указанном SHA.
+[Итог прогона](../../PROGRESS.md#active-work).

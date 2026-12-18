@@ -23,7 +23,7 @@ Qt-free core предоставляет версию. Потребители у�
 
 ### Reuse / extension points
 
-Help → About IQScope уже использует этот API.
+[Help → About IQScope](../../../src/app/main.cpp) уже использует этот API.
 [Карточка базового GUI](../../../todos/TODO_003_BASE_GUI/TODO.md) содержит запись проверки About.
 Self Benchmark и диагностические отчёты смогут переиспользовать тот же API.
 CMake обновляет генерируемый заголовок при изменении входов,
@@ -37,6 +37,7 @@ CMake обновляет генерируемый заголовок при из
 | --- | --- |
 | Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
 | Source | [Version.cpp](../../../src/core/Version.cpp) |
+| Evidence | [Release smoke Help → About](../../../todos/TODO_003_BASE_GUI/TODO.md#progress) |
 | Tests | [BuildInfo и version](../../../tests/unit/BuildSmokeTest.cpp) |
 | Tests | [Git fixtures](../../../tests/cmake/BuildInfoGit.cmake) |
 | Evidence | [Локальная проверка BuildInfo](../../../todos/TODO_002_BUILD_INFO/evidence/LOCAL.md) |

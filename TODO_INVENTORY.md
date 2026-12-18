@@ -7,7 +7,7 @@ Do not edit generated rows or infer permission from READY.
 ## Agreed Next-Action Order
 
 [TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) оформлен как черновик.
-Порядок реализации определяет [контракт 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+Следующий продуктовый инкремент — SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 
 ## Generated Task Inventory
 
