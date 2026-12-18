@@ -13,11 +13,15 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 Отдельная Ubuntu 22.04 binary build не подтверждена; это не gate TODO_001.
 Независимая приёмка P7 остаётся открытой: [карта и проверки](docs/migration/P7.md).
 
+[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) принят владельцем 2026-12-18
+и закрыт (CLOSED / PASS). BuildInfo проверен на `8181c7f19d6a221a67a36cf76039dda94f5f8b06`.
+[Локальные проверки](todos/TODO_002_BUILD_INFO/evidence/LOCAL.md).
+
 ## Next Action
 
-Первый инкремент BuildInfo по 11.28 реализован и проверен.
-[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) остаётся IMPLEMENTED/PASS.
-Следующее действие — решение владельца о приёмке BuildInfo.
+Согласовать следующий инкремент по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+Первым после BuildInfo в контракте указан SystemInfo. Главное меню и Help → About
+пока не реализованы.
 Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
 её структурными проверками. GDI CI отключён. Локальный CI выполнять через
 [Docker и act](docs/BUILD.md#ci).

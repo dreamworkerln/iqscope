@@ -7,7 +7,7 @@
   "id": "TODO_002",
   "title": "BuildInfo: происхождение сборки",
   "design": "ACCEPTED",
-  "execution": "IMPLEMENTED",
+  "execution": "CLOSED",
   "verification": "PASS",
   "created": "2026-12-18",
   "updated": "2026-12-18",
@@ -66,12 +66,14 @@
 ## Progress
 
 Version расширен. Локальный CI, инкрементальная пересборка и запуск
-экспортированного Release подтверждены. TODO остаётся IMPLEMENTED/PASS
-до решения о закрытии.
+экспортированного Release подтверждены. Задача закрыта по решению владельца.
 
 ## Result
 
-[Проверки и точный кандидат](evidence/LOCAL.md).
+2026-12-18 владелец принял BuildInfo и поручил закрыть TODO_002. Принята
+проверенная ревизия `8181c7f19d6a221a67a36cf76039dda94f5f8b06`. AC-01–AC-05, три обязательных gate и
+Architecture Coverage — PASS. [Проверки и ограничения](evidence/LOCAL.md).
+Интерфейс Help → About, SystemInfo и Self Benchmark вне принятого scope.
 
 ## Architecture Coverage
 
