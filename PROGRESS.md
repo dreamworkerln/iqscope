@@ -28,7 +28,7 @@ smoke на хосте: запущено действие меню, окно на
 
 ## Next Action
 
-Следующий продуктовый инкремент — SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+Следующий продуктовый инкремент — [SystemInfo](todos/TODO_004_SYSTEM_INFO/TODO.md) по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 
