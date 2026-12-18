@@ -19,6 +19,9 @@ REFERENCE_TAIL = re.compile(r':[ \t]*(<[^>\n]+>|[^\s<>]+)' + OPTIONAL_TITLE)
 INLINE_START = re.compile(r'<!--|[\[\x60]')
 BACKTICKS = re.compile(r'\x60+')
 INDENT = re.compile(r' *')
+LIST_MARKER = re.compile(r'(?:[-+*]|[0-9]{1,9}[.)])( +)(?=\S)')
+QUOTE_MARKER = re.compile(r' {0,3}> ?')
+THEMATIC_BREAK = re.compile(r'(?:- *){3,}|(?:\* *){3,}|(?:_ *){3,}')
 
 COMMENT_OPEN = '<!--'
 COMMENT_CLOSE = '-->'
@@ -242,6 +245,50 @@ class Fence:
     content: str
 
 
+class BlockIndentation:
+    """Distinguish indented code from prose and simple list continuations."""
+
+    def __init__(self):
+        self.list_columns = []
+        self.quote_depth = 0
+        self.paragraph = False
+        self.code = False
+
+    def is_code(self, line):
+        text = line.expandtabs(4)
+        depth = 0
+        while marker := QUOTE_MARKER.match(text):
+            depth += 1
+            text = text[marker.end():]
+        if depth != self.quote_depth:
+            self.quote_depth = depth
+            self.list_columns.clear()
+            self.paragraph = self.code = False
+        body = text.lstrip(' ')
+        if not body:
+            self.paragraph = False
+            return False
+
+        indent = len(text) - len(body)
+        while self.list_columns and indent < self.list_columns[-1]:
+            self.list_columns.pop()
+        container = self.list_columns[-1] if self.list_columns else 0
+        self.code = indent - container >= 4 and (self.code or not self.paragraph)
+        if self.code:
+            return True
+
+        marker = LIST_MARKER.match(body)
+        if marker and indent - container < 4 and not THEMATIC_BREAK.fullmatch(body):
+            padding = len(marker[1])
+            width = marker.end() if padding <= 4 else marker.start(1) + 1
+            self.list_columns.append(indent + width)
+            self.code = padding > 4
+            body = body[marker.end():]
+        self.paragraph = not (HEADING.match(body) or FENCE.match(body) or body.startswith('|')
+                              or THEMATIC_BREAK.fullmatch(body))
+        return self.code
+
+
 class Markdown:
     def __init__(self, content):
         self.lines = content.splitlines()
@@ -253,6 +300,7 @@ class Markdown:
         self.unclosed_fence = None
         active = None
         comment = False
+        indentation = BlockIndentation()
         for line_no, line in enumerate(self.lines, 1):
             marker = FENCE.match(line)
             if active:
@@ -264,13 +312,18 @@ class Markdown:
                 else:
                     body.append(line)
                 continue
+            if not comment and indentation.is_code(line):
+                continue
             tokens = scan_inline(line, comment)
             comment = bool(tokens and tokens[-1].kind == 'open_comment')
             remainder = project(line, 0, len(line), tokens)
             marker = FENCE.match(remainder)
             if marker and not (marker[1][0] == '\x60' and '\x60' in marker[2]):
                 active = (line_no, marker[1], marker[2].strip(), [])
+                indentation.paragraph = False
                 continue
+            if not remainder.strip():
+                indentation.paragraph = False
             heading = HEADING.match(remainder)
             if heading:
                 title = re.sub(r'[ \t]+#+[ \t]*$', '', heading[2]).strip()

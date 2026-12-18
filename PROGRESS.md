@@ -2,7 +2,7 @@
 
 Ветка `dev` — пилот P7, документация и инструменты.
 Исходный `master`: `2f7a797d21a5edbb207d7bce93dae177fb9cacfa`.
-Методология P7/1: `3973aee2ed9815966bf6810f4efd91bb9320e100`. Точный checkout: `git rev-parse HEAD`. [Перенос P7/1](docs/migration/P7.md#переход-на-p71-architecture-coverage).
+Базовый перенос P7/1: `3973aee2ed9815966bf6810f4efd91bb9320e100`. Общие инструменты обновлены из `a04b3ec747400ad74f49df43b9fb33e2f6fc879c` по итогам парного ИАР. Точный checkout: `git rev-parse HEAD`. [Перенос P7/1](docs/migration/P7.md#переход-на-p71-architecture-coverage).
 
 ## Active Work
 

@@ -222,14 +222,18 @@ class TaskStore:
             except (ValueError, OSError) as exc:
                 self.error(record.id, exc)
         check_reviews(self)
-        if not self.diagnostics.exit_code:
+        # Incomplete architecture lookups leave the already parsed record
+        # metadata usable. Continue independent graph and evidence checks.
+        records_valid = not self.diagnostics.messages('ERROR')
+        if records_valid:
             self.check_graphs()
         self.check_progress()
         self.evidence = None
-        if not self.diagnostics.exit_code:
+        if records_valid:
             try:
                 self.evidence = EvidenceCatalog(self)
                 self.evidence.structure()
+                # Indirect review checks traverse the completed evidence graph.
                 if not self.diagnostics.exit_code:
                     self.check_indirect_review_gates()
             except (ValueError, OSError, RuntimeError) as exc:
@@ -288,7 +292,7 @@ class TaskStore:
                              ('superseded_by', {k: [r.metadata['superseded_by']] if 'superseded_by' in r.metadata else [] for k, r in self.records.items()})]:
             for error in graph_errors(graph):
                 self.error(label, error)
-        if self.diagnostics.exit_code:
+        if self.diagnostics.messages('ERROR'):
             return
         for key, record in self.records.items():
             if record.metadata['execution'] == 'CLOSED':
