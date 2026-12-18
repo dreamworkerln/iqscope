@@ -17,8 +17,7 @@ Field readField(const QByteArray& line) {
     if (separator < 0) {
         return {};
     }
-    return {line.first(separator).trimmed().toByteArray(),
-            line.sliced(separator + 1).trimmed().toByteArray()};
+    return {line.left(separator).trimmed(), line.mid(separator + 1).trimmed()};
 }
 
 struct Processor {
