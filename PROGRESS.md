@@ -40,7 +40,7 @@ smoke на хосте: запущено действие меню, окно на
 ## Next Action
 
 Следующие сценарии по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) —
-FFT/STFT и измерение конкуренции ResourceBudget.
+[FFT/STFT](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) и измерение конкуренции ResourceBudget.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 
