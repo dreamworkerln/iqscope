@@ -4,7 +4,7 @@
 
 - Design: Accepted
 - Implementation: Implemented
-- Verification: Not tested
+- Verification: Verified
 - Scope: Поля происхождения сборки по инкременту BuildInfo в 11.28.
 
 ### Purpose and capabilities
@@ -37,5 +37,5 @@ About, benchmark и диагностические отчёты использу
 | Source | [Version.cpp](../../../src/core/Version.cpp) |
 | Tests | [BuildInfo и version](../../../tests/unit/BuildSmokeTest.cpp) |
 | Tests | [Git fixtures](../../../tests/cmake/BuildInfoGit.cmake) |
-| Evidence | None: отдельная проверка BuildInfo по 11.28 ещё не выполнялась |
+| Evidence | [Локальная проверка BuildInfo](../../../todos/TODO_002_BUILD_INFO/evidence/LOCAL.md) |
 | ADR | [Сборка](../../adr/ADR-027-build.md) |

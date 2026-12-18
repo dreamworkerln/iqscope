@@ -1,8 +1,8 @@
 # 11.28. Self Benchmark и Build Provenance
 
 - Design: Accepted
-- Implementation: Planned
-- Verification: Not tested
+- Implementation: Partial
+- Verification: Partial
 
 **11.28. Integrated Self Benchmark & Build Provenance.**
 
@@ -48,6 +48,10 @@ SHA/dirty при повторной сборке после смены HEAD/из
 Единый BuildInfo для About, logs, benchmarks и diagnostic reports. На момент
 согласования Version содержит только IQSCOPE_VERSION, расширение ещё не
 реализовано.
+
+Первый инкремент BuildInfo реализован. [Карточка](../systems/BUILD_INFO.md)
+и [локальные проверки](../../../todos/TODO_002_BUILD_INFO/evidence/LOCAL.md)
+фиксируют текущее покрытие.
 
 **SystemInfo (runtime).** CPU model/vendor, physical/logical cores, доступные
 процессу CPU, ISA features, L1/L2/L3, governor/frequency/temperature при

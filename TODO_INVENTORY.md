@@ -14,5 +14,5 @@ Do not edit generated rows or infer permission from READY.
 | ID | Title | Design | Execution | Verification | Scheduling |
 | --- | --- | --- | --- | --- | --- |
 | [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | CLOSED | PASS | — |
-| [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) | BuildInfo: происхождение сборки | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) | BuildInfo: происхождение сборки | ACCEPTED | IMPLEMENTED | PASS | READY |
 <!-- END GENERATED TODO INVENTORY -->

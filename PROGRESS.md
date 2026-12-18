@@ -15,8 +15,9 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 
 ## Next Action
 
-Согласован первый инкремент BuildInfo по 11.28.
-[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) фиксирует scope и проверки.
+Первый инкремент BuildInfo по 11.28 реализован и проверен.
+[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) остаётся IMPLEMENTED/PASS.
+Следующее действие — решение владельца о приёмке BuildInfo.
 Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
 её структурными проверками. GDI CI отключён. Локальный CI выполнять через
 [Docker и act](docs/BUILD.md#ci).

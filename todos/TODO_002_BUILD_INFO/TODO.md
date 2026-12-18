@@ -8,7 +8,7 @@
   "title": "BuildInfo: происхождение сборки",
   "design": "ACCEPTED",
   "execution": "IMPLEMENTED",
-  "verification": "NOT_RUN",
+  "verification": "PASS",
   "created": "2026-12-18",
   "updated": "2026-12-18",
   "architecture_coverage": {
@@ -19,9 +19,29 @@
         "action": "EXTEND"
       }
     ],
-    "result": "NOT_RUN",
+    "result": "PASS",
     "assessment": "#architecture-coverage"
-  }
+  },
+  "validation_gates": [
+    {
+      "id": "LOCAL_CI",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/LOCAL.md"
+    },
+    {
+      "id": "INCREMENTAL_PROVENANCE",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/LOCAL.md"
+    },
+    {
+      "id": "UBUNTU_RELEASE_SMOKE",
+      "required": true,
+      "result": "PASS",
+      "evidence": "evidence/LOCAL.md"
+    }
+  ]
 }
 ```
 
@@ -45,9 +65,13 @@
 
 ## Progress
 
-Version расширен. CMake собирает BuildInfo при сборке, а release-скрипт
-передаёт в контейнер происхождение архива. Адресный тест CMake в образе
-CI прошёл. Полный локальный CI и проверка Release ещё предстоят.
+Version расширен. Локальный CI, инкрементальная пересборка и запуск
+экспортированного Release подтверждены. TODO остаётся IMPLEMENTED/PASS
+до решения о закрытии.
+
+## Result
+
+[Проверки и точный кандидат](evidence/LOCAL.md).
 
 ## Architecture Coverage
 
