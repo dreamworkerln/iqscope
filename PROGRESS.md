@@ -33,7 +33,7 @@ smoke на хосте: запущено действие меню, окно на
 ## Next Action
 
 После SystemInfo по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md)
-следует Help → Benchmark и его диалог.
+следует [Help → Benchmark и его диалог](todos/TODO_005_BENCHMARK_DIALOG/TODO.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 
