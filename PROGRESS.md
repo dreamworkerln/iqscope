@@ -37,7 +37,7 @@ smoke на хосте: запущено действие меню, окно на
 ## Next Action
 
 Следующий инкремент по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) —
-BenchmarkRunner и отчётность.
+[BenchmarkRunner и отчётность](todos/TODO_006_BENCHMARK_RUNNER/TODO.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

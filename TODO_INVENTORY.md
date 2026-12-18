@@ -9,7 +9,7 @@ Do not edit generated rows or infer permission from READY.
 [TODO_003 — базовый GUI](todos/TODO_003_BASE_GUI/TODO.md) содержит реализованный первый инкремент Performance Monitor.
 [SystemInfo](todos/TODO_004_SYSTEM_INFO/TODO.md) реализован в первом объёме.
 [Диалог Benchmark](todos/TODO_005_BENCHMARK_DIALOG/TODO.md) реализован.
-Далее по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) — BenchmarkRunner и отчётность.
+Далее по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) — [BenchmarkRunner и отчётность](todos/TODO_006_BENCHMARK_RUNNER/TODO.md).
 
 ## Generated Task Inventory
 
@@ -21,4 +21,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_003](todos/TODO_003_BASE_GUI/TODO.md) | Базовый GUI IQScope | ACCEPTED | IMPLEMENTED | PASS | READY |
 | [TODO_004](todos/TODO_004_SYSTEM_INFO/TODO.md) | SystemInfo: окружение запуска IQScope | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_005](todos/TODO_005_BENCHMARK_DIALOG/TODO.md) | Self Benchmark: диалог запуска | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_006](todos/TODO_006_BENCHMARK_RUNNER/TODO.md) | Self Benchmark: первый запуск и отчёт | DRAFT | OPEN | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->
