@@ -51,7 +51,6 @@ add_library(iqscope_core STATIC
     src/core/logging/Logger.cpp
 )
 target_include_directories(iqscope_core PUBLIC include)
-target_compile_definitions(iqscope_core PRIVATE IQSCOPE_VERSION="${PROJECT_VERSION}")
 target_link_libraries(iqscope_core PRIVATE PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
 iqscope_target_options(iqscope_core)
 
@@ -70,7 +69,37 @@ if(IQSCOPE_BUILD_GUI)
     iqscope_target_options(iqscope)
 endif()
 
+find_package(Git QUIET)
+set(IQSCOPE_ARCHIVE_GIT_SHA "" CACHE STRING "Full Git object ID for a verified source archive")
+set(IQSCOPE_ARCHIVE_GIT_BRANCH "" CACHE STRING "Branch or detached state for a verified source archive")
+set(iqscope_build_info_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
+set(iqscope_build_info "${iqscope_build_info_dir}/BuildInfoGenerated.hpp")
+add_custom_target(iqscope_build_info
+    COMMAND "${CMAKE_COMMAND}"
+        "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${iqscope_build_info}"
+        "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DARCHIVE_SHA=${IQSCOPE_ARCHIVE_GIT_SHA}"
+        "-DARCHIVE_BRANCH=${IQSCOPE_ARCHIVE_GIT_BRANCH}" "-DAPP_VERSION=${PROJECT_VERSION}"
+        "-DCONFIGURATION=$<CONFIG>" "-DCOMPILER=${CMAKE_CXX_COMPILER_ID}"
+        "-DCOMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}" "-DCPP_STANDARD=${CMAKE_CXX_STANDARD}"
+        "-DQT_VERSION=${Qt6_VERSION}" "-DFFTW_VERSION=${FFTW3F_VERSION}"
+        "-DSANITIZER=${IQSCOPE_SANITIZER}" "-DARCHITECTURE=${CMAKE_SYSTEM_PROCESSOR}"
+        "-DBUILD_GUI=${IQSCOPE_BUILD_GUI}" "-DBUILD_TESTS=${BUILD_TESTING}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildInfo.cmake"
+    BYPRODUCTS "${iqscope_build_info}"
+    VERBATIM
+)
+add_dependencies(iqscope_core iqscope_build_info)
+target_include_directories(iqscope_core PRIVATE "${iqscope_build_info_dir}")
+
 if(BUILD_TESTING)
+    if(Git_FOUND)
+        add_test(NAME BuildInfo.GitMetadata
+            COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                "-DGENERATOR=${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildInfo.cmake"
+                "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/build-info-test"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/BuildInfoGit.cmake"
+        )
+    endif()
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/resources/ResourceBudgetTest.cpp

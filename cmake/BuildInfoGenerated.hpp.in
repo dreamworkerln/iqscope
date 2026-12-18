@@ -1,0 +1,25 @@
+// Inputs: @fingerprint@
+#pragma once
+
+namespace iqscope::detail {
+
+inline constexpr BuildInfo buildInfo{
+    .version = "@APP_VERSION@",
+    .gitSha = "@gitSha@",
+    .gitShortSha = "@gitShortSha@",
+    .gitBranch = "@gitBranch@",
+    .gitWorktree = GitWorktree::@gitWorktree@,
+    .configuration = "@CONFIGURATION@",
+    .buildTimestampUtc = "@timestamp@",
+    .compiler = "@COMPILER@",
+    .compilerVersion = "@COMPILER_VERSION@",
+    .cppStandard = "@CPP_STANDARD@",
+    .qtVersion = "@QT_VERSION@",
+    .fftwVersion = "@FFTW_VERSION@",
+    .sanitizer = "@SANITIZER@",
+    .targetArchitecture = "@ARCHITECTURE@",
+    .guiEnabled = @guiEnabled@,
+    .testsEnabled = @testsEnabled@,
+};
+
+} // namespace iqscope::detail

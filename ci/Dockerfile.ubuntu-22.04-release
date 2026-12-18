@@ -16,7 +16,11 @@ COPY cmake/ cmake/
 COPY include/ include/
 COPY src/ src/
 
-RUN cmake --preset release -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=OFF \
+ARG IQSCOPE_GIT_SHA
+ARG IQSCOPE_GIT_BRANCH
+RUN test -n "$IQSCOPE_GIT_SHA" \
+    && cmake --preset release -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=OFF \
+        -DIQSCOPE_ARCHIVE_GIT_SHA="$IQSCOPE_GIT_SHA" -DIQSCOPE_ARCHIVE_GIT_BRANCH="$IQSCOPE_GIT_BRANCH" \
     && cmake --build --preset release --target iqscope --parallel 2 \
     && install -D -m 755 build/release/iqscope /artifacts/iqscope \
     && tar -czf /artifacts/iqscope-local-release.tar.gz -C /artifacts iqscope

@@ -5,11 +5,16 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$script_dir/.."
 
 build_release() (
-    local commit base_image scratch binary archive dockerfile
+    local commit branch base_image scratch binary archive dockerfile
     local -a inputs=(CMakeLists.txt CMakePresets.json cmake include src)
     dockerfile=ci/Dockerfile.ubuntu-22.04-release
     inputs+=("$dockerfile")
     commit=$(git rev-parse HEAD)
+    branch=$(git symbolic-ref --quiet --short HEAD || printf detached)
+    if [[ $(git rev-parse HEAD) != "$commit" ]]; then
+        printf 'HEAD changed while selecting the release source.\n' >&2
+        exit 1
+    fi
     if [[ -n $(GIT_OPTIONAL_LOCKS=0 git status --porcelain --untracked-files=all -- "${inputs[@]}") ]]; then
         printf 'Commit the release inputs before building.\n' >&2
         exit 1
@@ -23,6 +28,7 @@ build_release() (
     trap 'rm -rf -- "$scratch"' EXIT
     git archive "$commit" -- "${inputs[@]}" | docker build --pull=false \
         --platform linux/amd64 --file "$dockerfile" --target artifacts \
+        --build-arg "IQSCOPE_GIT_SHA=$commit" --build-arg "IQSCOPE_GIT_BRANCH=$branch" \
         --output "type=local,dest=$scratch/artifacts" -
 
     test -x "$scratch/artifacts/iqscope"

@@ -15,9 +15,8 @@ format-замечаний, кандидат `a30476f70bbed4ee6cb83f8bfe39dcb9a8d
 
 ## Next Action
 
-Предъявить scope/AC следующего продуктового инкремента 11.28 BuildInfo
-(Git SHA и характеристики сборки) по [сохранённому порядку](docs/history/CONTINUE.md).
-До начала реализации — Task Deduplication Gate и согласование задачи.
+Согласован первый инкремент BuildInfo по 11.28.
+[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) фиксирует scope и проверки.
 Независимая приёмка P7 остаётся отдельным открытым этапом, не подменять
 её структурными проверками. GDI CI отключён. Локальный CI выполнять через
 [Docker и act](docs/BUILD.md#ci).

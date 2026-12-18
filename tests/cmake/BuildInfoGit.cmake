@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.24)
+
+string(RANDOM LENGTH 12 suffix)
+set(root "${TEST_ROOT}/${suffix}")
+set(repo "${root}/repo")
+set(header "${root}/BuildInfoGenerated.hpp")
+file(MAKE_DIRECTORY "${repo}/src")
+file(WRITE "${repo}/CMakeLists.txt" "# fixture\n")
+file(WRITE "${repo}/src/input.cpp" "// original\n")
+
+function(git output)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${repo}"
+        -c user.name=Fixture -c user.email=fixture@example.invalid
+        -c commit.gpgsign=false -c core.hooksPath=/dev/null ${ARGN}
+        COMMAND_ERROR_IS_FATAL ANY
+        OUTPUT_VARIABLE value OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set("${output}" "${value}" PARENT_SCOPE)
+endfunction()
+
+function(generate source)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${source}" "-DOUTPUT=${header}"
+        "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" ${ARGN} -P "${GENERATOR}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+function(expect value)
+    file(READ "${header}" content)
+    string(FIND "${content}" "${value}" position)
+    if(position EQUAL -1)
+        message(FATAL_ERROR "Missing BuildInfo value: ${value}")
+    endif()
+endfunction()
+
+git(ignored init -q --initial-branch=fixture)
+git(ignored add CMakeLists.txt src/input.cpp)
+git(ignored commit -qm initial)
+git(first rev-parse HEAD)
+generate("${repo}")
+expect(".gitSha = \"${first}\"")
+string(SUBSTRING "${first}" 0 12 short)
+expect(".gitShortSha = \"${short}\"")
+expect(".gitBranch = \"fixture\"")
+expect(".gitWorktree = GitWorktree::Clean")
+
+file(SHA256 "${header}" original)
+generate("${repo}")
+file(SHA256 "${header}" repeated)
+if(NOT repeated STREQUAL original)
+    message(FATAL_ERROR "No-op regenerated the header")
+endif()
+
+file(APPEND "${repo}/src/input.cpp" "// modified\n")
+generate("${repo}")
+expect(".gitSha = \"${first}\"")
+expect(".gitWorktree = GitWorktree::Dirty")
+git(ignored commit -qam second)
+git(second rev-parse HEAD)
+generate("${repo}")
+expect(".gitSha = \"${second}\"")
+expect(".gitWorktree = GitWorktree::Clean")
+git(ignored checkout -q --detach)
+generate("${repo}")
+expect(".gitBranch = \"detached\"")
+
+set(archive "${root}/archive")
+file(MAKE_DIRECTORY "${archive}")
+file(COPY "${repo}/CMakeLists.txt" DESTINATION "${archive}")
+generate("${archive}")
+expect(".gitSha = \"unknown\"")
+expect(".gitBranch = \"unknown\"")
+expect(".gitWorktree = GitWorktree::Unknown")
+generate("${archive}" "-DARCHIVE_SHA=${second}" "-DARCHIVE_BRANCH=fixture")
+expect(".gitSha = \"${second}\"")
+expect(".gitBranch = \"fixture\"")
+expect(".gitWorktree = GitWorktree::Clean")
+file(REMOVE_RECURSE "${root}")

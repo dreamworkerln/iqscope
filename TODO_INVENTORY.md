@@ -6,7 +6,7 @@ Do not edit generated rows or infer permission from READY.
 
 ## Agreed Next-Action Order
 
-Активных TODO нет. TODO_001 закрыт; следующий продуктовый пункт — BuildInfo после согласования scope/AC. Последующий порядок сохранён в [плане](docs/history/CONTINUE.md).
+[TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) — согласованный инкремент BuildInfo. TODO_001 закрыт. Остальной порядок в [плане](docs/history/CONTINUE.md).
 
 ## Generated Task Inventory
 
@@ -14,4 +14,5 @@ Do not edit generated rows or infer permission from READY.
 | ID | Title | Design | Execution | Verification | Scheduling |
 | --- | --- | --- | --- | --- | --- |
 | [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) | Разбор CI FAIL ResourceBudget | ACCEPTED | CLOSED | PASS | — |
+| [TODO_002](todos/TODO_002_BUILD_INFO/TODO.md) | BuildInfo: происхождение сборки | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->
