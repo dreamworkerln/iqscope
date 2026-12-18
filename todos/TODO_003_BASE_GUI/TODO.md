@@ -47,16 +47,29 @@
 
 ## Согласованные метрики
 
-- [ADR-048](../../docs/adr/ADR-048-performance.md) — FPS и время кадра,
-  FFT/s, пропускная способность IQ, использование и лимиты CPU/GPU-кэшей,
-  доля попаданий, загрузка workers и динамика счётчиков.
-- [Диагностика Cache/Scheduler](../../docs/architecture/contracts/CACHE_SCHEDULER.md#утверждённые-диагностические-метрики-дополнение-adr-048) —
-  детализация учёта управляемой памяти, кэшей, рабочих буферов и резервов,
-  память процесса (RSS, peak RSS, anonymous/file RSS, PSS, swap и virtual size)
-  и виртуальный объём отображённых IQ-файлов.
-- [Дополнительная диагностика ROI-workflow](../../docs/architecture/contracts/ROI_WORKFLOW.md#дополнительная-диагностика-вопросов-15-утверждено) —
-  общая панель для диагностики планировщика, запросов и дедупликации,
-  prefetch/LOD, ROI/Export/DSP, завершения и профилирования синхронизации.
+Указатель по подсистемам. Точные перечни, формулы и условия доступности
+заданы в связанных разделах.
+
+| Подсистема | Что измеряем | Согласованный раздел |
+| --- | --- | --- |
+| Отрисовка и обработка IQ | FPS, время кадра, FFT/s, пропускная способность IQ | [ADR-048](../../docs/adr/ADR-048-performance.md) |
+| Память процесса и учёт ресурсов | RSS/peak, anonymous/file RSS, PSS, swap, виртуальный размер и mapped IQ. Managed RAM, GPU Cache, рабочие буферы, резервы, pinned и retired | [Метрики памяти](../../docs/architecture/contracts/CACHE_SCHEDULER.md#утверждённые-диагностические-метрики-дополнение-adr-048) |
+| ResourceBudget | Пиковый расход, доступный бюджет, допуски и отказы, ожидание памяти, превышение лимита и изменения бюджета | [Дополнительная диагностика, вопрос 4](../../docs/architecture/contracts/ROI_WORKFLOW.md#дополнительная-диагностика-вопросов-15-утверждено) |
+| Кэш и тайлы | Попадания, инвалидация, замены хвостовых тайлов, геометрия тайлов, lease, вытеснение и фактическое освобождение ресурсов | [Дополнительная диагностика, вопросы 2, 3 и 5](../../docs/architecture/contracts/ROI_WORKFLOW.md#дополнительная-диагностика-вопросов-15-утверждено) |
+| Worker pool и FFT-контексты | Занятость воркеров, очередь и ожидание памяти, активные FFT-контексты, переиспользование, FFTW plans и рабочая память | [Worker Statistics, §6.8](../../docs/architecture/contracts/CACHE_SCHEDULER.md#worker-statistics-утверждён-пункт-68) |
+| Планировщик | Очереди по приоритетам, причины ожидания, длительность ожидания и выполнения, исходы задач | [Scheduler Statistics, §7.9](../../docs/architecture/contracts/CACHE_SCHEDULER.md#scheduler-statistics-утверждён-пункт-79) |
+| Запросы и дедупликация | Запросы и физические jobs, cache hit rate, объединение запросов, подписки, stale results и задержка отмены | [Request & Deduplication Statistics, §8.12](../../docs/architecture/contracts/CACHE_SCHEDULER.md#request-deduplication-statistics-утверждён-пункт-812) |
+| Prefetch и LOD | Полезные и невостребованные prefetch-тайлы, отмены, паузы, расход по уровням LOD, покрытие preview и задержки preview/exact | [Prefetch & LOD Statistics, §9.13](../../docs/architecture/contracts/CACHE_SCHEDULER.md#prefetch-lod-statistics-утверждён-пункт-913) |
+| IQ-источники и ROI | Открытые источники, активные views и читатели, доступность источников, нарушения границ, несовпадения ревизий, объём чтения через ROI | [Source & ROI Statistics, §2.12](../../docs/architecture/contracts/ROI_CONTRACTS.md#roi-2-iqsourceview) |
+| Экспорт | Скорость и объём экспорта, RAM, статусы задач, ошибки I/O и метаданных, длительность блока, отмены и завершения | [Export Statistics, §3.14](../../docs/architecture/contracts/ROI_CONTRACTS.md#roi-3-материализация-и-provenance-mvp) |
+| DSP-преобразования, вторая очередь | Пропускная способность, входные и выходные отсчёты, рабочая память, исходы, ошибки и задержки блоков | [DSP Processing Statistics, §4.12](../../docs/architecture/contracts/ROI_CONTRACTS.md#roi-4-dsp-преобразования-вторая-очередь) |
+| Жизненный цикл и завершение | Фазы shutdown, задержки отмены, оставшиеся jobs, источники, FFT-контексты, lease, ресурсы и ошибки освобождения | [Shutdown & Lifecycle Statistics, §10.14](../../docs/architecture/contracts/ROI_WORKFLOW.md#1014-shutdown-lifecycle-statistics) |
+| Синхронизация, режим Profiling | Распределения времени ожидания и удержания блокировок в Cache, ожидание в ResourceBudget и Scheduler | [Synchronization Profiling](../../docs/architecture/contracts/ROI_WORKFLOW.md#дополнительная-диагностика-вопросов-15-утверждено) |
+
+Режимы Normal, Diagnostic и Profiling используют общие источники
+показателей. Детализация и история зависят от режима согласно
+[ADR-048](../../docs/adr/ADR-048-performance.md) и
+[общим правилам диагностики](../../docs/architecture/contracts/ROI_WORKFLOW.md#дополнительная-диагностика-вопросов-15-утверждено).
 
 Первый рабочий экран может использовать уже доступные поля
 [ProcessMemoryStats](../../include/iqscope/resources/ProcessMemoryStats.hpp).
