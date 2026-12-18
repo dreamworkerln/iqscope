@@ -73,9 +73,10 @@ Help → Benchmark, профили и отчёт согласно 11.28.
 
 ### Implementation scope
 
-Help → Benchmark… открывает немодальное окно с выбором профиля и
-доступностью сценариев. Run выключена. Запуск измерений и создание
-отчётов появятся после подключения BenchmarkRunner и сценариев.
+Help → Benchmark… выполняет Quick ResourceBudget reserve/release в фоне
+с прогрессом и отменой. Сохраняет JSON, HTML, краткий журнал и ZIP рядом
+с каталогом запуска. FFT/STFT, измерение конкуренции и профили
+Standard / Extended ожидают реализации.
 
 ### Architecture references
 
@@ -83,6 +84,8 @@ Help → Benchmark… открывает немодальное окно с вы
 | --- | --- |
 | Specification | [Контракт 11.28](../contracts/SELF_BENCHMARK.md) |
 | Source | [Диалог Benchmark](../../../src/app/BenchmarkDialog.cpp) |
+| Source | [BenchmarkRunner](../../../src/app/BenchmarkRunner.cpp) |
+| Source | [Локальный отчёт](../../../src/app/BenchmarkReport.cpp) |
 | Tests | None: отдельные тесты этого компонента ещё не добавлены |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Профилирование](../../adr/ADR-048-performance.md) |

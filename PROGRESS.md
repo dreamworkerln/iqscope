@@ -32,12 +32,15 @@ smoke на хосте: запущено действие меню, окно на
 
 [TODO_005 — диалог Benchmark](todos/TODO_005_BENCHMARK_DIALOG/TODO.md)
 реализован. Help → Benchmark… открывает окно с профилями и списком сценариев.
-Запуск пока недоступен.
+
+[TODO_006 — BenchmarkRunner](todos/TODO_006_BENCHMARK_RUNNER/TODO.md)
+реализует первый запуск Quick ResourceBudget с отменой и локальным отчётом.
+Тесты и CI не запускались.
 
 ## Next Action
 
-Следующий инкремент по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) —
-[BenchmarkRunner и отчётность](todos/TODO_006_BENCHMARK_RUNNER/TODO.md).
+Следующие сценарии по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) —
+FFT/STFT и измерение конкуренции ResourceBudget.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

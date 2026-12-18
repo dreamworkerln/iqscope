@@ -6,15 +6,21 @@
 {
   "id": "TODO_006",
   "title": "Self Benchmark: первый запуск и отчёт",
-  "design": "DRAFT",
-  "execution": "OPEN",
+  "design": "ACCEPTED",
+  "execution": "IMPLEMENTED",
   "verification": "NOT_RUN",
   "created": "2026-12-19",
   "updated": "2026-12-19",
   "architecture_coverage": {
-    "impact": "UNASSESSED",
-    "mechanisms": [],
-    "result": "NOT_RUN"
+    "impact": "CHANGE",
+    "mechanisms": [
+      {"id": "self-benchmark", "action": "EXTEND"},
+      {"id": "resource-budget", "action": "REUSE"},
+      {"id": "build-info", "action": "REUSE"},
+      {"id": "system-info", "action": "REUSE"}
+    ],
+    "result": "NOT_RUN",
+    "assessment": "#architecture-coverage"
   }
 }
 ```
@@ -30,7 +36,7 @@
 
 - BenchmarkRunner управляет одним активным запуском вне GUI-потока.
   Диалог показывает ход выполнения и запрашивает кооперативную отмену.
-- Предлагаемый первый профиль — Quick с одним реальным сценарием
+- Первый профиль — Quick с одним реальным сценарием
   ResourceBudget reserve/release. Использовать текущий ResourceBudget
   с изолированным состоянием для измерения операций учёта. Измерять
   реальное время и число операций. FFT/STFT, измерение конкуренции и пока
@@ -57,4 +63,21 @@
 
 ## Progress
 
-Подготовлен черновик первого рабочего запуска.
+Владелец поручил подключить Quick с ResourceBudget, отменой и отчётом.
+Тесты и CI для этого изменения не запускаются.
+Реализован Quick: 4096 пар для прогрева и до 10 измеряемых серий по 300 000
+пар reserve/release, резерв 4096 байт, лимит 1 МиБ. Сценарий измеряет
+учёт ResourceBudget без выделения полезной нагрузки. В рамках отмены
+сохраняются уже измеренные пары. Результат проверки исполнения не заявлен.
+
+## Architecture Coverage
+
+Инкремент расширяет механизм [Self Benchmark](../../docs/architecture/systems/PLANNED.md#l2-self-benchmark)
+из [карты L1](../../docs/architecture/SYSTEM_MAP.md#mechanisms).
+Переиспользуются ResourceBudget для измеряемой операции, BuildInfo и
+SystemInfo для происхождения результата. Поведение задаёт
+[контракт 11.28](../../docs/architecture/contracts/SELF_BENCHMARK.md).
+
+L4: [диалог](../../src/app/BenchmarkDialog.cpp),
+[BenchmarkRunner и сценарий](../../src/app/BenchmarkRunner.cpp),
+[запись отчёта и ZIP](../../src/app/BenchmarkReport.cpp).

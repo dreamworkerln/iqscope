@@ -1,40 +1,184 @@
 #include "BenchmarkDialog.hpp"
 
+#include "BenchmarkRunner.hpp"
+
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QHeaderView>
+#include <QLabel>
+#include <QLocale>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
+#include <exception>
 
 namespace iqscope::app {
+namespace {
 
-BenchmarkDialog::BenchmarkDialog(QWidget* parent) : QDialog(parent) {
+constexpr int quickProfile = 0;
+
+QString reportRoot() {
+    const auto data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    return data.isEmpty() ? QString{} : QDir(data).filePath(QStringLiteral("benchmarks"));
+}
+
+QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files) {
+    auto message = QStringLiteral("%1 · %2 reservation/release pairs")
+                       .arg(benchmarkOutcomeName(run.outcome), QLocale().toString(run.pairs));
+    if (run.elapsedNs > 0) {
+        const auto milliseconds = static_cast<double>(run.elapsedNs) / 1.0e6;
+        message += QStringLiteral(" · %1 ms").arg(QLocale().toString(milliseconds, 'f', 1));
+    }
+    if (!run.detail.isEmpty()) {
+        message += u'\n' + run.detail;
+    }
+    if (!files.error.isEmpty()) {
+        message += QStringLiteral("\nReport saving error: %1").arg(files.error);
+    }
+    return message;
+}
+
+} // namespace
+
+BenchmarkDialog::BenchmarkDialog(QWidget* parent)
+    : QDialog(parent), profile_(new QComboBox(this)), scenarios_(new QTreeWidget(this)),
+      progress_(new QProgressBar(this)), status_(new QLabel(this)), paths_(new QLabel(this)) {
     setWindowTitle(QStringLiteral("Benchmark"));
-    resize(460, 300);
+    resize(620, 370);
+    worker_.setMaxThreadCount(1);
 
     auto* layout = new QVBoxLayout(this);
     auto* profiles = new QFormLayout;
-    auto* profile = new QComboBox(this);
-    profile->addItems({QStringLiteral("Quick"), QStringLiteral("Standard"), QStringLiteral("Extended")});
-    profiles->addRow(QStringLiteral("&Profile:"), profile);
+    profile_->addItems({QStringLiteral("Quick"), QStringLiteral("Standard"), QStringLiteral("Extended")});
+    profiles->addRow(QStringLiteral("&Profile:"), profile_);
     layout->addLayout(profiles);
 
-    auto* scenarios = new QTreeWidget(this);
-    scenarios->setHeaderLabels({QStringLiteral("Scenario"), QStringLiteral("Availability")});
-    scenarios->setRootIsDecorated(false);
-    scenarios->setSelectionMode(QAbstractItemView::NoSelection);
-    scenarios->header()->setSectionResizeMode(QHeaderView::Stretch);
-    const auto unavailable = QStringLiteral("Not supported");
-    new QTreeWidgetItem(scenarios, {QStringLiteral("FFT/STFT"), unavailable});
-    new QTreeWidgetItem(scenarios, {QStringLiteral("ResourceBudget"), unavailable});
-    layout->addWidget(scenarios);
+    scenarios_->setHeaderLabels({QStringLiteral("Scenario"), QStringLiteral("Availability")});
+    scenarios_->setRootIsDecorated(false);
+    scenarios_->setSelectionMode(QAbstractItemView::NoSelection);
+    scenarios_->header()->setSectionResizeMode(QHeaderView::Stretch);
+    new QTreeWidgetItem(scenarios_, {QStringLiteral("FFT/STFT"), QStringLiteral("Not supported")});
+    resourceBudget_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget")});
+    resourceBudget_->setFlags(resourceBudget_->flags() | Qt::ItemIsUserCheckable);
+    resourceBudget_->setCheckState(0, Qt::Checked);
+    layout->addWidget(scenarios_);
+
+    progress_->setRange(0, 100);
+    progress_->hide();
+    layout->addWidget(progress_);
+    for (auto* label : {status_, paths_}) {
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        label->hide();
+        layout->addWidget(label);
+    }
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    buttons->addButton(QStringLiteral("Run"), QDialogButtonBox::ActionRole)->setEnabled(false);
+    runButton_ = buttons->addButton(QStringLiteral("Run"), QDialogButtonBox::ActionRole);
+    cancelButton_ = buttons->addButton(QStringLiteral("Cancel Run"), QDialogButtonBox::ActionRole);
+    openFolderButton_ =
+        buttons->addButton(QStringLiteral("Open Report Folder"), QDialogButtonBox::ActionRole);
+    openFolderButton_->setEnabled(false);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
+
+    connect(profile_, &QComboBox::currentIndexChanged, this, &BenchmarkDialog::updateControls);
+    connect(scenarios_, &QTreeWidget::itemChanged, this, &BenchmarkDialog::updateRunButton);
+    connect(runButton_, &QPushButton::clicked, this, &BenchmarkDialog::startRun);
+    connect(cancelButton_, &QPushButton::clicked, this, [this] {
+        stop_.request_stop();
+        cancelButton_->setEnabled(false);
+        status_->setText(QStringLiteral("Cancelling…"));
+    });
+    connect(openFolderButton_, &QPushButton::clicked, this, [this] {
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(reportDirectory_))) {
+            status_->setText(status_->text() + QStringLiteral("\nCould not open the report folder."));
+        }
+    });
+    updateControls();
+}
+
+BenchmarkDialog::~BenchmarkDialog() {
+    stop_.request_stop();
+    worker_.waitForDone();
+}
+
+void BenchmarkDialog::updateControls() {
+    const auto supported = profile_->currentIndex() == quickProfile;
+    resourceBudget_->setDisabled(!supported);
+    resourceBudget_->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
+    profile_->setEnabled(!running_);
+    scenarios_->setEnabled(!running_);
+    cancelButton_->setEnabled(running_);
+    updateRunButton();
+}
+
+void BenchmarkDialog::updateRunButton() {
+    runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile &&
+                           resourceBudget_->checkState(0) == Qt::Checked);
+}
+
+void BenchmarkDialog::startRun() {
+    if (running_ || !runButton_->isEnabled()) {
+        return;
+    }
+    running_ = true;
+    stop_ = std::stop_source{};
+    updateControls();
+    openFolderButton_->setEnabled(false);
+    paths_->hide();
+    status_->setText(QStringLiteral("Measuring ResourceBudget…"));
+    status_->show();
+    progress_->setValue(0);
+    progress_->show();
+
+    worker_.start([this, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
+                   root = reportRoot()] {
+        const auto run = runQuickResourceBudget(platform, stop, [this](int percent) {
+            QMetaObject::invokeMethod(
+                this, [this, percent] { progress_->setValue(percent); }, Qt::QueuedConnection);
+        });
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                cancelButton_->setEnabled(false);
+                status_->setText(QStringLiteral("Saving report…"));
+            },
+            Qt::QueuedConnection);
+
+        BenchmarkReportFiles files;
+        try {
+            files = saveBenchmarkReport(root, run);
+        } catch (const std::exception& error) {
+            files.error = QString::fromUtf8(error.what());
+        }
+        QMetaObject::invokeMethod(this, [this, run, files] { finishRun(run, files); }, Qt::QueuedConnection);
+    });
+}
+
+void BenchmarkDialog::finishRun(const BenchmarkRun& run, const BenchmarkReportFiles& files) {
+    running_ = false;
+    updateControls();
+    progress_->hide();
+    status_->setText(formatResult(run, files));
+    reportDirectory_ = files.directory;
+    openFolderButton_->setEnabled(!reportDirectory_.isEmpty());
+    if (!reportDirectory_.isEmpty()) {
+        auto pathText = QStringLiteral("Report folder: %1").arg(reportDirectory_);
+        if (!files.archive.isEmpty()) {
+            pathText += QStringLiteral("\nZIP: %1").arg(files.archive);
+        }
+        paths_->setText(pathText);
+        paths_->show();
+    }
 }
 
 } // namespace iqscope::app
