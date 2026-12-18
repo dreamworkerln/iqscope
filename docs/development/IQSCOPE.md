@@ -379,7 +379,7 @@ Cache/LRU/CacheLease (11.26.2) реализовать инфраструктур
 CI. Резервы выдавать до выделения, токен удерживать
 до физического освобождения payload; перенос charge через reclassify, rollback
 явный. Отдельный ProcessMemoryStats не участвует в admission. Сохранить
-порядок реализации, тесты/метрики и commit/GDI push по действующим правилам.
+порядок реализации и тесты/метрики. Сохранять этапы по [рабочему процессу IQScope](WORKFLOW_IQSCOPE.md).
 
 <a name="integrated-self-benchmark-build-provenance-1128"></a>
 
