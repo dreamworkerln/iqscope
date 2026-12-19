@@ -44,6 +44,7 @@ add_library(iqscope_core STATIC
     src/core/coordinates/FrequencyCoordinates.cpp
     src/core/coordinates/PhysicalRoi.cpp
     src/core/io/SampleBlock.cpp
+    src/core/io/IqSynthesizer.cpp
     src/core/io/RawIqFile.cpp
     src/core/io/GqrxFilename.cpp
     src/core/io/SidecarRecording.cpp

@@ -37,10 +37,12 @@ smoke на хосте: запущено действие меню, окно на
 реализует первый запуск Quick ResourceBudget с отменой и локальным отчётом.
 Тесты и CI не запускались.
 
+[Прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md)
+реализован для тона и ЛЧМ с программными настройками и выдачей блоков в память.
+
 ## Next Action
 
-Сначала подготовить [прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md).
-Затем подключить его к [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md).
+Подключить прототип к [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md).
 Измерение конкуренции ResourceBudget остаётся в [порядке 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).

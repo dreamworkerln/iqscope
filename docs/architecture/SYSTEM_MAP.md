@@ -11,6 +11,7 @@
 | spectral | FFT, STFT, Window, Spectrum, SelectionFft | Qt-free core / синхронные спектральные вычисления | Partial | [Обзор](systems/SPECTRAL.md#l2-spectral) |
 | coordinates | SampleCoordinates, TimeCoordinates, FrequencyCoordinates, PhysicalRoi | Qt-free core / координаты сигнала | Implemented | [Обзор](systems/COORDINATES.md#l2-coordinates) |
 | iq-io | RawIqFile, SampleBlock, GQRX, SyntheticIqSource | Qt-free IO / диапазонное чтение | Implemented | [Обзор](systems/IQ_IO.md#l2-iq-io) |
+| iq-synthesizer | IqSynthesizer, synthetic I/Q, tone, linear chirp | Qt-free core / программный источник отсчётов | Implemented | [Обзор](systems/IQ_SYNTHESIZER.md#l2-iq-synthesizer) |
 | sidecar | SidecarRecording, SidecarCodec, SidecarFile, RecordingMetadataStore | Qt-free модель и Qt application / метаданные записи | Implemented | [Обзор](systems/SIDECAR.md#l2-sidecar) |
 | logging | Logger, LogQueue, QtLogBridge, LoggingSettings | Qt-free core и Qt application / логирование | Implemented | [Обзор](systems/LOGGING.md#l2-logging) |
 | build-info | Version, BuildInfo, build provenance | Qt-free core / версия сборки | Implemented | [Обзор](systems/BUILD_INFO.md#l2-build-info) |

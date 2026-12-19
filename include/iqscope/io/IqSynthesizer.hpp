@@ -1,0 +1,49 @@
+#pragma once
+
+#include "iqscope/io/IIqDataSource.hpp"
+
+namespace iqscope::io {
+
+struct IqTone {
+    double frequencyHz{};
+};
+
+struct IqLinearChirp {
+    double startFrequencyHz{};
+    double endFrequencyHz{};
+};
+
+struct IqSynthesisParameters {
+    std::uint64_t sampleCount{};
+    double sampleRateHz{};
+    float amplitude{1.0F};
+    double initialPhaseRadians{};
+    std::variant<IqTone, IqLinearChirp> waveform;
+};
+
+// Finite, immutable source. The caller supplies an identity unique to the
+// source/parameter lifetime. Invalid parameters throw std::invalid_argument.
+class IqSynthesizer final : public IIqDataSource {
+  public:
+    static constexpr std::uint64_t maxSampleCount = 1ULL << 32U;
+    static constexpr std::uint64_t maxBlockSamples = 65'536;
+
+    IqSynthesizer(SourceId source, IqSynthesisParameters parameters);
+
+    [[nodiscard]] const IqSynthesisParameters& parameters() const noexcept { return parameters_; }
+    [[nodiscard]] SourceSnapshot snapshot() const override;
+
+    // Generates only the requested block. A larger read must be split by the caller.
+    [[nodiscard]] ReadResult acquireSamples(SampleRange range, std::stop_token stop = {}) const override;
+
+  private:
+    [[nodiscard]] IqSample sampleAt(std::uint64_t index) const noexcept;
+
+    SourceId source_;
+    IqSynthesisParameters parameters_;
+    long double initialPhase_{};
+    long double initialCyclesPerSample_{};
+    long double quadraticCycles_{};
+};
+
+} // namespace iqscope::io
