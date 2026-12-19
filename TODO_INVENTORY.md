@@ -10,7 +10,8 @@ Do not edit generated rows or infer permission from READY.
 [SystemInfo](todos/TODO_004_SYSTEM_INFO/TODO.md) реализован в первом объёме.
 [Диалог Benchmark](todos/TODO_005_BENCHMARK_DIALOG/TODO.md) реализован.
 [Первый BenchmarkRunner](todos/TODO_006_BENCHMARK_RUNNER/TODO.md) реализован.
-Далее по [контракту 11.28](docs/architecture/contracts/SELF_BENCHMARK.md) — [FFT/STFT](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) и измерение конкуренции ResourceBudget.
+Сначала [прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md), затем [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md).
+Измерение конкуренции ResourceBudget остаётся в [порядке 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
 
 ## Generated Task Inventory
 
@@ -25,4 +26,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_006](todos/TODO_006_BENCHMARK_RUNNER/TODO.md) | Self Benchmark: первый запуск и отчёт | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md) | Viewer: компоновка и связь приборов | DRAFT | OPEN | NOT_RUN | DEFERRED |
 | [TODO_008](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) | Self Benchmark: измерения FFT и STFT | DRAFT | OPEN | NOT_RUN | READY |
+| [TODO_009](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) | Прототип I/Q-синтезатора | DRAFT | OPEN | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

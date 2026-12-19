@@ -614,7 +614,7 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
   эталоны, большие файлы и регрессионные тесты.
 - [ ] Настроить тестовые targets и регистрацию в CTest; отдельные GUI и
   performance tests, sanitizer builds, coverage и статический анализ.
-- [ ] Добавить генератор синтетических IQ и независимые NumPy/SciPy эталоны.
+- [ ] Добавить [прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) и независимые NumPy/SciPy эталоны.
 - [ ] Покрыть IO/mmap и адресацию за 4 ГиБ, Coordinates, FFT, LOD/cache,
   Waveform, Measurements, concurrency, GUI/OpenGL и shutdown.
 - [ ] Организовать большие fixtures вне Git, отделить sparse адресационные
