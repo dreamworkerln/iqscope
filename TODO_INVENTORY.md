@@ -13,7 +13,8 @@ Do not edit generated rows or infer permission from READY.
 [Прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) реализован.
 [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) подключён в Quick.
 [ResourceBudget Contention](todos/TODO_010_BENCHMARK_RESOURCE_CONTENTION/TODO.md) реализован.
-Следующий инкремент — Typed Cache / LRU / CacheLease.
+[Typed Cache / LRU / CacheLease](todos/TODO_011_TYPED_CACHE/TODO.md) реализован.
+Далее — ключи STFT, геометрия тайлов и обработка ревизий.
 
 ## Generated Task Inventory
 
@@ -30,4 +31,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_008](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) | Self Benchmark: измерения FFT и STFT | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_009](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) | Прототип I/Q-синтезатора | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_010](todos/TODO_010_BENCHMARK_RESOURCE_CONTENTION/TODO.md) | Self Benchmark: конкуренция ResourceBudget | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_011](todos/TODO_011_TYPED_CACHE/TODO.md) | Typed Cache, LRU и CacheLease | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

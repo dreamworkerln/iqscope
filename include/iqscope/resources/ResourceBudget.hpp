@@ -124,6 +124,9 @@ class ResourceBudget {
     ResourceBudget& operator=(const ResourceBudget&) = delete;
 
     [[nodiscard]] ReservationResult tryReserve(ReservationRequest request);
+    [[nodiscard]] bool owns(const MemoryReservation& reservation) const noexcept {
+        return state_ == reservation.state_;
+    }
     void setLimit(std::size_t bytes);
     // Blocking snapshot for non-GUI callers. GUI can skip a contended sample.
     [[nodiscard]] BudgetSnapshot snapshot() const;

@@ -33,6 +33,9 @@ class BenchmarkDialog final : public QDialog {
     QTreeWidgetItem* resourceBudget_;
     QTreeWidgetItem* spectral_;
     QTreeWidgetItem* contention_;
+    QTreeWidgetItem* cache_;
+    QTreeWidgetItem* iqIo_;
+    QTreeWidgetItem* gui_;
     QPushButton* selectAllButton_;
     QPushButton* clearSelectionButton_;
     QPushButton* runButton_;

@@ -78,7 +78,10 @@ ResourceBudget и FFT/STFT в фоне с прогрессом и отменой
 HTML, краткий журнал и ZIP рядом с каталогом запуска. FFT измеряется
 отдельно от подготовки входа, STFT включает чтение синтетического ЛЧМ
 и полный расчёт блока. Конкуренция сравнивает 1, 2 и 4 потока на
-одном бюджете. Профили Standard / Extended ожидают реализации.
+одном бюджете. Quick также измеряет acquire/publish/eviction кэша,
+mmap и декодирование IQ во временном файле с прогретым кэшем ОС,
+а также задержку обмена с Qt event loop. Профили Standard / Extended
+ожидают реализации.
 
 ### Architecture references
 
@@ -88,6 +91,7 @@ HTML, краткий журнал и ZIP рядом с каталогом зап
 | Source | [Диалог Benchmark](../../../src/app/BenchmarkDialog.cpp) |
 | Source | [BenchmarkRunner](../../../src/app/BenchmarkRunner.cpp) |
 | Source | [Сценарии FFT/STFT](../../../src/app/BenchmarkSpectral.cpp) |
+| Source | [Cache, IQ I/O и Qt event loop](../../../src/app/BenchmarkCore.cpp) |
 | Source | [Конкуренция ResourceBudget](../../../src/app/BenchmarkContention.cpp) |
 | Source | [Локальный отчёт](../../../src/app/BenchmarkReport.cpp) |
 | Tests | None: отдельные тесты этого компонента ещё не добавлены |
@@ -97,7 +101,7 @@ HTML, краткий журнал и ZIP рядом с каталогом зап
 ## L2 typed-cache
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Partial
 - Verification: Not tested
 - Scope: Типизированные записи, поиск, вытеснение, pinning и lease.
 
@@ -111,19 +115,31 @@ HTML, краткий журнал и ZIP рядом с каталогом зап
 
 ### Interfaces
 
-Типизированные ключи, lookup/acquire и CacheLease согласно Q1–Q9.
+TypedCache<Key, Value>, CachePayload<Value> и CacheLease<Value>. Поиск возвращает неизменяемый lease, публикация принимает заранее полученный резерв.
 
 ### Reuse / extension points
 
 Резервы проводить через ResourceBudget; расчёты FFT/STFT переиспользовать отдельно.
+
+### Implementation scope
+
+Кэш использует общий ResourceBudget и отдельный лимит активных и retired
+результатов. При успешной публикации владелец передаёт полезные данные и
+их исходный резерв. Резерв должен учитывать фактическую ёмкость payload
+и применимую оценку метаданных. Повторный ключ отклоняется, замена проверяет
+lease текущей версии. Инвалидация исключает старую версию из поиска,
+сохраняя действующие lease. LRU пропускает закреплённые элементы.
+Вытеснение убирает владение под mutex и уничтожает payload после его
+освобождения. Ключи и геометрия тайлов STFT подключаются следующим этапом.
 
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Типизированный кэш и Scheduler](../contracts/CACHE_SCHEDULER.md) |
-| Source | None: реализация в данном scope ещё не начата |
-| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Source | [TypedCache](../../../include/iqscope/cache/TypedCache.hpp) |
+| Source | [CacheLease](../../../include/iqscope/cache/CacheLease.hpp) |
+| Tests | [Инварианты кэша](../../../tests/unit/cache/TypedCacheTest.cpp) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Вытеснение](../../adr/ADR-014-cache-eviction.md) |
 

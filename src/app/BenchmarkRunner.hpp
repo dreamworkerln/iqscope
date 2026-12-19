@@ -7,17 +7,22 @@
 #include <QString>
 #include <array>
 #include <functional>
+#include <optional>
 #include <stop_token>
 
 namespace iqscope::app {
 
 enum class BenchmarkOutcome { Completed, Cancelled, Failed };
 enum class SpectralOperation { Fft, Stft };
+enum class CoreOperation { CacheAcquire, CachePublish, CacheEvict, IqSequential, IqRandom, GuiRoundTrip };
 
 struct BenchmarkSelection {
     bool resourceBudget;
     bool spectral;
     bool contention;
+    bool cache;
+    bool iqIo;
+    bool gui;
 };
 
 struct BenchmarkBatch {
@@ -47,6 +52,21 @@ struct BenchmarkContentionCase {
     qint64 rejected = 0;
 };
 
+struct BenchmarkCoreCase {
+    CoreOperation operation;
+    BenchmarkMeasurements measurements;
+    QString filesystem;
+    double sampleSum = 0;
+};
+
+using BenchmarkRoundTrip = std::function<std::optional<qint64>(std::stop_token)>;
+
+struct BenchmarkInputs {
+    QString platform;
+    QString reportRoot;
+    BenchmarkRoundTrip guiRoundTrip;
+};
+
 struct BenchmarkRun {
     QString id;
     QDateTime started;
@@ -58,6 +78,7 @@ struct BenchmarkRun {
     BenchmarkMeasurements resourceBudget;
     QList<BenchmarkSpectralCase> spectral;
     QList<BenchmarkContentionCase> contention;
+    QList<BenchmarkCoreCase> core;
 };
 
 struct BenchmarkReportFiles {
@@ -93,16 +114,30 @@ inline constexpr double quickFftToneHz = 6000.0;
 inline constexpr double quickStftStartHz = -12'000.0;
 inline constexpr double quickStftEndHz = 12'000.0;
 
+inline constexpr int quickCacheEntries = 64;
+inline constexpr int quickCachePayloadBytes = 4096;
+inline constexpr int quickCacheBatches = 6;
+inline constexpr int quickCacheAcquiresPerBatch = 64'000;
+inline constexpr int quickIqBlockSamples = 8192;
+inline constexpr int quickIqBlocks = 128;
+inline constexpr int quickIqPasses = 4;
+inline constexpr double quickIqToneHz = 6000.0;
+inline constexpr int quickGuiRoundTrips = 32;
+
 using BenchmarkProgress = std::function<void(int)>;
 
 // Call from one background worker. Progress reports measured work only.
-[[nodiscard]] BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform,
+[[nodiscard]] BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInputs& inputs,
                                              std::stop_token stop, const BenchmarkProgress& progress);
 void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, std::stop_token stop,
                           const BenchmarkProgress& progress);
 
 void measureQuickContention(QList<BenchmarkContentionCase>& cases, std::stop_token stop,
                             const BenchmarkProgress& progress);
+
+void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& inputs, std::stop_token stop,
+                      const BenchmarkProgress& progress);
+[[nodiscard]] QString coreOperationName(CoreOperation operation);
 
 [[nodiscard]] QString benchmarkOutcomeName(BenchmarkOutcome outcome);
 [[nodiscard]] BenchmarkReportFiles saveBenchmarkReport(const QString& root, const BenchmarkRun& run);

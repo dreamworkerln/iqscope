@@ -64,6 +64,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/BenchmarkRunner.cpp
         src/app/BenchmarkSpectral.cpp
         src/app/BenchmarkContention.cpp
+        src/app/BenchmarkCore.cpp
         src/app/BenchmarkReport.cpp
         src/app/PerformanceMonitorDock.cpp
         src/app/SystemInfo.cpp
@@ -112,6 +113,7 @@ if(BUILD_TESTING)
     add_executable(iqscope_tests
         tests/unit/BuildSmokeTest.cpp
         tests/unit/resources/ResourceBudgetTest.cpp
+        tests/unit/cache/TypedCacheTest.cpp
         tests/unit/resources/ProcessMemoryStatsTest.cpp
         tests/unit/fft/FftContextTest.cpp
         tests/unit/fft/WindowTest.cpp

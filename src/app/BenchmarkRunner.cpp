@@ -82,8 +82,8 @@ void BenchmarkMeasurements::add(BenchmarkBatch batch) {
     }
 }
 
-BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, std::stop_token stop,
-                               const BenchmarkProgress& progress) {
+BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInputs& inputs,
+                               std::stop_token stop, const BenchmarkProgress& progress) {
     BenchmarkRun run;
     run.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     run.started = QDateTime::currentDateTimeUtc();
@@ -101,6 +101,19 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
         }
     }
 
+    if (selected.cache) {
+        run.core.append(BenchmarkCoreCase{CoreOperation::CacheAcquire, {}, {}});
+        run.core.append(BenchmarkCoreCase{CoreOperation::CachePublish, {}, {}});
+        run.core.append(BenchmarkCoreCase{CoreOperation::CacheEvict, {}, {}});
+    }
+    if (selected.iqIo) {
+        run.core.append(BenchmarkCoreCase{CoreOperation::IqSequential, {}, {}});
+        run.core.append(BenchmarkCoreCase{CoreOperation::IqRandom, {}, {}});
+    }
+    if (selected.gui) {
+        run.core.append(BenchmarkCoreCase{CoreOperation::GuiRoundTrip, {}, {}});
+    }
+
     auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
     const auto publishProgress = [&](int percent) {
         const auto now = Clock::now();
@@ -110,7 +123,7 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
         }
     };
     const auto suiteCount = static_cast<int>(selected.resourceBudget) + static_cast<int>(selected.spectral) +
-                            static_cast<int>(selected.contention);
+                            static_cast<int>(selected.contention) + static_cast<int>(!run.core.isEmpty());
     int completedSuites = 0;
     const auto suiteProgress = [&](int percent) {
         publishProgress((completedSuites * 100 + percent) / suiteCount);
@@ -119,7 +132,7 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
         if (suiteCount == 0) {
             throw std::invalid_argument("No Quick benchmark scenario selected.");
         }
-        run.system = readSystemInfo(std::move(platform));
+        run.system = readSystemInfo(inputs.platform);
         if (selected.resourceBudget && !stop.stop_requested()) {
             measureBudget(run.resourceBudget, stop, suiteProgress);
             ++completedSuites;
@@ -130,6 +143,10 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
         }
         if (selected.contention && !stop.stop_requested()) {
             measureQuickContention(run.contention, stop, suiteProgress);
+            ++completedSuites;
+        }
+        if (!run.core.isEmpty() && !stop.stop_requested()) {
+            measureQuickCore(run.core, inputs, stop, suiteProgress);
         }
         run.outcome = stop.stop_requested() ? BenchmarkOutcome::Cancelled : BenchmarkOutcome::Completed;
     } catch (const std::exception& error) {

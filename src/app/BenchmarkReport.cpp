@@ -225,8 +225,63 @@ QJsonObject contentionScenario(const BenchmarkContentionCase& contention) {
     };
 }
 
+QJsonObject coreScenario(const BenchmarkCoreCase& core) {
+    QJsonObject workload{
+        {QStringLiteral("scenario"), coreOperationName(core.operation)},
+        {QStringLiteral("scenario_version"), 1},
+    };
+    QString unit;
+    switch (core.operation) {
+    case CoreOperation::CacheAcquire:
+    case CoreOperation::CachePublish:
+    case CoreOperation::CacheEvict:
+        unit = QStringLiteral("operation");
+        workload.insert(QStringLiteral("entries"), quickCacheEntries);
+        workload.insert(QStringLiteral("payload_bytes"), quickCachePayloadBytes);
+        workload.insert(QStringLiteral("estimated_charge_bytes"), quickCachePayloadBytes + 128);
+        workload.insert(QStringLiteral("batches_planned"), quickCacheBatches);
+        workload.insert(QStringLiteral("measurement"),
+                        QStringLiteral("Production TypedCache on one worker; setup excluded"));
+        break;
+    case CoreOperation::IqSequential:
+    case CoreOperation::IqRandom:
+        unit = QStringLiteral("byte");
+        workload.insert(QStringLiteral("filesystem"), optionalValue(core.filesystem));
+        workload.insert(QStringLiteral("sample_rate_hz"), quickSampleRateHz);
+        workload.insert(QStringLiteral("tone_hz"), quickIqToneHz);
+        workload.insert(QStringLiteral("amplitude"), quickSignalAmplitude);
+        workload.insert(QStringLiteral("blocks"), quickIqBlocks);
+        workload.insert(QStringLiteral("samples_per_block"), quickIqBlockSamples);
+        workload.insert(QStringLiteral("passes_planned"), quickIqPasses);
+        workload.insert(
+            QStringLiteral("measurement"),
+            QStringLiteral("Real temporary CF32_LE file, mmap and sample decode; warmed OS page cache"));
+        if (core.operation == CoreOperation::IqRandom) {
+            workload.insert(QStringLiteral("block_order"),
+                            QStringLiteral("(i * 73 + 19) modulo block count"));
+        }
+        break;
+    case CoreOperation::GuiRoundTrip:
+        unit = QStringLiteral("round_trip");
+        workload.insert(QStringLiteral("round_trips_planned"), quickGuiRoundTrips);
+        workload.insert(QStringLiteral("measurement"),
+                        QStringLiteral("Queued worker-to-GUI event and worker notification; no rendering"));
+        break;
+    }
+    const auto countKey = unit + u's';
+    auto result = resultsJson(core.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
+    if (unit == QStringLiteral("byte") && core.measurements.operations > 0) {
+        result.insert(QStringLiteral("sum_iq_power"), core.sampleSum);
+    }
+    return {
+        {QStringLiteral("workload"), workload},
+        {QStringLiteral("result"), result},
+        {QStringLiteral("samples"), samplesJson(core.measurements, countKey)},
+    };
+}
+
 QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
-    const auto usesScenarioArray = run.selected.spectral || run.selected.contention;
+    const auto usesScenarioArray = run.selected.spectral || run.selected.contention || !run.core.isEmpty();
     QJsonObject report{
         {QStringLiteral("schema_version"), usesScenarioArray ? 2 : 1},
         {QStringLiteral("run_id"), run.id},
@@ -249,6 +304,9 @@ QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
         }
         for (const auto& contention : run.contention) {
             scenarios.append(contentionScenario(contention));
+        }
+        for (const auto& core : run.core) {
+            scenarios.append(coreScenario(core));
         }
         report.insert(QStringLiteral("scenarios"), scenarios);
     } else {
@@ -310,6 +368,10 @@ ReportFiles reportContents(const BenchmarkRun& run, const BuildInfo& build) {
         log += QStringLiteral("ResourceBudget contention, %1 workers: %2 granted, %3 deferred, %4 rejected\n")
                    .arg(QString::number(contention.workers), QString::number(contention.granted),
                         QString::number(contention.deferred), QString::number(contention.rejected));
+    }
+    for (const auto& core : run.core) {
+        log += QStringLiteral("%1: %2 completed units\n")
+                   .arg(coreOperationName(core.operation), QString::number(core.measurements.operations));
     }
     if (!run.detail.isEmpty()) {
         log += run.detail + u'\n';

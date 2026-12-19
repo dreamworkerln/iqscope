@@ -19,7 +19,11 @@
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <chrono>
 #include <exception>
+#include <memory>
+#include <semaphore>
+#include <stdexcept>
 
 namespace iqscope::app {
 namespace {
@@ -59,6 +63,50 @@ QString formatContentionResult(const BenchmarkContentionCase& contention) {
              locale.toString(contention.deferred));
 }
 
+QString formatCoreResult(const BenchmarkCoreCase& core) {
+    const auto name = coreOperationName(core.operation);
+    if (core.measurements.elapsedNs <= 0) {
+        return name + QStringLiteral(" · no completed measurements");
+    }
+    const QLocale locale;
+    if (core.operation == CoreOperation::GuiRoundTrip) {
+        const auto meanMs = static_cast<double>(core.measurements.elapsedNs) /
+                            (1.0e6 * static_cast<double>(core.measurements.operations));
+        return QStringLiteral("%1 · %2 ms mean").arg(name, locale.toString(meanMs, 'f', 3));
+    }
+    const auto rate = 1.0e9 * static_cast<double>(core.measurements.operations) /
+                      static_cast<double>(core.measurements.elapsedNs);
+    if (core.operation == CoreOperation::IqSequential || core.operation == CoreOperation::IqRandom) {
+        return QStringLiteral("%1 · %2 MiB/s").arg(name, locale.toString(rate / (1024.0 * 1024.0), 'f', 1));
+    }
+    return QStringLiteral("%1 · %2 operations/s").arg(name, locale.toString(rate, 'f', 1));
+}
+
+QTreeWidgetItem* addScenario(QTreeWidget* list, const QString& name) {
+    auto* item = new QTreeWidgetItem(list, {name});
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+    item->setCheckState(0, Qt::Unchecked);
+    return item;
+}
+
+std::optional<qint64> probeGui(QObject* gui, std::stop_token stop) {
+    using Clock = std::chrono::steady_clock;
+    const auto received = std::make_shared<std::binary_semaphore>(0);
+    const auto start = Clock::now();
+    if (!QMetaObject::invokeMethod(gui, [received] { received->release(); }, Qt::QueuedConnection)) {
+        throw std::runtime_error("Cannot queue the Qt event loop benchmark event.");
+    }
+    while (!stop.stop_requested()) {
+        if (received->try_acquire_for(std::chrono::milliseconds(10))) {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+        }
+        if (Clock::now() - start > std::chrono::seconds(3)) {
+            throw std::runtime_error("Qt event loop benchmark timed out.");
+        }
+    }
+    return std::nullopt;
+}
+
 QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files) {
     auto message = benchmarkOutcomeName(run.outcome);
     if (run.selected.resourceBudget) {
@@ -75,6 +123,9 @@ QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files)
     }
     for (const auto& contention : run.contention) {
         message += u'\n' + formatContentionResult(contention);
+    }
+    for (const auto& core : run.core) {
+        message += u'\n' + formatCoreResult(core);
     }
     if (!run.detail.isEmpty()) {
         message += u'\n' + run.detail;
@@ -104,15 +155,12 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     scenarios_->setRootIsDecorated(false);
     scenarios_->setSelectionMode(QAbstractItemView::NoSelection);
     scenarios_->header()->setSectionResizeMode(QHeaderView::Stretch);
-    spectral_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("FFT/STFT")});
-    spectral_->setFlags(spectral_->flags() | Qt::ItemIsUserCheckable);
-    spectral_->setCheckState(0, Qt::Unchecked);
-    resourceBudget_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget")});
-    resourceBudget_->setFlags(resourceBudget_->flags() | Qt::ItemIsUserCheckable);
-    resourceBudget_->setCheckState(0, Qt::Unchecked);
-    contention_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget Contention")});
-    contention_->setFlags(contention_->flags() | Qt::ItemIsUserCheckable);
-    contention_->setCheckState(0, Qt::Unchecked);
+    spectral_ = addScenario(scenarios_, QStringLiteral("FFT/STFT"));
+    resourceBudget_ = addScenario(scenarios_, QStringLiteral("ResourceBudget"));
+    contention_ = addScenario(scenarios_, QStringLiteral("ResourceBudget Contention"));
+    cache_ = addScenario(scenarios_, QStringLiteral("Cache/LRU"));
+    iqIo_ = addScenario(scenarios_, QStringLiteral("IQ File I/O"));
+    gui_ = addScenario(scenarios_, QStringLiteral("Qt Event Loop"));
     layout->addWidget(scenarios_);
 
     auto* selection = new QHBoxLayout;
@@ -169,7 +217,7 @@ BenchmarkDialog::~BenchmarkDialog() {
 
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
-    for (auto* suite : {spectral_, resourceBudget_, contention_}) {
+    for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_}) {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
@@ -182,9 +230,13 @@ void BenchmarkDialog::updateControls() {
 }
 
 void BenchmarkDialog::updateRunButton() {
-    const auto selected = resourceBudget_->checkState(0) == Qt::Checked ||
-                          spectral_->checkState(0) == Qt::Checked ||
-                          contention_->checkState(0) == Qt::Checked;
+    bool selected = false;
+    for (int i = 0; i < scenarios_->topLevelItemCount(); ++i) {
+        if (scenarios_->topLevelItem(i)->checkState(0) == Qt::Checked) {
+            selected = true;
+            break;
+        }
+    }
     runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile && selected);
 }
 
@@ -217,10 +269,18 @@ void BenchmarkDialog::startRun() {
         .resourceBudget = resourceBudget_->checkState(0) == Qt::Checked,
         .spectral = spectral_->checkState(0) == Qt::Checked,
         .contention = contention_->checkState(0) == Qt::Checked,
+        .cache = cache_->checkState(0) == Qt::Checked,
+        .iqIo = iqIo_->checkState(0) == Qt::Checked,
+        .gui = gui_->checkState(0) == Qt::Checked,
     };
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {
-        const auto run = runQuickBenchmark(selected, platform, stop, [this](int percent) {
+        const BenchmarkInputs inputs{
+            .platform = platform,
+            .reportRoot = root,
+            .guiRoundTrip = [this](std::stop_token token) { return probeGui(this, token); },
+        };
+        const auto run = runQuickBenchmark(selected, inputs, stop, [this](int percent) {
             QMetaObject::invokeMethod(
                 this, [this, percent] { progress_->setValue(percent); }, Qt::QueuedConnection);
         });
