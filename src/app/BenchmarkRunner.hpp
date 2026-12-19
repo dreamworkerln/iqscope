@@ -1,6 +1,9 @@
 #pragma once
 
+#include "StftPrefetch.hpp"
 #include "SystemInfo.hpp"
+
+#include <mutex>
 
 #include <QDateTime>
 #include <QList>
@@ -82,10 +85,22 @@ struct BenchmarkCoreCase {
 
 using BenchmarkRoundTrip = std::function<std::optional<qint64>(std::stop_token)>;
 
+struct BenchmarkDiagnostics {
+    std::mutex mutex;
+    bool running{};
+    std::optional<SchedulerSnapshot> scheduler;
+    std::optional<StftPrefetchSnapshot> prefetch;
+    std::optional<BenchmarkBatch> exact;
+    std::optional<BenchmarkBatch> preview;
+    qint64 observedFrames{};
+    qint64 availableFrames{};
+};
+
 struct BenchmarkInputs {
     QString platform;
     QString reportRoot;
     BenchmarkRoundTrip guiRoundTrip;
+    BenchmarkDiagnostics* diagnostics{};
 };
 
 struct BenchmarkRun {

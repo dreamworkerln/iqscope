@@ -77,6 +77,7 @@ class StftTileCache {
 
     [[nodiscard]] cache::CacheLease<StftBlock> acquire(const StftTilePlan& plan);
     [[nodiscard]] bool contains(const StftTilePlan& plan) const;
+    [[nodiscard]] cache::CacheEntryObservation observe(const StftTilePlan& plan);
     [[nodiscard]] cache::CachePublishResult
     publish(const StftTilePlan& plan, cache::CachePayload<StftBlock>& payload, bool allowEviction = true);
 

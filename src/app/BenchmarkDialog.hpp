@@ -14,11 +14,12 @@ class QTreeWidgetItem;
 namespace iqscope::app {
 
 struct BenchmarkRun;
+struct BenchmarkDiagnostics;
 struct BenchmarkReportFiles;
 
 class BenchmarkDialog final : public QDialog {
   public:
-    explicit BenchmarkDialog(QWidget* parent);
+    explicit BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnostics);
     ~BenchmarkDialog() override;
 
   private:
@@ -28,6 +29,7 @@ class BenchmarkDialog final : public QDialog {
     void startRun();
     void finishRun(const BenchmarkRun& run, const BenchmarkReportFiles& files);
 
+    BenchmarkDiagnostics& diagnostics_;
     QComboBox* profile_;
     QTreeWidget* scenarios_;
     QTreeWidgetItem* resourceBudget_;

@@ -1,6 +1,7 @@
 #include "iqscope/Version.hpp"
 
 #include "BenchmarkDialog.hpp"
+#include "BenchmarkRunner.hpp"
 #include "LoggingSettings.hpp"
 #include "PerformanceMonitorDock.hpp"
 #include "QtLogBridge.hpp"
@@ -159,16 +160,17 @@ int main(int argc, char* argv[]) {
     const auto version = iqscope::version();
     app.setApplicationVersion(QString::fromLatin1(version.data(), static_cast<qsizetype>(version.size())));
 
+    iqscope::app::BenchmarkDiagnostics diagnostics;
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("IQScope"));
-    auto* monitor = new iqscope::app::PerformanceMonitorDock(&window);
+    auto* monitor = new iqscope::app::PerformanceMonitorDock(&window, diagnostics);
     window.addDockWidget(Qt::RightDockWidgetArea, monitor);
     monitor->hide();
     auto* view = window.menuBar()->addMenu(QStringLiteral("&View"));
     view->addAction(monitor->toggleViewAction());
 
     auto* help = window.menuBar()->addMenu(QStringLiteral("&Help"));
-    auto* benchmark = new iqscope::app::BenchmarkDialog(&window);
+    auto* benchmark = new iqscope::app::BenchmarkDialog(&window, diagnostics);
     auto* showBenchmark = help->addAction(QStringLiteral("&Benchmark…"));
     QObject::connect(showBenchmark, &QAction::triggered, benchmark, [benchmark] {
         benchmark->show();

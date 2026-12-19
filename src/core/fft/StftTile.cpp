@@ -211,6 +211,15 @@ bool StftTileCache::contains(const StftTilePlan& plan) const {
     });
 }
 
+cache::CacheEntryObservation StftTileCache::observe(const StftTilePlan& plan) {
+    const std::scoped_lock lock(revisionsMutex_);
+    if (!hasRevision(plan.key())) {
+        return {};
+    }
+    return tiles_.observe(
+        plan.key(), [&](const auto& value) { return value.metadata().frames == plan.request().frames; });
+}
+
 cache::CachePublishResult StftTileCache::publish(const StftTilePlan& plan,
                                                  cache::CachePayload<StftBlock>& payload,
                                                  bool allowEviction) {

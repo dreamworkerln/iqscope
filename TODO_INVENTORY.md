@@ -17,7 +17,8 @@ Do not edit generated rows or infer permission from READY.
 [STFT-тайлы, пул FFT и TaskScheduler](todos/TODO_012_STFT_TILE_SCHEDULING/TODO.md) реализованы.
 [InFlightRegistry и подписки STFT](todos/TODO_013_STFT_INFLIGHT/TODO.md) реализованы.
 [STFT prefetch и LOD](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md) доступны в pipeline и Quick.
-Далее — интеграция, диагностика и завершение фоновых задач.
+[Диагностика STFT](todos/TODO_015_STFT_MONITOR/TODO.md) доступна в Performance Monitor.
+Далее — интеграция и завершение фоновых задач.
 
 ## Generated Task Inventory
 
@@ -38,4 +39,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_012](todos/TODO_012_STFT_TILE_SCHEDULING/TODO.md) | STFT-тайлы, пул FFT и TaskScheduler | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_013](todos/TODO_013_STFT_INFLIGHT/TODO.md) | InFlightRegistry и подписки STFT | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_014](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md) | STFT prefetch и прогрессивный LOD | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_015](todos/TODO_015_STFT_MONITOR/TODO.md) | Диагностика STFT в Performance Monitor | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

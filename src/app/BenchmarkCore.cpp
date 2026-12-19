@@ -205,11 +205,22 @@ void measureIqCase(BenchmarkCoreCase& result, IqFixture& fixture, std::stop_toke
     }
 }
 
-qint64 awaitTileRequests(std::vector<StftRequestHandle>& scheduled, std::stop_token stop) {
+void publishScheduler(BenchmarkDiagnostics* diagnostics, StftTilePipeline& pipeline) {
+    if (diagnostics) {
+        auto snapshot = pipeline.scheduler().snapshot();
+        const std::scoped_lock lock(diagnostics->mutex);
+        diagnostics->scheduler = std::move(snapshot);
+    }
+}
+
+qint64 awaitTileRequests(std::vector<StftRequestHandle>& scheduled, std::stop_token stop,
+                         StftTilePipeline& pipeline, BenchmarkDiagnostics* diagnostics) {
+    publishScheduler(diagnostics, pipeline);
     qint64 completed = 0;
     for (auto& task : scheduled) {
         const auto completion = task.completion();
         while (completion.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
+            publishScheduler(diagnostics, pipeline);
             if (stop.stop_requested()) {
                 for (auto& pending : scheduled) {
                     pending.cancel();
@@ -228,12 +239,14 @@ qint64 awaitTileRequests(std::vector<StftRequestHandle>& scheduled, std::stop_to
             throw std::runtime_error("Scheduled STFT tile computation failed.");
         }
     }
+    publishScheduler(diagnostics, pipeline);
     return completed;
 }
 
 BenchmarkBatch runScheduledTiles(StftTilePipeline& pipeline,
                                  const std::shared_ptr<const io::IIqDataSource>& source,
-                                 std::uint64_t revision, std::stop_token stop) {
+                                 std::uint64_t revision, std::stop_token stop,
+                                 BenchmarkDiagnostics* diagnostics) {
     constexpr std::size_t target = quickScheduledFramesPerTile * quickScheduledFftSize * sizeof(float);
     const fft::StftTileSettings settings{quickScheduledFftSize, quickScheduledHop, fft::WindowType::Hann,
                                          fft::SpectrumQuantity::TonePower, target};
@@ -267,12 +280,12 @@ BenchmarkBatch runScheduledTiles(StftTilePipeline& pipeline,
         scheduled.push_back(std::move(submit.request));
     }
 
-    const auto completed = awaitTileRequests(scheduled, stop);
+    const auto completed = awaitTileRequests(scheduled, stop, pipeline, diagnostics);
     return {completed, elapsedNs(start)};
 }
 
-void measureScheduledTiles(BenchmarkCoreCase& result, std::stop_token stop,
-                           const BenchmarkProgress& progress) {
+void measureScheduledTiles(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress,
+                           BenchmarkDiagnostics* diagnostics) {
     resources::ResourceBudget budget(quickScheduledBudgetBytes);
     auto limits = defaultSchedulerLimits();
     limits.workers = quickScheduledWorkers;
@@ -285,9 +298,10 @@ void measureScheduledTiles(BenchmarkCoreCase& result, std::stop_token stop,
                                   .sampleRateHz = quickSampleRateHz,
                                   .amplitude = quickSignalAmplitude,
                                   .waveform = io::IqLinearChirp{quickStftStartHz, quickStftEndHz}});
-    (void)runScheduledTiles(pipeline, source, 0, stop);
+    (void)runScheduledTiles(pipeline, source, 0, stop, diagnostics);
     for (int batch = 1; batch <= quickScheduledBatches && !stop.stop_requested(); ++batch) {
-        result.measurements.add(runScheduledTiles(pipeline, source, static_cast<std::uint64_t>(batch), stop));
+        result.measurements.add(
+            runScheduledTiles(pipeline, source, static_cast<std::uint64_t>(batch), stop, diagnostics));
         progress(batch * 100 / quickScheduledBatches);
     }
 }
@@ -324,7 +338,8 @@ class GatedTone final : public io::IIqDataSource {
 };
 
 BenchmarkBatch measureDedupBatch(StftTilePipeline& pipeline, BenchmarkCoreCase& result,
-                                 std::uint64_t revision, std::stop_token stop) {
+                                 std::uint64_t revision, std::stop_token stop,
+                                 BenchmarkDiagnostics* diagnostics) {
     constexpr std::size_t target = quickScheduledFramesPerTile * quickScheduledFftSize * sizeof(float);
     const fft::StftTileSettings settings{quickScheduledFftSize, quickScheduledHop, fft::WindowType::Hann,
                                          fft::SpectrumQuantity::TonePower, target};
@@ -356,7 +371,7 @@ BenchmarkBatch measureDedupBatch(StftTilePipeline& pipeline, BenchmarkCoreCase& 
     }
 
     source->open();
-    const auto completed = awaitTileRequests(requests, stop);
+    const auto completed = awaitTileRequests(requests, stop, pipeline, diagnostics);
     const auto elapsed = elapsedNs(start);
     const auto after = pipeline.requestSnapshot();
     const auto jobs = after.newJobs - before.newJobs;
@@ -371,11 +386,13 @@ BenchmarkBatch measureDedupBatch(StftTilePipeline& pipeline, BenchmarkCoreCase& 
     return {completed, elapsed};
 }
 
-void measureDedup(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+void measureDedup(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress,
+                  BenchmarkDiagnostics* diagnostics) {
     resources::ResourceBudget budget(quickScheduledBudgetBytes);
     StftTilePipeline pipeline(budget, SchedulerLimits{.workers = 1});
     for (int batch = 1; batch <= quickDedupBatches && !stop.stop_requested(); ++batch) {
-        result.measurements.add(measureDedupBatch(pipeline, result, static_cast<std::uint64_t>(batch), stop));
+        result.measurements.add(
+            measureDedupBatch(pipeline, result, static_cast<std::uint64_t>(batch), stop, diagnostics));
         progress(batch * 100 / quickDedupBatches);
     }
 }
@@ -383,15 +400,25 @@ void measureDedup(BenchmarkCoreCase& result, std::stop_token stop, const Benchma
 BenchmarkBatch measurePrefetchBatch(StftTilePipeline& pipeline, const resources::ResourceBudget& budget,
                                     const std::shared_ptr<const io::IIqDataSource>& source,
                                     const StftPrefetchViewport& view, BenchmarkCoreCase& result,
-                                    std::stop_token stop) {
+                                    std::stop_token stop, BenchmarkDiagnostics* diagnostics) {
     using namespace std::chrono_literals;
     StftPrefetch prefetch(pipeline, budget);
     const auto started = Clock::now();
+    const auto publish = [&](StftPrefetchSnapshot snapshot) {
+        publishScheduler(diagnostics, pipeline);
+        if (diagnostics) {
+            const std::scoped_lock lock(diagnostics->mutex);
+            diagnostics->prefetch = snapshot;
+        }
+    };
     prefetch.update(source, view, 1, quickPrefetchDepth);
     auto stats = prefetch.snapshot();
     constexpr auto timeout = 5s;
     while (stats.active > 0) {
+        publish(stats);
         if (stop.stop_requested()) {
+            prefetch.clear();
+            publish(prefetch.snapshot());
             return {0, 0};
         }
         if (Clock::now() - started > timeout) {
@@ -407,14 +434,16 @@ BenchmarkBatch measurePrefetchBatch(StftTilePipeline& pipeline, const resources:
         throw std::runtime_error("STFT prefetch did not warm the expected neighbors.");
     }
     prefetch.markUsed(*neighbor);
-    result.prefetchedUsed += static_cast<qint64>(prefetch.snapshot().used);
+    stats = prefetch.snapshot();
+    publish(stats);
+    result.prefetchedUsed += static_cast<qint64>(stats.used);
     return {static_cast<qint64>(stats.completed), elapsed};
 }
 
 BenchmarkBatch measureLodBatch(StftTilePipeline& pipeline,
                                const std::shared_ptr<const io::IIqDataSource>& source,
                                const StftPrefetchViewport& view, BenchmarkCoreCase& result,
-                               std::stop_token stop) {
+                               std::stop_token stop, BenchmarkDiagnostics* diagnostics) {
     const auto plan = fft::planStftTile(source->snapshot(), view.segment, view.revision, view.settings, 0);
     if (!plan) {
         throw std::runtime_error("Benchmark input does not cover the planned STFT LOD tile.");
@@ -428,7 +457,7 @@ BenchmarkBatch measureLodBatch(StftTilePipeline& pipeline,
         throw std::runtime_error("Cannot submit the benchmark STFT LOD tile.");
     }
     requests.push_back(std::move(submission.request));
-    const auto completed = awaitTileRequests(requests, stop);
+    const auto completed = awaitTileRequests(requests, stop, pipeline, diagnostics);
     const auto elapsed = elapsedNs(started);
     if (stop.stop_requested()) {
         return {0, 0};
@@ -444,7 +473,8 @@ BenchmarkBatch measureLodBatch(StftTilePipeline& pipeline,
     return {static_cast<qint64>(tile->metadata().coverage.size()), elapsed};
 }
 
-void measurePrefetchLod(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+void measurePrefetchLod(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress,
+                        BenchmarkDiagnostics* diagnostics) {
     constexpr auto frames = quickLodRowsPerTile * (1 << quickLodLevel);
     constexpr auto samples = quickScheduledFftSize + (frames - 1) * quickScheduledHop;
     const auto source = std::make_shared<const io::IqSynthesizer>(
@@ -474,10 +504,21 @@ void measurePrefetchLod(BenchmarkCoreCase& result, std::stop_token stop, const B
         }
         const StftPrefetchViewport view{
             snapshot.segments.front().id, revision, settings, 2, 3, StftPan::Forward};
-        const auto measured = prefetch ? measurePrefetchBatch(pipeline, budget, source, view, result, stop)
-                                       : measureLodBatch(pipeline, source, view, result, stop);
+        const auto measured =
+            prefetch ? measurePrefetchBatch(pipeline, budget, source, view, result, stop, diagnostics)
+                     : measureLodBatch(pipeline, source, view, result, stop, diagnostics);
         if (measured.operations != 0) {
             result.measurements.add(measured);
+            if (diagnostics && !prefetch) {
+                const std::scoped_lock lock(diagnostics->mutex);
+                if (result.operation == CoreOperation::StftSparseLod) {
+                    diagnostics->preview = measured;
+                    diagnostics->observedFrames = result.observedFrames;
+                    diagnostics->availableFrames = result.availableFrames;
+                } else {
+                    diagnostics->exact = measured;
+                }
+            }
         }
         progress(batch * 100 / quickScheduledBatches);
     }
@@ -562,15 +603,15 @@ void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& in
             measureGui(current, inputs.guiRoundTrip, stop, caseProgress);
             break;
         case CoreOperation::ScheduledStftTiles:
-            measureScheduledTiles(current, stop, caseProgress);
+            measureScheduledTiles(current, stop, caseProgress, inputs.diagnostics);
             break;
         case CoreOperation::StftDeduplication:
-            measureDedup(current, stop, caseProgress);
+            measureDedup(current, stop, caseProgress, inputs.diagnostics);
             break;
         case CoreOperation::StftPrefetch:
         case CoreOperation::StftExactLod:
         case CoreOperation::StftSparseLod:
-            measurePrefetchLod(current, stop, caseProgress);
+            measurePrefetchLod(current, stop, caseProgress, inputs.diagnostics);
             break;
         }
     }

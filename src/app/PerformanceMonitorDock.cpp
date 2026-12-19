@@ -1,5 +1,7 @@
 #include "PerformanceMonitorDock.hpp"
 
+#include "BenchmarkRunner.hpp"
+
 #include "iqscope/resources/ProcessMemoryStats.hpp"
 
 #include <QCheckBox>
@@ -43,14 +45,35 @@ constexpr std::array otherGroups{
     MetricGroup{"Resources", "Managed RAM, reservations and worker memory"},
     MetricGroup{"Cache", "CPU and GPU budgets, hits, evictions and tiles"},
     MetricGroup{"Workers", "Worker occupancy and FFT contexts"},
-    MetricGroup{"Tasks", "Queues, requests, deduplication and cancellation"},
-    MetricGroup{"Prefetch", "Prefetch and level of detail"},
     MetricGroup{"Sources", "IQ sources, readers and ROI"},
     MetricGroup{"Export", "Export throughput, jobs and errors"},
     MetricGroup{"DSP", "DSP throughput, samples and jobs"},
     MetricGroup{"Lifecycle", "Shutdown phases and resource release"},
     MetricGroup{"Profiling", "Synchronization and lock timings"},
 };
+
+template <std::size_t N>
+QWidget* createMetricsPage(QWidget* parent, const std::array<const char*, N>& names,
+                           std::array<QLabel*, N>& values) {
+    auto* page = new QWidget(parent);
+    auto* layout = new QVBoxLayout(page);
+    auto* form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    layout->addLayout(form);
+    layout->addStretch();
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        auto* value = new QLabel(page);
+        value->setWordWrap(true);
+        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        values[index] = value;
+        form->addRow(QString::fromLatin1(names[index]), value);
+    }
+    return page;
+}
+
+QString formatMs(qint64 ns) {
+    return QLocale().toString(static_cast<double>(ns) / 1e6, 'f', 2) + QStringLiteral(" ms");
+}
 
 QString formatMemory(std::optional<std::uint64_t> bytes) {
     if (!bytes) {
@@ -61,8 +84,8 @@ QString formatMemory(std::optional<std::uint64_t> bytes) {
 
 } // namespace
 
-PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent)
-    : QDockWidget(QStringLiteral("Performance Monitor"), parent) {
+PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics)
+    : QDockWidget(QStringLiteral("Performance Monitor"), parent), diagnostics_(diagnostics) {
     setAllowedAreas(Qt::RightDockWidgetArea);
     setFeatures(DockWidgetClosable | DockWidgetMovable | DockWidgetFloatable);
 
@@ -76,6 +99,22 @@ PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent)
     layout->addWidget(tabs, 1);
 
     tabs->addTab(createMemoryPage(tabs), QStringLiteral("Memory"));
+
+    tabs->addTab(
+        createMetricsPage(tabs,
+                          std::array{"Source", "Queued P0 / P1 / P2 / P3", "Running / worker limit",
+                                     "Ready for dispatch", "Waiting for memory", "Waiting for FFT context",
+                                     "Peak queue size", "Completed / cancelled / failed"},
+                          schedulerValues_),
+        QStringLiteral("Scheduler"));
+    tabs->addTab(createMetricsPage(tabs,
+                                   std::array{"Source", "Submitted / completed", "Used / pending evaluation",
+                                              "Cancelled / dropped", "Sparse Preview coverage",
+                                              "Sparse Preview tile ready", "Exact LOD tile ready",
+                                              "Evicted before use"},
+                                   prefetchValues_),
+                 QStringLiteral("Prefetch / LOD"));
+    refreshDiagnostics();
 
     for (const auto& group : otherGroups) {
         auto* page = new QWidget(tabs);
@@ -116,6 +155,7 @@ PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent)
     timer_.setInterval(500);
     timer_.setTimerType(Qt::PreciseTimer);
     connect(&timer_, &QTimer::timeout, this, &PerformanceMonitorDock::sampleMemory);
+    connect(&timer_, &QTimer::timeout, this, &PerformanceMonitorDock::refreshDiagnostics);
 }
 
 QWidget* PerformanceMonitorDock::createMemoryPage(QWidget* parent) {
@@ -165,11 +205,85 @@ void PerformanceMonitorDock::showEvent(QShowEvent* event) {
     QDockWidget::showEvent(event);
     timer_.start();
     sampleMemory();
+    refreshDiagnostics();
 }
 
 void PerformanceMonitorDock::hideEvent(QHideEvent* event) {
     timer_.stop();
     QDockWidget::hideEvent(event);
+}
+
+void PerformanceMonitorDock::refreshDiagnostics() {
+    std::optional<SchedulerSnapshot> scheduler;
+    std::optional<StftPrefetchSnapshot> prefetch;
+    std::optional<BenchmarkBatch> exact;
+    std::optional<BenchmarkBatch> preview;
+    bool running;
+    qint64 observed;
+    qint64 available;
+    {
+        const std::scoped_lock lock(diagnostics_.mutex);
+        scheduler = diagnostics_.scheduler;
+        prefetch = diagnostics_.prefetch;
+        exact = diagnostics_.exact;
+        preview = diagnostics_.preview;
+        running = diagnostics_.running;
+        observed = diagnostics_.observedFrames;
+        available = diagnostics_.availableFrames;
+    }
+
+    const auto unavailable = QStringLiteral("—");
+    const auto source = [&](bool hasSample, const QString& scenario) {
+        if (hasSample) {
+            return running ? QStringLiteral("Quick Benchmark · running")
+                           : QStringLiteral("Last Quick Benchmark sample");
+        }
+        return QStringLiteral("Run Quick Benchmark · %1").arg(scenario);
+    };
+    const auto setValues = [](const auto& labels, const auto& text) {
+        for (std::size_t index = 0; index < labels.size(); ++index) {
+            labels[index]->setText(text[index]);
+        }
+    };
+    const auto format = [](auto value) { return QLocale().toString(static_cast<qulonglong>(value)); };
+    std::array<QString, 8> taskText;
+    taskText.fill(unavailable);
+    taskText[0] = source(scheduler.has_value(), QStringLiteral("Scheduled STFT Tiles"));
+    if (scheduler) {
+        const auto& scan = *scheduler;
+        taskText[1] = QStringLiteral("%1 / %2 / %3 / %4")
+                          .arg(format(scan.queued[0]), format(scan.queued[1]), format(scan.queued[2]),
+                               format(scan.queued[3]));
+        taskText[2] = QStringLiteral("%1 / %2").arg(format(scan.running), format(scan.capacity));
+        taskText[3] = format(scan.ready);
+        taskText[4] = format(scan.waitingForMemory);
+        taskText[5] = format(scan.waitingForContext);
+        taskText[6] = format(scan.peakQueued);
+        taskText[7] = QStringLiteral("%1 / %2 / %3")
+                          .arg(format(scan.completed), format(scan.cancelled), format(scan.failed));
+    }
+    setValues(schedulerValues_, taskText);
+
+    std::array<QString, 8> lodText;
+    lodText.fill(unavailable);
+    lodText[0] = source(prefetch || preview || exact, QStringLiteral("STFT Prefetch & LOD"));
+    if (prefetch) {
+        lodText[1] = QStringLiteral("%1 / %2").arg(format(prefetch->submitted), format(prefetch->completed));
+        lodText[2] =
+            QStringLiteral("%1 / %2").arg(format(prefetch->used), format(prefetch->pendingEvaluation));
+        lodText[7] = format(prefetch->evictedUnused);
+        lodText[3] = QStringLiteral("%1 / %2").arg(format(prefetch->cancelled), format(prefetch->dropped));
+    }
+    if (available > 0) {
+        lodText[4] = QStringLiteral("%1 / %2 frames").arg(format(observed), format(available));
+    }
+    if (preview) {
+        lodText[5] = formatMs(preview->elapsedNs);
+    }
+    if (exact) {
+        lodText[6] = formatMs(exact->elapsedNs);
+    }
+    setValues(prefetchValues_, lodText);
 }
 
 void PerformanceMonitorDock::sampleMemory() {

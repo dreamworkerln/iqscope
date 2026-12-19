@@ -64,7 +64,13 @@ StftPrefetch::StftPrefetch(StftTilePipeline& pipeline, const resources::Resource
     : pipeline_(pipeline), budget_(budget) {}
 
 void StftPrefetch::refresh() {
-    std::erase_if(ready_, [&](const auto& plan) { return !pipeline_.contains(plan); });
+    std::erase_if(ready_, [&](const auto& entry) {
+        const auto state = entry.observation->load(std::memory_order_relaxed);
+        if (state == cache::CacheEntryState::Evicted) {
+            ++stats_.evictedUnused;
+        }
+        return state != cache::CacheEntryState::Present;
+    });
     std::erase_if(pending_, [&](const Pending& entry) {
         const auto done = entry.handle.completion();
         if (done.wait_for(std::chrono::seconds::zero()) != std::future_status::ready) {
@@ -75,11 +81,11 @@ void StftPrefetch::refresh() {
             ++stats_.completed;
             if (entry.used) {
                 ++stats_.used;
-            } else if (pipeline_.contains(entry.plan)) {
+            } else if (auto observation = pipeline_.observe(entry.plan)) {
                 if (ready_.size() == 4 * maxDepth) {
                     ready_.erase(ready_.begin());
                 }
-                ready_.push_back(entry.plan);
+                ready_.push_back({entry.plan, std::move(observation)});
             }
             break;
         case TaskOutcome::Cancelled:
@@ -149,7 +155,7 @@ void StftPrefetch::markUsed(const fft::StftTilePlan& plan) {
         }
     }
     refresh();
-    const auto used = std::erase_if(ready_, [&](const auto& entry) { return sameTile(entry, plan); });
+    const auto used = std::erase_if(ready_, [&](const auto& entry) { return sameTile(entry.plan, plan); });
     stats_.used += used;
 }
 

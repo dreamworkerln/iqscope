@@ -64,10 +64,13 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 добавляет направленную предвыборку и Exact/Sparse, а также сценарий Quick.
 Интеграция Viewer и полная диагностика ожидают следующих инкрементов.
 
+[TODO_015 — диагностика STFT](todos/TODO_015_STFT_MONITOR/TODO.md)
+подключает вкладки Scheduler и Prefetch / LOD к задачам Quick Benchmark.
+
 ## Next Action
 
 Далее по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
-интеграция, диагностика и проверка завершения фоновых задач.
+интеграция Viewer и проверка завершения фоновых задач.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

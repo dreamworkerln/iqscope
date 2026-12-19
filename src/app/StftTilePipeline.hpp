@@ -96,6 +96,7 @@ class StftTilePipeline {
     [[nodiscard]] TaskScheduler& scheduler() noexcept;
     [[nodiscard]] cache::CacheSnapshot cacheSnapshot() const;
     [[nodiscard]] bool contains(const fft::StftTilePlan& plan) const;
+    [[nodiscard]] cache::CacheEntryObservation observe(const fft::StftTilePlan& plan);
     [[nodiscard]] StftRequestSnapshot requestSnapshot() const;
 
   private:

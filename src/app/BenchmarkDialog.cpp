@@ -152,9 +152,10 @@ QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files)
 
 } // namespace
 
-BenchmarkDialog::BenchmarkDialog(QWidget* parent)
-    : QDialog(parent), profile_(new QComboBox(this)), scenarios_(new QTreeWidget(this)),
-      progress_(new QProgressBar(this)), status_(new QLabel(this)), paths_(new QLabel(this)) {
+BenchmarkDialog::BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnostics)
+    : QDialog(parent), diagnostics_(diagnostics), profile_(new QComboBox(this)),
+      scenarios_(new QTreeWidget(this)), progress_(new QProgressBar(this)), status_(new QLabel(this)),
+      paths_(new QLabel(this)) {
     setWindowTitle(QStringLiteral("Benchmark"));
     resize(620, 370);
     worker_.setMaxThreadCount(1);
@@ -294,17 +295,32 @@ void BenchmarkDialog::startRun() {
         .stftDeduplication = stftDeduplication_->checkState(0) == Qt::Checked,
         .stftPrefetchLod = stftPrefetchLod_->checkState(0) == Qt::Checked,
     };
+    if (selected.scheduledTiles || selected.stftDeduplication || selected.stftPrefetchLod) {
+        const std::scoped_lock lock(diagnostics_.mutex);
+        diagnostics_.running = true;
+        diagnostics_.scheduler.reset();
+        diagnostics_.prefetch.reset();
+        diagnostics_.exact.reset();
+        diagnostics_.preview.reset();
+        diagnostics_.observedFrames = 0;
+        diagnostics_.availableFrames = 0;
+    }
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {
         const BenchmarkInputs inputs{
             .platform = platform,
             .reportRoot = root,
             .guiRoundTrip = [this](std::stop_token token) { return probeGui(this, token); },
+            .diagnostics = &diagnostics_,
         };
         const auto run = runQuickBenchmark(selected, inputs, stop, [this](int percent) {
             QMetaObject::invokeMethod(
                 this, [this, percent] { progress_->setValue(percent); }, Qt::QueuedConnection);
         });
+        {
+            const std::scoped_lock lock(diagnostics_.mutex);
+            diagnostics_.running = false;
+        }
         QMetaObject::invokeMethod(
             this,
             [this] {

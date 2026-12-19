@@ -12,9 +12,11 @@ class QShowEvent;
 
 namespace iqscope::app {
 
+struct BenchmarkDiagnostics;
+
 class PerformanceMonitorDock final : public QDockWidget {
   public:
-    explicit PerformanceMonitorDock(QWidget* parent);
+    explicit PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics);
     ~PerformanceMonitorDock() override;
 
   protected:
@@ -24,6 +26,11 @@ class PerformanceMonitorDock final : public QDockWidget {
   private:
     QWidget* createMemoryPage(QWidget* parent);
     void sampleMemory();
+    void refreshDiagnostics();
+
+    BenchmarkDiagnostics& diagnostics_;
+    std::array<QLabel*, 8> schedulerValues_{};
+    std::array<QLabel*, 8> prefetchValues_{};
 
     std::array<QLabel*, 7> memoryValues_{};
     QThreadPool sampler_;

@@ -660,6 +660,10 @@ Lease StftTilePipeline::acquireProgressive(const Plan& exact, const Plan& previe
     return acquire(preview);
 }
 
+cache::CacheEntryObservation StftTilePipeline::observe(const Plan& plan) {
+    return state_->cache->observe(plan);
+}
+
 bool StftTilePipeline::contains(const Plan& plan) const { return state_->cache->contains(plan); }
 
 cache::CacheSnapshot StftTilePipeline::cacheSnapshot() const { return state_->cache->snapshot(); }

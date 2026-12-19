@@ -4,6 +4,7 @@
 #include "iqscope/resources/ResourceBudget.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -14,6 +15,9 @@
 #include <unordered_map>
 
 namespace iqscope::cache {
+
+enum class CacheEntryState { Present, Evicted, Removed };
+using CacheEntryObservation = std::shared_ptr<const std::atomic<CacheEntryState>>;
 
 enum class CachePublishResult { Published, Duplicate, Stale, Invalid, TooLarge, Deferred };
 
@@ -95,6 +99,13 @@ template <class Value> struct CacheItem {
     resources::MemoryReservation reservation;
     std::unique_ptr<const Value> value;
     std::shared_ptr<RetiredAccounting> retired;
+    std::shared_ptr<std::atomic<CacheEntryState>> observation;
+
+    void notifyRemoval(CacheEntryState state) const noexcept {
+        if (observation) {
+            observation->store(state, std::memory_order_relaxed);
+        }
+    }
 
     ~CacheItem() {
         if (retired) {
@@ -128,6 +139,7 @@ class TypedCache {
         // After the facade stops accepting calls, only existing leases may
         // access the payload. This walk does not hash keys or allocate.
         for (auto& node : entries_) {
+            node.item->notifyRemoval(CacheEntryState::Removed);
             if (isPinned(node)) {
                 node.item->retire(retired_);
             }
@@ -156,6 +168,21 @@ class TypedCache {
         const std::scoped_lock lock(mutex_);
         const auto found = index_.find(key);
         return found != index_.end() && matches(*found->second->item->value);
+    }
+
+    // Observes an individual version without retaining the value or changing LRU order.
+    template <class Predicate>
+    [[nodiscard]] CacheEntryObservation observe(const Key& key, Predicate matches) {
+        const std::scoped_lock lock(mutex_);
+        const auto found = index_.find(key);
+        if (found == index_.end() || !matches(*found->second->item->value)) {
+            return {};
+        }
+        auto& observation = found->second->item->observation;
+        if (!observation) {
+            observation = std::make_shared<std::atomic<CacheEntryState>>(CacheEntryState::Present);
+        }
+        return observation;
     }
 
     // Only Published consumes the producer's payload and original reservation.
@@ -276,6 +303,7 @@ class TypedCache {
                 continue;
             }
             const auto bytes = candidate->item->reservation.bytes();
+            candidate->item->notifyRemoval(CacheEntryState::Evicted);
             index_.erase(candidate->key);
             removed.splice(removed.end(), entries_, candidate);
             activeBytes_ -= bytes;
@@ -288,6 +316,7 @@ class TypedCache {
 
     void retireOrRemove(Position position, Nodes& removed) {
         const auto bytes = position->item->reservation.bytes();
+        position->item->notifyRemoval(CacheEntryState::Removed);
         if (isPinned(*position)) {
             position->item->retire(retired_);
         }

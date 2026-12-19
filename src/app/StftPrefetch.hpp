@@ -27,6 +27,7 @@ struct StftPrefetchSnapshot {
     std::uint64_t submitted{};
     std::uint64_t completed{};
     std::uint64_t used{};
+    std::uint64_t evictedUnused{};
     std::uint64_t cancelled{};
     std::uint64_t dropped{};
     bool paused{};
@@ -59,7 +60,11 @@ class StftPrefetch {
     const resources::ResourceBudget& budget_;
     StftConsumer consumer_;
     std::vector<Pending> pending_;
-    std::vector<fft::StftTilePlan> ready_;
+    struct Ready {
+        fft::StftTilePlan plan;
+        cache::CacheEntryObservation observation;
+    };
+    std::vector<Ready> ready_;
     StftPrefetchSnapshot stats_{};
 };
 

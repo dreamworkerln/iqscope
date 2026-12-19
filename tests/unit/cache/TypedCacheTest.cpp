@@ -20,6 +20,23 @@ CachePayload<int> pending(ResourceBudget& budget, int value) {
     return {std::move(result.reservation), std::make_unique<int>(value)};
 }
 
+TEST(TypedCache, ObservationDoesNotPinAndDistinguishesEvictionFromInvalidation) {
+    ResourceBudget budget(4 * charge);
+    IntCache cache(budget, 2 * charge);
+    auto first = pending(budget, 10);
+    auto second = pending(budget, 20);
+    ASSERT_EQ(cache.publish(1, first), CachePublishResult::Published);
+    ASSERT_EQ(cache.publish(2, second), CachePublishResult::Published);
+    auto evicted = cache.observe(1, [](int value) { return value == 10; });
+    auto removed = cache.observe(2, [](int value) { return value == 20; });
+    ASSERT_TRUE(evicted && removed);
+    EXPECT_EQ(cache.snapshot().pinnedEntries, 0U);
+    EXPECT_EQ(cache.evictBytes(charge), charge);
+    ASSERT_TRUE(cache.invalidate(2));
+    EXPECT_EQ(evicted->load(), CacheEntryState::Evicted);
+    EXPECT_EQ(removed->load(), CacheEntryState::Removed);
+}
+
 TEST(TypedCache, SkipsPinnedLeastRecentEntry) {
     ResourceBudget budget(4 * charge);
     IntCache cache(budget, 2 * charge);
