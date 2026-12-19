@@ -25,6 +25,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
@@ -219,6 +220,35 @@ template <class IsReady> bool waitForSample(IsReady ready) {
     return ready();
 }
 
+bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram) {
+    auto* zoomIn = spectrogram.findChild<QPushButton*>(QStringLiteral("spectrogramZoomIn"));
+    auto* plot = spectrogram.findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
+    if (!zoomIn || !plot) {
+        return false;
+    }
+    const auto full = spectrogram.visibleFrames();
+    zoomIn->click();
+    const auto zoomed = spectrogram.visibleFrames();
+    if (zoomed.count() >= full.count() ||
+        !waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); })) {
+        return false;
+    }
+
+    const QPoint start = plot->rect().center();
+    const auto end = start - QPoint(90, 0);
+    QMouseEvent press(QEvent::MouseButtonPress, start, plot->mapToGlobal(start), Qt::LeftButton,
+                      Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, end, plot->mapToGlobal(end), Qt::NoButton, Qt::LeftButton,
+                     Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, end, plot->mapToGlobal(end), Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+    QCoreApplication::sendEvent(plot, &press);
+    QCoreApplication::sendEvent(plot, &move);
+    QCoreApplication::sendEvent(plot, &release);
+    return spectrogram.visibleFrames().first > zoomed.first &&
+           waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); });
+}
+
 bool checkFloatingMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor,
                           QCheckBox& pin) {
     monitor.setFloating(true);
@@ -333,6 +363,11 @@ int main(int argc, char* argv[]) {
                        "Spectrogram did not present an exact STFT tile");
             return EXIT_FAILURE;
         }
+        if (!checkSpectrogramNavigation(*window.spectrogram)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Spectrogram did not present data after zooming or panning");
+            return EXIT_FAILURE;
+        }
         auto* prototypes = window.findChild<QTabWidget*>(QStringLiteral("viewerPrototypes"));
         auto* signal = window.findChild<QComboBox*>(QStringLiteral("prototypeSignal"));
         if (!prototypes || !signal) {
@@ -365,8 +400,9 @@ int main(int argc, char* argv[]) {
                        "I/Q Waveform did not present the shared signal");
             return EXIT_FAILURE;
         }
+        const auto beforeZoom = window.waveform->visibleRange();
         zoomIn->click();
-        if (window.waveform->viewReady() ||
+        if (window.waveform->visibleRange().count() >= beforeZoom.count() ||
             !waitForSample([&window] { return window.waveform->viewReady(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "I/Q Waveform did not update after zooming");
@@ -376,9 +412,10 @@ int main(int argc, char* argv[]) {
         if (!waveformPlot) {
             return EXIT_FAILURE;
         }
+        const auto beforePan = window.waveform->visibleRange();
         QKeyEvent pan(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
         QCoreApplication::sendEvent(waveformPlot, &pan);
-        if (window.waveform->viewReady() ||
+        if (window.waveform->visibleRange().first.value <= beforePan.first.value ||
             !waitForSample([&window] { return window.waveform->viewReady(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "I/Q Waveform did not update after panning");

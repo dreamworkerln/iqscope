@@ -94,6 +94,7 @@ class SpectrogramCanvas final : public QWidget {
   public:
     explicit SpectrogramCanvas(QWidget* parent) : QWidget(parent) {
         setMinimumSize(320, 220);
+        setObjectName(QStringLiteral("spectrogramPlot"));
         timer_.setInterval(25);
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
     }
@@ -117,6 +118,7 @@ class SpectrogramCanvas final : public QWidget {
         start_ = 0;
         count_ = frameCount;
         level_.reset();
+        planned_.reset();
         invalidateView();
     }
 
@@ -146,6 +148,10 @@ class SpectrogramCanvas final : public QWidget {
             result.prefetch = runtime_->prefetch.snapshot();
         }
         return result;
+    }
+
+    [[nodiscard]] fft::StftFrameRange visibleFrames() const {
+        return {static_cast<std::uint64_t>(start_), static_cast<std::uint64_t>(start_ + count_)};
     }
 
     void beginShutdown() {
@@ -335,6 +341,15 @@ class SpectrogramCanvas final : public QWidget {
         const auto stride = origin->key().framesPerTile;
         const auto first = static_cast<std::uint64_t>(start_) / stride;
         const auto end = 1 + (static_cast<std::uint64_t>(start_ + count_) - 1) / stride;
+        const StftPrefetchViewport view{segment, revision_, settings, first, end, direction_};
+        if (planned_ && planned_->settings.lod == settings.lod && planned_->firstVisibleTile == first &&
+            planned_->endVisibleTile == end && std::ranges::none_of(tiles_, &Tile::failed)) {
+            if (planned_->direction != direction_) {
+                runtime_->prefetch.update(source_, view, group);
+                planned_ = view;
+            }
+            return;
+        }
         std::vector<Tile> next;
         next.reserve(static_cast<std::size_t>(end - first));
         for (auto index = first; index < end; ++index) {
@@ -367,7 +382,8 @@ class SpectrogramCanvas final : public QWidget {
                 tile.failed = !tile.exactHandle;
             }
         }
-        runtime_->prefetch.update(source_, {segment, revision_, settings, first, end, direction_}, group);
+        runtime_->prefetch.update(source_, view, group);
+        planned_ = view;
     }
 
     StftRequestHandle submit(const fft::StftTilePlan& plan) {
@@ -466,6 +482,7 @@ class SpectrogramCanvas final : public QWidget {
     QTimer timer_;
     QList<QRgb> colors_ = colorTable(-90, false);
     std::optional<std::uint8_t> level_;
+    std::optional<StftPrefetchViewport> planned_;
     SpectrogramPrototype::Snapshot stats_;
     Clock::time_point since_{};
     std::optional<double> dragOrigin_;
@@ -489,6 +506,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
     floor->setValue(-90);
     floor->setSuffix(QStringLiteral(" dBFS"));
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
+    zoomIn->setObjectName(QStringLiteral("spectrogramZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* reset = new QPushButton(QStringLiteral("Fit time"), this);
     controls->addWidget(palette);
@@ -522,5 +540,7 @@ void SpectrogramPrototype::beginShutdown() {
 bool SpectrogramPrototype::shutdownComplete() { return canvas_->shutdownComplete(); }
 
 SpectrogramPrototype::Snapshot SpectrogramPrototype::snapshot() { return canvas_->snapshot(); }
+
+fft::StftFrameRange SpectrogramPrototype::visibleFrames() const { return canvas_->visibleFrames(); }
 
 } // namespace iqscope::app

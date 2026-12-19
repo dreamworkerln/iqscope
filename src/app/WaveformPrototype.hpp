@@ -15,6 +15,7 @@ class WaveformPrototype final : public QWidget {
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
     [[nodiscard]] bool viewReady() const;
+    [[nodiscard]] io::SampleRange visibleRange() const;
 
   private:
     WaveformCanvas* canvas_;

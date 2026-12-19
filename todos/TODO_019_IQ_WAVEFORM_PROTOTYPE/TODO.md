@@ -51,6 +51,11 @@
 проверяет готовность, зум и прокрутку. Добавлены проверки экстремумов
 и исходных отсчётов.
 
+После проверки пользователем устранён полный пересчёт при сдвиге.
+Окно переиспользует готовые тайлы, а новые рассчитываются пулом до
+четырёх воркеров. Добавлены проверки переиспользования при сдвиге
+и одновременного чтения независимых тайлов.
+
 ## Architecture Coverage
 
 Расширены [Viewer](../../docs/architecture/systems/PLANNED.md#l2-viewer-presentation),
@@ -59,4 +64,5 @@
 Переиспользован [синтезатор I/Q](../../docs/architecture/systems/IQ_SYNTHESIZER.md).
 L4: [график](../../src/app/WaveformPrototype.cpp),
 [чтение и редукция](../../src/core/io/IqWaveform.cpp),
-[регрессии](../../tests/unit/io/IqWaveformTest.cpp).
+[регрессии](../../tests/unit/io/IqWaveformTest.cpp) и
+[тесты тайлов](../../tests/unit/app/WaveformTilesTest.cpp).

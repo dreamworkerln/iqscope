@@ -24,6 +24,7 @@ class SpectrogramPrototype final : public QWidget {
         qint64 availableFrames{};
     };
     [[nodiscard]] Snapshot snapshot();
+    [[nodiscard]] fft::StftFrameRange visibleFrames() const;
 
   private:
     SpectrogramCanvas* canvas_;

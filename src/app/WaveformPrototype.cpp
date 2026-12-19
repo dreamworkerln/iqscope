@@ -1,6 +1,6 @@
 #include "WaveformPrototype.hpp"
 
-#include "iqscope/io/IqWaveform.hpp"
+#include "WaveformTiles.hpp"
 
 #include <QHBoxLayout>
 #include <QHideEvent>
@@ -16,7 +16,6 @@
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
-#include <future>
 #include <optional>
 #include <span>
 
@@ -26,13 +25,6 @@ namespace {
 using Source = std::shared_ptr<const io::IIqDataSource>;
 constexpr std::uint64_t minVisibleSamples = 16;
 constexpr int maxColumns = 2048;
-
-struct WaveformView {
-    Source source;
-    io::SampleRange range;
-    std::size_t columns;
-    bool operator==(const WaveformView&) const = default;
-};
 
 void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
                  std::span<const io::WaveformPoint> points, io::WaveformExtrema io::WaveformPoint::*channel,
@@ -47,9 +39,12 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
 
     painter.save();
     painter.setClipRect(area);
-    painter.setPen(QPen(color, 1.2));
+    painter.setPen(QPen(color, 0));
     QPainterPath line;
     bool connected = false;
+    std::uint64_t previousEnd = 0;
+    QPolygonF dots;
+    QList<QLineF> extrema;
     for (const auto& point : points) {
         const auto bounds = point.*channel;
         if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
@@ -62,21 +57,26 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
         if (size > 1) {
             connected = false;
             if (bounds.minimum == bounds.maximum) {
-                painter.drawPoint(QPointF(x, yAt(bounds.minimum)));
+                dots.append(QPointF(x, yAt(bounds.minimum)));
             } else {
-                painter.drawLine(QPointF(x, yAt(bounds.minimum)), QPointF(x, yAt(bounds.maximum)));
+                extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
             }
             continue;
         }
         const QPointF value(x, yAt(bounds.minimum));
-        if (connected) {
+        if (connected && previousEnd == point.first.value) {
             line.lineTo(value);
         } else {
             line.moveTo(value);
         }
-        painter.drawPoint(value);
+        if (scale >= 3.0) {
+            dots.append(value);
+        }
         connected = true;
+        previousEnd = point.end.value;
     }
+    painter.drawLines(extrema);
+    painter.drawPoints(dots);
     painter.drawPath(line);
     painter.restore();
 }
@@ -104,7 +104,7 @@ class WaveformCanvas final : public QWidget {
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(QStringLiteral("I/Q waveform plot"));
         setObjectName(QStringLiteral("waveformPlot"));
-        poll_.setInterval(25);
+        poll_.setInterval(16);
         connect(&poll_, &QTimer::timeout, this, [this] { tick(); });
     }
 
@@ -114,14 +114,12 @@ class WaveformCanvas final : public QWidget {
         if (closing_ || source_ == source) {
             return;
         }
-        stop_.request_stop();
         source_ = std::move(source);
         const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
         bounds_ = snapshot.available;
         visible_ = bounds_;
         sampleRate_ = snapshot.segments.empty() ? 0.0 : snapshot.segments.front().metadata.sampleRateHz;
-        shown_.reset();
-        points_.clear();
+        tiles_.setSource(source_, bounds_);
         requestView();
     }
 
@@ -143,15 +141,12 @@ class WaveformCanvas final : public QWidget {
     void beginShutdown() {
         closing_ = true;
         poll_.stop();
-        stop_.request_stop();
+        tiles_.beginShutdown();
     }
 
-    [[nodiscard]] bool shutdownComplete() {
-        return !worker_.valid() ||
-               worker_.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
-    }
-
-    [[nodiscard]] bool viewReady() const { return shown_ && *shown_ == desired(); }
+    [[nodiscard]] bool shutdownComplete() { return tiles_.shutdownComplete(); }
+    [[nodiscard]] bool viewReady() const { return tiles_.ready(); }
+    [[nodiscard]] io::SampleRange visibleRange() const { return visible_; }
 
   protected:
     void showEvent(QShowEvent* event) override {
@@ -160,9 +155,7 @@ class WaveformCanvas final : public QWidget {
     }
 
     void hideEvent(QHideEvent* event) override {
-        if (!worker_.valid()) {
-            poll_.stop();
-        }
+        poll_.stop();
         QWidget::hideEvent(event);
     }
 
@@ -229,13 +222,14 @@ class WaveformCanvas final : public QWidget {
         if (sampleRate_ > 0) {
             drawTimeAxis(painter, area);
         }
-        if (visible_.count() != 0 && !points_.empty()) {
-            drawChannel(painter, iLane, visible_, points_, &io::WaveformPoint::i, QColor(83, 207, 240));
-            drawChannel(painter, qLane, visible_, points_, &io::WaveformPoint::q, QColor(244, 179, 78));
+        const auto points = tiles_.points();
+        if (visible_.count() != 0 && !points.empty()) {
+            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240));
+            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78));
         }
         if (!viewReady()) {
-            const auto status = failed_ && *failed_ == desired() ? QStringLiteral("Waveform unavailable")
-                                                                 : QStringLiteral("Loading waveform…");
+            const auto status = tiles_.failed() ? QStringLiteral("Waveform unavailable")
+                                                : QStringLiteral("Loading waveform…");
             painter.setPen(Qt::white);
             painter.drawText(iLane.adjusted(8, 8, -8, -8), Qt::AlignRight | Qt::AlignTop, status);
         }
@@ -278,17 +272,12 @@ class WaveformCanvas final : public QWidget {
         }
     }
 
-    WaveformView desired() const {
-        return {source_, visible_, static_cast<std::size_t>(std::clamp(plot().width(), 1, maxColumns))};
-    }
-
     void requestView() {
         if (closing_ || !isVisible() || !source_ || visible_.count() == 0) {
             return;
         }
-        if (working_ && *working_ != desired()) {
-            stop_.request_stop();
-        }
+        const auto columns = static_cast<std::size_t>(std::clamp(plot().width(), 1, maxColumns));
+        tiles_.setViewport(visible_, columns);
         if (!poll_.isActive()) {
             poll_.start();
         }
@@ -296,62 +285,19 @@ class WaveformCanvas final : public QWidget {
     }
 
     void tick() {
-        if (worker_.valid()) {
-            if (worker_.wait_for(std::chrono::seconds::zero()) != std::future_status::ready) {
-                return;
-            }
-            collect();
-        }
-        const auto target = desired();
-        if (!isVisible() || closing_ || shown_ == target || failed_ == target) {
-            poll_.stop();
-            return;
-        }
-
-        stop_ = std::stop_source{};
-        try {
-            worker_ = std::async(std::launch::async, [target, stop = stop_.get_token()] {
-                return io::readWaveform(*target.source, target.range, target.columns, stop);
-            });
-            working_ = target;
-        } catch (const std::exception&) {
-            failed_ = target;
-            poll_.stop();
+        if (tiles_.advance()) {
             update();
         }
-    }
-
-    void collect() {
-        const auto wanted = working_ == desired() && !stop_.stop_requested();
-        try {
-            auto result = worker_.get();
-            if (wanted) {
-                if (auto* points = std::get_if<std::vector<io::WaveformPoint>>(&result)) {
-                    points_ = std::move(*points);
-                    shown_ = working_;
-                } else {
-                    failed_ = working_;
-                }
-            }
-        } catch (const std::exception&) {
-            if (wanted) {
-                failed_ = working_;
-            }
+        if (!tiles_.active()) {
+            poll_.stop();
         }
-        working_.reset();
-        update();
     }
 
     Source source_;
     io::SampleRange bounds_{};
     io::SampleRange visible_{};
     double sampleRate_{};
-    std::optional<WaveformView> working_;
-    std::optional<WaveformView> shown_;
-    std::optional<WaveformView> failed_;
-    std::vector<io::WaveformPoint> points_;
-    std::future<io::WaveformReadResult> worker_;
-    std::stop_source stop_;
+    WaveformTiles tiles_;
     QTimer poll_;
     std::optional<double> dragOrigin_;
     std::uint64_t dragStart_{};
@@ -387,5 +333,7 @@ void WaveformPrototype::beginShutdown() {
 bool WaveformPrototype::shutdownComplete() { return canvas_->shutdownComplete(); }
 
 bool WaveformPrototype::viewReady() const { return canvas_->viewReady(); }
+
+io::SampleRange WaveformPrototype::visibleRange() const { return canvas_->visibleRange(); }
 
 } // namespace iqscope::app

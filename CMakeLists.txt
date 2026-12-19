@@ -80,6 +80,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/SpectrogramPrototype.cpp
         src/app/FullSpanPrototype.cpp
         src/app/WaveformPrototype.cpp
+        src/app/WaveformTiles.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
@@ -164,6 +165,8 @@ if(BUILD_TESTING)
             tests/unit/app/StftInFlightTest.cpp
             src/app/StftPrefetch.cpp
             tests/unit/app/StftPrefetchTest.cpp
+            src/app/WaveformTiles.cpp
+            tests/unit/app/WaveformTilesTest.cpp
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
             src/app/RecordingMetadataStore.cpp
