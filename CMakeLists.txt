@@ -32,12 +32,14 @@ add_library(iqscope_core STATIC
     src/core/resources/ResourceBudget.cpp
     src/core/resources/ProcessMemoryStats.cpp
     src/core/fft/FftContext.cpp
+    src/core/fft/FftContextPool.cpp
     src/core/fft/Window.cpp
     src/core/fft/Spectrum.cpp
     src/core/fft/FrequencyGrid.cpp
     src/core/fft/SpectrumResult.cpp
     src/core/fft/StftGrid.cpp
     src/core/fft/StftEngine.cpp
+    src/core/fft/StftTile.cpp
     src/core/fft/SelectionFft.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
@@ -69,6 +71,8 @@ if(IQSCOPE_BUILD_GUI)
         src/app/PerformanceMonitorDock.cpp
         src/app/SystemInfo.cpp
         src/app/SystemInfoDialog.cpp
+        src/app/TaskScheduler.cpp
+        src/app/StftTilePipeline.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
@@ -121,6 +125,7 @@ if(BUILD_TESTING)
         tests/unit/fft/SpectrumResultTest.cpp
         tests/unit/fft/StftGridTest.cpp
         tests/unit/fft/StftEngineTest.cpp
+        tests/unit/fft/StftTileSchedulingTest.cpp
         tests/integration/FftStftIntegrationTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
@@ -144,6 +149,8 @@ if(BUILD_TESTING)
             src/app/QtLogBridge.cpp
             src/app/LoggingSettings.cpp
             tests/unit/app/QtLoggingTest.cpp
+            src/app/TaskScheduler.cpp
+            tests/unit/app/TaskSchedulerTest.cpp
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
             src/app/RecordingMetadataStore.cpp

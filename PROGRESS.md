@@ -52,10 +52,14 @@ smoke на хосте: запущено действие меню, окно на
 есть Select All и Clear Selection, при открытии сценарии не выбраны.
 Приложение, тесты и CI не запускались.
 
+[TODO_012](todos/TODO_012_STFT_TILE_SCHEDULING/TODO.md) реализует STFT-тайлы,
+FftContextPool и TaskScheduler. Сквозной путь доступен в Quick как
+Scheduled STFT Tiles. Тесты и CI не запускались.
+
 ## Next Action
 
 Следующий инкремент по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
-ключи STFT, геометрия тайлов и обработка ревизий.
+InFlightRegistry, подписки и дедупликация расчётов.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

@@ -113,6 +113,9 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInput
     if (selected.gui) {
         run.core.append(BenchmarkCoreCase{CoreOperation::GuiRoundTrip, {}, {}});
     }
+    if (selected.scheduledTiles) {
+        run.core.append(BenchmarkCoreCase{CoreOperation::ScheduledStftTiles, {}, {}});
+    }
 
     auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
     const auto publishProgress = [&](int percent) {

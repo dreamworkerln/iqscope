@@ -1,4 +1,5 @@
 #include "BenchmarkRunner.hpp"
+#include "StftTilePipeline.hpp"
 
 #include "iqscope/cache/TypedCache.hpp"
 #include "iqscope/io/IqSynthesizer.hpp"
@@ -202,6 +203,84 @@ void measureIqCase(BenchmarkCoreCase& result, IqFixture& fixture, std::stop_toke
     }
 }
 
+BenchmarkBatch runScheduledTiles(StftTilePipeline& pipeline,
+                                 const std::shared_ptr<const io::IIqDataSource>& source,
+                                 std::uint64_t revision, std::stop_token stop) {
+    constexpr std::size_t target = quickScheduledFramesPerTile * quickScheduledFftSize * sizeof(float);
+    const fft::StftTileSettings settings{quickScheduledFftSize, quickScheduledHop, fft::WindowType::Hann,
+                                         fft::SpectrumQuantity::TonePower, target};
+    const auto snapshot = source->snapshot();
+    if (!pipeline.advanceRevision(snapshot.id, revision)) {
+        throw std::runtime_error("Cannot set the benchmark tile revision.");
+    }
+    std::vector<fft::StftTilePlan> plans;
+    plans.reserve(quickScheduledTiles);
+    for (int tile = 0; tile < quickScheduledTiles; ++tile) {
+        auto plan = fft::planStftTile(snapshot, snapshot.segments.front().id, revision, settings,
+                                      static_cast<std::uint64_t>(tile));
+        if (!plan) {
+            throw std::runtime_error("Benchmark input does not cover the planned STFT tiles.");
+        }
+        plans.push_back(std::move(*plan));
+    }
+
+    std::vector<TaskSubmission> scheduled;
+    scheduled.reserve(plans.size());
+    const auto start = Clock::now();
+    for (const auto& plan : plans) {
+        if (stop.stop_requested()) {
+            break;
+        }
+        auto submit = pipeline.submit(source, plan, TaskPriority::Visible, 1);
+        if (submit.scheduled.status != TaskSubmitStatus::Accepted || !submit.scheduled.completion.valid()) {
+            throw std::runtime_error("Cannot submit the benchmark STFT tile.");
+        }
+        scheduled.push_back(std::move(submit.scheduled));
+    }
+
+    qint64 completed = 0;
+    for (auto& task : scheduled) {
+        while (task.completion.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
+            if (stop.stop_requested()) {
+                (void)pipeline.scheduler().cancel(task.id);
+            }
+        }
+        switch (task.completion.get()) {
+        case TaskOutcome::Completed:
+            ++completed;
+            break;
+        case TaskOutcome::Cancelled:
+            break;
+        case TaskOutcome::Failed:
+        case TaskOutcome::Deferred:
+        case TaskOutcome::Impossible:
+            throw std::runtime_error("Scheduled STFT tile computation failed.");
+        }
+    }
+    return {completed, elapsedNs(start)};
+}
+
+void measureScheduledTiles(BenchmarkCoreCase& result, std::stop_token stop,
+                           const BenchmarkProgress& progress) {
+    resources::ResourceBudget budget(quickScheduledBudgetBytes);
+    auto limits = defaultSchedulerLimits();
+    limits.workers = quickScheduledWorkers;
+    StftTilePipeline pipeline(budget, limits, quickScheduledBudgetBytes / 2);
+    constexpr auto frames = quickScheduledTiles * quickScheduledFramesPerTile;
+    constexpr auto samples = quickScheduledFftSize + (frames - 1) * quickScheduledHop;
+    const auto source = std::make_shared<const io::IqSynthesizer>(
+        io::SourceId{"scheduled-stft-benchmark"},
+        io::IqSynthesisParameters{.sampleCount = samples,
+                                  .sampleRateHz = quickSampleRateHz,
+                                  .amplitude = quickSignalAmplitude,
+                                  .waveform = io::IqLinearChirp{quickStftStartHz, quickStftEndHz}});
+    (void)runScheduledTiles(pipeline, source, 0, stop);
+    for (int batch = 1; batch <= quickScheduledBatches && !stop.stop_requested(); ++batch) {
+        result.measurements.add(runScheduledTiles(pipeline, source, static_cast<std::uint64_t>(batch), stop));
+        progress(batch * 100 / quickScheduledBatches);
+    }
+}
+
 void measureGui(BenchmarkCoreCase& result, const BenchmarkRoundTrip& probe, std::stop_token stop,
                 const BenchmarkProgress& progress) {
     if (!probe) {
@@ -233,6 +312,8 @@ QString coreOperationName(CoreOperation operation) {
         return QStringLiteral("IQ permuted read");
     case CoreOperation::GuiRoundTrip:
         return QStringLiteral("Qt event loop round-trip");
+    case CoreOperation::ScheduledStftTiles:
+        return QStringLiteral("Scheduled STFT tiles");
     }
     return {};
 }
@@ -269,6 +350,9 @@ void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& in
             break;
         case CoreOperation::GuiRoundTrip:
             measureGui(current, inputs.guiRoundTrip, stop, caseProgress);
+            break;
+        case CoreOperation::ScheduledStftTiles:
+            measureScheduledTiles(current, stop, caseProgress);
             break;
         }
     }

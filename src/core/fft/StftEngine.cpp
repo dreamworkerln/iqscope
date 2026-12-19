@@ -70,6 +70,10 @@ std::span<const std::complex<float>> StftBlock::complexBins() const noexcept {
     return {};
 }
 
+std::size_t StftBlock::payloadCapacityBytes() const noexcept {
+    return std::visit([](const auto& bins) { return bins.capacity() * sizeof(bins.front()); }, bins_);
+}
+
 void StftBlock::writeFrame(std::size_t offset, std::span<const std::complex<float>> native,
                            const SpectrumScale& scale) {
     if (const auto* real = std::get_if<SpectrumQuantity>(&quantity_)) {

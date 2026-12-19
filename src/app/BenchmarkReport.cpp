@@ -267,6 +267,23 @@ QJsonObject coreScenario(const BenchmarkCoreCase& core) {
         workload.insert(QStringLiteral("measurement"),
                         QStringLiteral("Queued worker-to-GUI event and worker notification; no rendering"));
         break;
+    case CoreOperation::ScheduledStftTiles:
+        unit = QStringLiteral("tile");
+        workload.insert(QStringLiteral("workers"), quickScheduledWorkers);
+        workload.insert(QStringLiteral("fft_size"), quickScheduledFftSize);
+        workload.insert(QStringLiteral("hop_samples"), quickScheduledHop);
+        workload.insert(QStringLiteral("frames_per_tile"), quickScheduledFramesPerTile);
+        workload.insert(QStringLiteral("tiles_per_batch"), quickScheduledTiles);
+        workload.insert(QStringLiteral("batches_planned"), quickScheduledBatches);
+        workload.insert(QStringLiteral("resource_budget_bytes"), quickScheduledBudgetBytes);
+        workload.insert(QStringLiteral("sample_rate_hz"), quickSampleRateHz);
+        workload.insert(QStringLiteral("chirp_start_hz"), quickStftStartHz);
+        workload.insert(QStringLiteral("chirp_end_hz"), quickStftEndHz);
+        workload.insert(
+            QStringLiteral("measurement"),
+            QStringLiteral(
+                "submission, resource admission, FFT pool, STFT computation and cache publication"));
+        break;
     }
     const auto countKey = unit + u's';
     auto result = resultsJson(core.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));

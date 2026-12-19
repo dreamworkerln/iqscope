@@ -24,6 +24,7 @@ class StftBlock {
     [[nodiscard]] const StftMetadata& metadata() const noexcept;
     [[nodiscard]] SpectrumResult::Quantity quantity() const noexcept;
     [[nodiscard]] std::span<const float> realBins() const noexcept;
+    [[nodiscard]] std::size_t payloadCapacityBytes() const noexcept;
     [[nodiscard]] std::span<const std::complex<float>> complexBins() const noexcept;
 
   private:

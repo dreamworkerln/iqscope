@@ -77,7 +77,8 @@ Help → Benchmark… выполняет в Quick reserve/release, конкур�
 ResourceBudget и FFT/STFT в фоне с прогрессом и отменой. Сохраняет JSON,
 HTML, краткий журнал и ZIP рядом с каталогом запуска. FFT измеряется
 отдельно от подготовки входа, STFT включает чтение синтетического ЛЧМ
-и полный расчёт блока. Конкуренция сравнивает 1, 2 и 4 потока на
+и полный расчёт блока. Scheduled STFT Tiles измеряет сквозной путь
+через Scheduler, FFT-пул и кэш. Конкуренция сравнивает 1, 2 и 4 потока на
 одном бюджете. Quick также измеряет acquire/publish/eviction кэша,
 mmap и декодирование IQ во временном файле с прогретым кэшем ОС,
 а также задержку обмена с Qt event loop. Профили Standard / Extended
@@ -130,7 +131,9 @@ TypedCache<Key, Value>, CachePayload<Value> и CacheLease<Value>. Поиск в�
 lease текущей версии. Инвалидация исключает старую версию из поиска,
 сохраняя действующие lease. LRU пропускает закреплённые элементы.
 Вытеснение убирает владение под mutex и уничтожает payload после его
-освобождения. Ключи и геометрия тайлов STFT подключаются следующим этапом.
+освобождения. Поверх TypedCache работает StftTileCache. Источник задаёт
+монотонную ревизию, неизменную при append-only. Полный тайл сохраняет
+ключ и свою геометрию, а хвост публикуется новой неизменяемой версией.
 
 ### Architecture references
 
@@ -139,6 +142,8 @@ lease текущей версии. Инвалидация исключает с�
 | Specification | [Типизированный кэш и Scheduler](../contracts/CACHE_SCHEDULER.md) |
 | Source | [TypedCache](../../../include/iqscope/cache/TypedCache.hpp) |
 | Source | [CacheLease](../../../include/iqscope/cache/CacheLease.hpp) |
+| Source | [STFT-тайлы](../../../src/core/fft/StftTile.cpp) |
+| Tests | [Ревизии тайлов](../../../tests/unit/fft/StftTileSchedulingTest.cpp) |
 | Tests | [Инварианты кэша](../../../tests/unit/cache/TypedCacheTest.cpp) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Вытеснение](../../adr/ADR-014-cache-eviction.md) |
@@ -146,7 +151,7 @@ lease текущей версии. Инвалидация исключает с�
 ## L2 task-scheduler
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Partial
 - Verification: Not tested
 - Scope: Приоритеты, отмена и планирование фоновых вычислений.
 
@@ -166,20 +171,31 @@ lease текущей версии. Инвалидация исключает с�
 
 Использовать существующие Qt-free вычисления и учтённые резервы.
 
+### Implementation scope
+
+Отдельный Qt-пул с ограниченным числом активных заданий. Координатор
+вне GUI проверяет резервы, выбирает задания по весам и приоритетам,
+обходит заблокированные запросы и обрабатывает отмену. Внешнее
+освобождение ресурсов сообщается через notifyResourcesChanged;
+освобождение ресурсов завершившихся работ пробуждает очередь само.
+Путь STFT отдаёт результат в Typed Cache. Дедупликация и подписки
+относятся к следующим этапам.
+
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Типизированный кэш и Scheduler](../contracts/CACHE_SCHEDULER.md) |
-| Source | None: реализация в данном scope ещё не начата |
-| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Source | [TaskScheduler](../../../src/app/TaskScheduler.cpp) |
+| Source | [STFT pipeline](../../../src/app/StftTilePipeline.cpp) |
+| Tests | [Допуск Scheduler](../../../tests/unit/app/TaskSchedulerTest.cpp) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Scheduler](../../adr/ADR-019-scheduler.md) |
 
 ## L2 fft-context-pool
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Implemented
 - Verification: Not tested
 - Scope: Управление повторным использованием контекстов и workspace.
 
@@ -204,8 +220,8 @@ lease текущей версии. Инвалидация исключает с�
 | Role | Reference |
 | --- | --- |
 | Specification | [Ресурсный контракт](../contracts/CACHE_SCHEDULER.md) |
-| Source | None: реализация в данном scope ещё не начата |
-| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Source | [FftContextPool](../../../src/core/fft/FftContextPool.cpp) |
+| Tests | [Lease и изменение лимита пула](../../../tests/unit/fft/StftTileSchedulingTest.cpp) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [FFTW contexts](../../adr/ADR-020-fftw-contexts.md) |
 

@@ -161,6 +161,7 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     cache_ = addScenario(scenarios_, QStringLiteral("Cache/LRU"));
     iqIo_ = addScenario(scenarios_, QStringLiteral("IQ File I/O"));
     gui_ = addScenario(scenarios_, QStringLiteral("Qt Event Loop"));
+    scheduledTiles_ = addScenario(scenarios_, QStringLiteral("Scheduled STFT Tiles"));
     layout->addWidget(scenarios_);
 
     auto* selection = new QHBoxLayout;
@@ -217,7 +218,7 @@ BenchmarkDialog::~BenchmarkDialog() {
 
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
-    for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_}) {
+    for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_, scheduledTiles_}) {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
@@ -272,6 +273,7 @@ void BenchmarkDialog::startRun() {
         .cache = cache_->checkState(0) == Qt::Checked,
         .iqIo = iqIo_->checkState(0) == Qt::Checked,
         .gui = gui_->checkState(0) == Qt::Checked,
+        .scheduledTiles = scheduledTiles_->checkState(0) == Qt::Checked,
     };
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {

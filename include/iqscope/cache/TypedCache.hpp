@@ -48,6 +48,8 @@ template <class Value> class CachePayload {
     CachePayload& operator=(CachePayload&&) = delete;
 
     [[nodiscard]] explicit operator bool() const noexcept { return value_ && reservation_; }
+    [[nodiscard]] const Value* get() const noexcept { return value_.get(); }
+    [[nodiscard]] std::size_t reservedBytes() const noexcept { return reservation_.bytes(); }
 
   private:
     template <class, class, class, class> friend class TypedCache;
@@ -172,6 +174,21 @@ class TypedCache {
         index_.erase(found);
         retireOrRemove(position, removed);
         return true;
+    }
+
+    // The predicate sees only the key. It must not re-enter the cache.
+    template <class Predicate> void invalidateIf(Predicate matches) {
+        Nodes removed;
+        const std::scoped_lock lock(mutex_);
+        for (auto item = index_.begin(); item != index_.end();) {
+            if (matches(item->first)) {
+                const auto position = item->second;
+                item = index_.erase(item);
+                retireOrRemove(position, removed);
+            } else {
+                ++item;
+            }
+        }
     }
 
     void clear() {

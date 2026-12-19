@@ -14,7 +14,15 @@ namespace iqscope::app {
 
 enum class BenchmarkOutcome { Completed, Cancelled, Failed };
 enum class SpectralOperation { Fft, Stft };
-enum class CoreOperation { CacheAcquire, CachePublish, CacheEvict, IqSequential, IqRandom, GuiRoundTrip };
+enum class CoreOperation {
+    CacheAcquire,
+    CachePublish,
+    CacheEvict,
+    IqSequential,
+    IqRandom,
+    GuiRoundTrip,
+    ScheduledStftTiles
+};
 
 struct BenchmarkSelection {
     bool resourceBudget;
@@ -23,6 +31,7 @@ struct BenchmarkSelection {
     bool cache;
     bool iqIo;
     bool gui;
+    bool scheduledTiles;
 };
 
 struct BenchmarkBatch {
@@ -123,6 +132,13 @@ inline constexpr int quickIqBlocks = 128;
 inline constexpr int quickIqPasses = 4;
 inline constexpr double quickIqToneHz = 6000.0;
 inline constexpr int quickGuiRoundTrips = 32;
+inline constexpr int quickScheduledWorkers = 2;
+inline constexpr int quickScheduledFftSize = 1024;
+inline constexpr int quickScheduledHop = 512;
+inline constexpr int quickScheduledFramesPerTile = 16;
+inline constexpr int quickScheduledTiles = 4;
+inline constexpr int quickScheduledBatches = 4;
+inline constexpr int quickScheduledBudgetBytes = 16 * 1024 * 1024;
 
 using BenchmarkProgress = std::function<void(int)>;
 
