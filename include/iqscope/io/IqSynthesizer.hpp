@@ -11,6 +11,8 @@ struct IqTone {
 struct IqLinearChirp {
     double startFrequencyHz{};
     double endFrequencyHz{};
+    // Number of equal sweeps spanning the full sampleCount.
+    std::uint64_t repeatCount{1};
 };
 
 struct IqSynthesisParameters {
@@ -41,9 +43,11 @@ class IqSynthesizer final : public IIqDataSource {
 
     SourceId source_;
     IqSynthesisParameters parameters_;
+    std::uint64_t sweepSamples_;
     long double initialPhase_{};
     long double initialCyclesPerSample_{};
     long double quadraticCycles_{};
+    long double cyclesPerSweep_{};
 };
 
 } // namespace iqscope::io

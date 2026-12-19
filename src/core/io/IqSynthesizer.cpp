@@ -49,7 +49,7 @@ void encodeFloat(float value, std::byte* output) noexcept {
 } // namespace
 
 IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
-    : source_(std::move(source)), parameters_(std::move(parameters)) {
+    : source_(std::move(source)), parameters_(std::move(parameters)), sweepSamples_(parameters_.sampleCount) {
     validate(source_, parameters_);
     const auto rate = parameters_.sampleRateHz;
     initialPhase_ =
@@ -59,14 +59,21 @@ IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
         return;
     }
 
-    if (parameters_.sampleCount < 2) {
-        throw std::invalid_argument("Linear chirp requires at least two samples");
-    }
     const auto& chirp = std::get<IqLinearChirp>(parameters_.waveform);
+    const auto repeats = chirp.repeatCount;
+    if (repeats == 0 || parameters_.sampleCount % repeats != 0 || parameters_.sampleCount / repeats < 2) {
+        throw std::invalid_argument("Linear chirp requires equal sweeps with at least two samples each");
+    }
+    sweepSamples_ = parameters_.sampleCount / repeats;
     initialCyclesPerSample_ = cyclesPerSample(chirp.startFrequencyHz, rate);
     const auto end = cyclesPerSample(chirp.endFrequencyHz, rate);
-    quadraticCycles_ =
-        (end - initialCyclesPerSample_) / (2.0L * static_cast<long double>(parameters_.sampleCount - 1));
+    const auto lastIndex = static_cast<long double>(sweepSamples_ - 1);
+    quadraticCycles_ = (end - initialCyclesPerSample_) / (2.0L * lastIndex);
+
+    // Integrate over the sweep, then hold the final frequency for the
+    // last sample interval before starting the next sweep.
+    const auto cyclesToLastSample = lastIndex * (initialCyclesPerSample_ + end) / 2.0L;
+    cyclesPerSweep_ = std::remainder(cyclesToLastSample + end, 1.0L);
 }
 
 SourceSnapshot IqSynthesizer::snapshot() const {
@@ -76,10 +83,16 @@ SourceSnapshot IqSynthesizer::snapshot() const {
 }
 
 IqSample IqSynthesizer::sampleAt(std::uint64_t index) const noexcept {
-    const auto n = static_cast<long double>(index);
+    auto n = static_cast<long double>(index);
+    long double sweepOffset = 0.0L;
+    if (index >= sweepSamples_) {
+        const auto sweep = static_cast<long double>(index / sweepSamples_);
+        n = static_cast<long double>(index % sweepSamples_);
+        sweepOffset = std::remainder(sweep * cyclesPerSweep_, 1.0L);
+    }
     // Integral of the normalized, linearly swept frequency in sample time.
-    const auto cycles = n * std::fma(quadraticCycles_, n, initialCyclesPerSample_);
-    const auto phase = initialPhase_ + radiansPerCycle * std::remainder(cycles, 1.0L);
+    const auto cycles = std::remainder(n * std::fma(quadraticCycles_, n, initialCyclesPerSample_), 1.0L);
+    const auto phase = initialPhase_ + radiansPerCycle * (sweepOffset + cycles);
     const auto amplitude = static_cast<long double>(parameters_.amplitude);
     return {static_cast<float>(amplitude * std::cos(phase)), static_cast<float>(amplitude * std::sin(phase))};
 }
