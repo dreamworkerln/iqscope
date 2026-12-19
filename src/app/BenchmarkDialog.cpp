@@ -8,11 +8,13 @@
 #include <QDir>
 #include <QFormLayout>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTreeWidget>
 #include <QUrl>
@@ -107,11 +109,22 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     spectral_->setCheckState(0, Qt::Unchecked);
     resourceBudget_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget")});
     resourceBudget_->setFlags(resourceBudget_->flags() | Qt::ItemIsUserCheckable);
-    resourceBudget_->setCheckState(0, Qt::Checked);
+    resourceBudget_->setCheckState(0, Qt::Unchecked);
     contention_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget Contention")});
     contention_->setFlags(contention_->flags() | Qt::ItemIsUserCheckable);
     contention_->setCheckState(0, Qt::Unchecked);
     layout->addWidget(scenarios_);
+
+    auto* selection = new QHBoxLayout;
+    selectAllButton_ = new QPushButton(QStringLiteral("Select All"), this);
+    clearSelectionButton_ = new QPushButton(QStringLiteral("Clear Selection"), this);
+    selection->addWidget(selectAllButton_);
+    selection->addWidget(clearSelectionButton_);
+    selection->addStretch();
+    layout->addLayout(selection);
+    connect(selectAllButton_, &QPushButton::clicked, this, [this] { setScenarioSelection(Qt::Checked); });
+    connect(clearSelectionButton_, &QPushButton::clicked, this,
+            [this] { setScenarioSelection(Qt::Unchecked); });
 
     progress_->setRange(0, 100);
     progress_->hide();
@@ -162,6 +175,8 @@ void BenchmarkDialog::updateControls() {
     }
     profile_->setEnabled(!running_);
     scenarios_->setEnabled(!running_);
+    selectAllButton_->setEnabled(supported && !running_);
+    clearSelectionButton_->setEnabled(supported && !running_);
     cancelButton_->setEnabled(running_);
     updateRunButton();
 }
@@ -171,6 +186,17 @@ void BenchmarkDialog::updateRunButton() {
                           spectral_->checkState(0) == Qt::Checked ||
                           contention_->checkState(0) == Qt::Checked;
     runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile && selected);
+}
+
+void BenchmarkDialog::setScenarioSelection(Qt::CheckState state) {
+    const QSignalBlocker blocker(scenarios_);
+    for (int i = 0; i < scenarios_->topLevelItemCount(); ++i) {
+        auto* item = scenarios_->topLevelItem(i);
+        if (!item->isDisabled() && item->flags().testFlag(Qt::ItemIsUserCheckable)) {
+            item->setCheckState(0, state);
+        }
+    }
+    updateRunButton();
 }
 
 void BenchmarkDialog::startRun() {

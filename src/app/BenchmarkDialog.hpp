@@ -24,6 +24,7 @@ class BenchmarkDialog final : public QDialog {
   private:
     void updateControls();
     void updateRunButton();
+    void setScenarioSelection(Qt::CheckState state);
     void startRun();
     void finishRun(const BenchmarkRun& run, const BenchmarkReportFiles& files);
 
@@ -32,6 +33,8 @@ class BenchmarkDialog final : public QDialog {
     QTreeWidgetItem* resourceBudget_;
     QTreeWidgetItem* spectral_;
     QTreeWidgetItem* contention_;
+    QPushButton* selectAllButton_;
+    QPushButton* clearSelectionButton_;
     QPushButton* runButton_;
     QPushButton* cancelButton_;
     QPushButton* openFolderButton_;
