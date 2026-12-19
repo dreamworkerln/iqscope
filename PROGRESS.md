@@ -76,6 +76,9 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 [TODO_018 — Full Span](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md)
 добавляет обзорный спектр и временное переключение вкладками с общим I/Q.
 
+[TODO_019 — I/Q Waveform](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md)
+добавляет третью вкладку с I/Q осциллограммой и своим временным видом.
+
 ## Next Action
 
 Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов

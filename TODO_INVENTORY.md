@@ -21,6 +21,7 @@ Do not edit generated rows or infer permission from READY.
 [Штатное завершение текущих фоновых задач](todos/TODO_016_BACKGROUND_SHUTDOWN/TODO.md) подключено к закрытию окна.
 [Прототип спектрограммы](todos/TODO_017_SPECTROGRAM_PROTOTYPE/TODO.md) подключён к Viewer.
 [Full Span](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md) доступен на соседней вкладке.
+[I/Q Waveform](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) доступен на третьей вкладке.
 
 ## Generated Task Inventory
 
@@ -45,4 +46,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_016](todos/TODO_016_BACKGROUND_SHUTDOWN/TODO.md) | Штатное завершение фоновых задач IQScope | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_017](todos/TODO_017_SPECTROGRAM_PROTOTYPE/TODO.md) | Прототип спектрограммы Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_018](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md) | Прототип Full Span Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_019](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) | Прототип I/Q Waveform Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

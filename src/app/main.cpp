@@ -9,6 +9,7 @@
 #include "QtLogBridge.hpp"
 #include "SpectrogramPrototype.hpp"
 #include "SystemInfoDialog.hpp"
+#include "WaveformPrototype.hpp"
 
 #include <QAction>
 #include <QApplication>
@@ -17,12 +18,14 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
 #include <QString>
@@ -41,6 +44,7 @@ class MainWindow final : public QMainWindow {
     MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
         : spectrogram(new iqscope::app::SpectrogramPrototype(this)),
           fullSpan(new iqscope::app::FullSpanPrototype(this)),
+          waveform(new iqscope::app::WaveformPrototype(this)),
           monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics, *spectrogram)),
           benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
         auto* workspace = new QWidget(this);
@@ -59,12 +63,14 @@ class MainWindow final : public QMainWindow {
         instruments->setObjectName(QStringLiteral("viewerPrototypes"));
         instruments->addTab(spectrogram, QStringLiteral("Spectrogram"));
         instruments->addTab(fullSpan, QStringLiteral("Full Span"));
+        instruments->addTab(waveform, QStringLiteral("I/Q Waveform"));
         layout->addWidget(instruments, 1);
         setCentralWidget(workspace);
         const auto setSignal = [this](int index) {
             auto source = iqscope::app::makePrototypeSignal(index == 1);
             spectrogram->setSource(source);
-            fullSpan->setSource(std::move(source));
+            fullSpan->setSource(source);
+            waveform->setSource(std::move(source));
         };
         connect(signal, &QComboBox::currentIndexChanged, this, setSignal);
         setSignal(signal->currentIndex());
@@ -74,6 +80,7 @@ class MainWindow final : public QMainWindow {
 
     iqscope::app::SpectrogramPrototype* const spectrogram;
     iqscope::app::FullSpanPrototype* const fullSpan;
+    iqscope::app::WaveformPrototype* const waveform;
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
 
@@ -88,13 +95,15 @@ class MainWindow final : public QMainWindow {
             monitor->beginShutdown();
             spectrogram->beginShutdown();
             fullSpan->beginShutdown();
+            waveform->beginShutdown();
         }
         const bool benchmarkStopped = benchmark->shutdownComplete();
         const bool monitorStopped = monitor->shutdownComplete();
         const auto elapsed = shutdownElapsed_.elapsed();
         const bool viewerStopped = spectrogram->shutdownComplete();
         const bool fullSpanStopped = fullSpan->shutdownComplete();
-        if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped) {
+        const bool waveformStopped = waveform->shutdownComplete();
+        if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped && waveformStopped) {
             shutdownPoll_.stop();
             logger_.log(Category::App, Level::Info,
                         "Background tasks stopped in " + std::to_string(elapsed) + " ms");
@@ -113,6 +122,9 @@ class MainWindow final : public QMainWindow {
         }
         if (!fullSpanStopped) {
             pending << QStringLiteral("Full Span");
+        }
+        if (!waveformStopped) {
+            pending << QStringLiteral("I/Q Waveform");
         }
         if (!benchmarkStopped) {
             pending << QStringLiteral("Benchmark");
@@ -344,6 +356,32 @@ int main(int argc, char* argv[]) {
             })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Full Span did not present the 6 kHz tone after a source switch");
+            return EXIT_FAILURE;
+        }
+        prototypes->setCurrentWidget(window.waveform);
+        auto* zoomIn = window.waveform->findChild<QPushButton*>(QStringLiteral("waveformZoomIn"));
+        if (!zoomIn || !waitForSample([&window] { return window.waveform->viewReady(); })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "I/Q Waveform did not present the shared signal");
+            return EXIT_FAILURE;
+        }
+        zoomIn->click();
+        if (window.waveform->viewReady() ||
+            !waitForSample([&window] { return window.waveform->viewReady(); })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "I/Q Waveform did not update after zooming");
+            return EXIT_FAILURE;
+        }
+        auto* waveformPlot = window.waveform->findChild<QWidget*>(QStringLiteral("waveformPlot"));
+        if (!waveformPlot) {
+            return EXIT_FAILURE;
+        }
+        QKeyEvent pan(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+        QCoreApplication::sendEvent(waveformPlot, &pan);
+        if (window.waveform->viewReady() ||
+            !waitForSample([&window] { return window.waveform->viewReady(); })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "I/Q Waveform did not update after panning");
             return EXIT_FAILURE;
         }
         about->trigger();

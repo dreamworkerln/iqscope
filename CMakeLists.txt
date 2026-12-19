@@ -49,6 +49,7 @@ add_library(iqscope_core STATIC
     src/core/coordinates/PhysicalRoi.cpp
     src/core/io/SampleBlock.cpp
     src/core/io/IqSynthesizer.cpp
+    src/core/io/IqWaveform.cpp
     src/core/io/RawIqFile.cpp
     src/core/io/GqrxFilename.cpp
     src/core/io/SidecarRecording.cpp
@@ -78,6 +79,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/StftPrefetch.cpp
         src/app/SpectrogramPrototype.cpp
         src/app/FullSpanPrototype.cpp
+        src/app/WaveformPrototype.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
@@ -139,6 +141,7 @@ if(BUILD_TESTING)
         tests/unit/coordinates/PhysicalRoiTest.cpp
         tests/unit/io/RawIqFileTest.cpp
         tests/unit/io/SyntheticIqSourceTest.cpp
+        tests/unit/io/IqWaveformTest.cpp
         tests/unit/io/GqrxFilenameTest.cpp
         tests/unit/io/SidecarRecordingTest.cpp
         tests/unit/logging/LogQueueTest.cpp

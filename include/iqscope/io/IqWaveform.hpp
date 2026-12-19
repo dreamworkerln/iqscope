@@ -1,0 +1,29 @@
+#pragma once
+
+#include "iqscope/io/IIqDataSource.hpp"
+
+#include <vector>
+
+namespace iqscope::io {
+
+struct WaveformExtrema {
+    float minimum;
+    float maximum;
+};
+
+struct WaveformPoint {
+    SampleIndex first;
+    SampleIndex end;
+    WaveformExtrema i;
+    WaveformExtrema q;
+};
+
+using WaveformReadResult = std::variant<std::vector<WaveformPoint>, ReadError>;
+
+// Each point covers a consecutive interval of actual samples. One point per
+// sample at high zoom; otherwise preserve extrema independently for I and Q.
+// Keep one read block in memory. An unavailable interval fails the request.
+[[nodiscard]] WaveformReadResult readWaveform(const IIqDataSource& source, SampleRange range,
+                                              std::size_t maxPoints, std::stop_token stop = {});
+
+} // namespace iqscope::io

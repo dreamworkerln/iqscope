@@ -18,6 +18,8 @@ RawIqFile владеет доступом к файлу, SampleBlock удерж�
 ### Interfaces
 
 IIqDataSource, RawIqFile, SampleBlock и парсер подсказок GQRX.
+I/Q Waveform читает видимый диапазон ограниченными блоками и
+возвращает экстремумы I и Q с абсолютными границами интервалов.
 
 ### Reuse / extension points
 
@@ -45,6 +47,8 @@ Qt-free IO предоставляет диапазонный доступ чер
 | --- | --- |
 | Specification | [Контракт диапазонного чтения](../../IO.md) |
 | Source | [RawIqFile.cpp](../../../src/core/io/RawIqFile.cpp) |
+| Source | [Чтение I/Q Waveform](../../../src/core/io/IqWaveform.cpp) |
+| Tests | [Покрытие интервалов и экстремумы I/Q](../../../tests/unit/io/IqWaveformTest.cpp) |
 | Tests | [RawIqFileTest.cpp](../../../tests/unit/io/RawIqFileTest.cpp) |
 | Evidence | [Проверка и границы инкремента](../../IO.md#проверка-и-границы-инкремента) |
 | ADR | [Диапазонный источник I/Q](../../adr/ADR-032-iq-source.md) |

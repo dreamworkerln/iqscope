@@ -389,6 +389,9 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 
 ## Этап 5. Огибающая, I/Q waveform и Measurements
 
+- [x] [Прототип I/Q Waveform](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md)
+  отображает I и Q, зум и сдвиг времени на синтетическом I/Q.
+
 - [ ] Детализировать и реализовать A/B, snapping, формат копирования,
   Peak/RMS/Mean/Channel Power/PSD и статусы покрытия по ADR-010/042.
   Отдельный Qt-free Measurements, точный расчёт независимо от LOD.
