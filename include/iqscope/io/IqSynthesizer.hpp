@@ -11,8 +11,9 @@ struct IqTone {
 struct IqLinearChirp {
     double startFrequencyHz{};
     double endFrequencyHz{};
-    // Number of equal sweeps spanning the full sampleCount.
-    std::uint64_t repeatCount{1};
+    // Positive: equal sweeps across sampleCount. -1: repeat a
+    // sampleCount-long sweep on demand with no configured endpoint.
+    std::int64_t repeatCount{1};
 };
 
 struct IqSynthesisParameters {
@@ -23,7 +24,7 @@ struct IqSynthesisParameters {
     std::variant<IqTone, IqLinearChirp> waveform;
 };
 
-// Finite, immutable source. The caller supplies an identity unique to the
+// Immutable, on-demand source. The caller supplies an identity unique to the
 // source/parameter lifetime. Invalid parameters throw std::invalid_argument.
 class IqSynthesizer final : public IIqDataSource {
   public:
@@ -39,7 +40,7 @@ class IqSynthesizer final : public IIqDataSource {
     [[nodiscard]] ReadResult acquireSamples(SampleRange range, std::stop_token stop = {}) const override;
 
   private:
-    [[nodiscard]] IqSample sampleAt(std::uint64_t index) const noexcept;
+    [[nodiscard]] IqSample sampleAt(std::uint64_t indexInSweep, long double sweepOffset) const noexcept;
 
     SourceId source_;
     IqSynthesisParameters parameters_;
@@ -48,6 +49,7 @@ class IqSynthesizer final : public IIqDataSource {
     long double initialCyclesPerSample_{};
     long double quadraticCycles_{};
     long double cyclesPerSweep_{};
+    bool continuous_ = false;
 };
 
 } // namespace iqscope::io

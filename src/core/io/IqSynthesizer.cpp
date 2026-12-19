@@ -39,6 +39,19 @@ long double cyclesPerSample(double frequencyHz, double sampleRateHz) {
     return normalized;
 }
 
+// Reduce as we multiply so distant sweep indices do not swallow fractional cycles.
+long double cycleOffset(std::uint64_t sweep, long double cyclesPerSweep) noexcept {
+    long double cycles = 0.0L;
+    while (sweep != 0) {
+        if ((sweep & 1U) != 0) {
+            cycles = std::remainder(cycles + cyclesPerSweep, 1.0L);
+        }
+        sweep >>= 1U;
+        cyclesPerSweep = std::remainder(cyclesPerSweep * 2.0L, 1.0L);
+    }
+    return cycles;
+}
+
 void encodeFloat(float value, std::byte* output) noexcept {
     const auto bits = std::bit_cast<std::uint32_t>(value);
     for (unsigned i = 0; i < sizeof(float); ++i) {
@@ -60,8 +73,12 @@ IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
     }
 
     const auto& chirp = std::get<IqLinearChirp>(parameters_.waveform);
-    const auto repeats = chirp.repeatCount;
-    if (repeats == 0 || parameters_.sampleCount % repeats != 0 || parameters_.sampleCount / repeats < 2) {
+    if (chirp.repeatCount < -1 || chirp.repeatCount == 0) {
+        throw std::invalid_argument("Linear chirp repeat count must be positive or -1");
+    }
+    continuous_ = chirp.repeatCount == -1;
+    const auto repeats = continuous_ ? std::uint64_t{1} : static_cast<std::uint64_t>(chirp.repeatCount);
+    if (parameters_.sampleCount % repeats != 0 || parameters_.sampleCount / repeats < 2) {
         throw std::invalid_argument("Linear chirp requires equal sweeps with at least two samples each");
     }
     sweepSamples_ = parameters_.sampleCount / repeats;
@@ -77,19 +94,14 @@ IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
 }
 
 SourceSnapshot IqSynthesizer::snapshot() const {
-    const SampleRange range{{0}, {parameters_.sampleCount}};
+    const auto end = continuous_ ? std::numeric_limits<std::uint64_t>::max() : parameters_.sampleCount;
+    const SampleRange range{{0}, {end}};
     const RecordingMetadata metadata{parameters_.sampleRateHz, std::nullopt, SampleFormat::Cf32Le};
-    return {source_, range, true, {{segment, range, metadata, 0}}};
+    return {source_, range, !continuous_, {{segment, range, metadata, 0}}};
 }
 
-IqSample IqSynthesizer::sampleAt(std::uint64_t index) const noexcept {
-    auto n = static_cast<long double>(index);
-    long double sweepOffset = 0.0L;
-    if (index >= sweepSamples_) {
-        const auto sweep = static_cast<long double>(index / sweepSamples_);
-        n = static_cast<long double>(index % sweepSamples_);
-        sweepOffset = std::remainder(sweep * cyclesPerSweep_, 1.0L);
-    }
+IqSample IqSynthesizer::sampleAt(std::uint64_t indexInSweep, long double sweepOffset) const noexcept {
+    const auto n = static_cast<long double>(indexInSweep);
     // Integral of the normalized, linearly swept frequency in sample time.
     const auto cycles = std::remainder(n * std::fma(quadraticCycles_, n, initialCyclesPerSample_), 1.0L);
     const auto phase = initialPhase_ + radiansPerCycle * (sweepOffset + cycles);
@@ -105,7 +117,7 @@ ReadResult IqSynthesizer::acquireSamples(SampleRange range, std::stop_token stop
     if (count == 0) {
         return ReadError::InvalidRange;
     }
-    if (range.end.value > parameters_.sampleCount) {
+    if (!continuous_ && range.end.value > parameters_.sampleCount) {
         return ReadError::EndOfSource;
     }
     if (count > maxBlockSamples) {
@@ -114,11 +126,18 @@ ReadResult IqSynthesizer::acquireSamples(SampleRange range, std::stop_token stop
 
     const auto byteCount = static_cast<std::size_t>(count) * cf32LeSampleBytes;
     auto bytes = std::make_unique<std::byte[]>(byteCount);
+    auto sweep = range.first.value / sweepSamples_;
+    auto indexInSweep = range.first.value % sweepSamples_;
+    auto sweepOffset = cycleOffset(sweep, cyclesPerSweep_);
     for (std::size_t offset = 0; offset < static_cast<std::size_t>(count); ++offset) {
         if (offset % 256 == 0 && stop.stop_requested()) {
             return ReadError::Cancelled;
         }
-        const auto sample = sampleAt(range.first.value + offset);
+        if (indexInSweep == sweepSamples_) {
+            indexInSweep = 0;
+            sweepOffset = cycleOffset(++sweep, cyclesPerSweep_);
+        }
+        const auto sample = sampleAt(indexInSweep++, sweepOffset);
         auto* output = bytes.get() + offset * cf32LeSampleBytes;
         encodeFloat(sample.i, output);
         encodeFloat(sample.q, output + sizeof(float));
