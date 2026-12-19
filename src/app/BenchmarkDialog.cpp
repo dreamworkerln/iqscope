@@ -65,6 +65,11 @@ QString formatContentionResult(const BenchmarkContentionCase& contention) {
 
 QString formatCoreResult(const BenchmarkCoreCase& core) {
     const auto name = coreOperationName(core.operation);
+    if (core.operation == CoreOperation::StftDeduplication) {
+        return QStringLiteral("%1 · %2 consumers · %3 jobs · %4 joined")
+            .arg(name, QString::number(core.consumers), QString::number(core.physicalJobs),
+                 QString::number(core.joined));
+    }
     if (core.measurements.elapsedNs <= 0) {
         return name + QStringLiteral(" · no completed measurements");
     }
@@ -162,6 +167,7 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     iqIo_ = addScenario(scenarios_, QStringLiteral("IQ File I/O"));
     gui_ = addScenario(scenarios_, QStringLiteral("Qt Event Loop"));
     scheduledTiles_ = addScenario(scenarios_, QStringLiteral("Scheduled STFT Tiles"));
+    stftDeduplication_ = addScenario(scenarios_, QStringLiteral("STFT Deduplication"));
     layout->addWidget(scenarios_);
 
     auto* selection = new QHBoxLayout;
@@ -218,7 +224,8 @@ BenchmarkDialog::~BenchmarkDialog() {
 
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
-    for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_, scheduledTiles_}) {
+    for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_, scheduledTiles_,
+                        stftDeduplication_}) {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
@@ -274,6 +281,7 @@ void BenchmarkDialog::startRun() {
         .iqIo = iqIo_->checkState(0) == Qt::Checked,
         .gui = gui_->checkState(0) == Qt::Checked,
         .scheduledTiles = scheduledTiles_->checkState(0) == Qt::Checked,
+        .stftDeduplication = stftDeduplication_->checkState(0) == Qt::Checked,
     };
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {

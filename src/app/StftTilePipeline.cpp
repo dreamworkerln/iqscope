@@ -1,10 +1,22 @@
 #include "StftTilePipeline.hpp"
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <limits>
+#include <list>
+#include <vector>
+
 namespace iqscope::app {
 namespace {
 
-TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cache,
-                        const fft::StftTilePlan& plan, TaskResources& resources, std::stop_token stop) {
+using Clock = std::chrono::steady_clock;
+using Lease = cache::CacheLease<fft::StftBlock>;
+using Plan = fft::StftTilePlan;
+using Source = std::shared_ptr<const io::IIqDataSource>;
+
+TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cache, const Plan& plan,
+                        TaskResources& resources, std::stop_token stop, bool& stalePublication) {
     if (cache.acquire(plan)) {
         return TaskOutcome::Completed;
     }
@@ -27,6 +39,7 @@ TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cac
     case cache::CachePublishResult::Duplicate:
         return TaskOutcome::Completed;
     case cache::CachePublishResult::Stale:
+        stalePublication = true;
         return TaskOutcome::Cancelled;
     case cache::CachePublishResult::TooLarge:
         return TaskOutcome::Impossible;
@@ -40,45 +53,587 @@ TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cac
 
 } // namespace
 
+namespace detail {
+
+struct StftGeneration {
+    std::stop_source stop;
+};
+
+struct Flight;
+
+struct Subscription {
+    Subscription(std::uint64_t requestId, Plan target, const std::shared_ptr<StftGeneration>& owner,
+                 TaskPriority requested, std::uint64_t groupId)
+        : id(requestId), plan(std::move(target)), generation(owner), priority(requested), group(groupId),
+          future(promise.get_future().share()) {}
+
+    std::uint64_t id;
+    Plan plan;
+    std::weak_ptr<StftGeneration> generation;
+    TaskPriority priority;
+    std::uint64_t group;
+    std::promise<TaskOutcome> promise;
+    std::shared_future<TaskOutcome> future;
+    std::weak_ptr<Flight> flight;
+    std::weak_ptr<StftRequestControl> control;
+    std::atomic<bool> revoked{false};
+    std::atomic<bool> pending{false};
+};
+
+struct Flight {
+    Flight(Source source, Plan plan) : source(std::move(source)), plan(std::move(plan)) {}
+    Source source;
+    Plan plan;
+    std::list<std::shared_ptr<Subscription>> subscribers;
+    std::uint64_t schedulerId{};
+    std::uint64_t priorityVersion{1};
+    TaskPriority priority{TaskPriority::Background};
+    std::uint64_t group{};
+    std::optional<Clock::time_point> stopped;
+};
+
+struct Flights {
+    std::shared_ptr<Flight> active;
+    std::shared_ptr<Flight> successor;
+};
+
+struct StftRequestControl {
+    using StopCallback = std::stop_callback<std::function<void()>>;
+
+    StftRequestControl(std::weak_ptr<StftInFlightState> registry, std::shared_ptr<Subscription> subscription)
+        : registry(std::move(registry)), subscription(std::move(subscription)) {}
+    ~StftRequestControl();
+    void observe(std::stop_token token);
+    void cancel() noexcept;
+
+    std::weak_ptr<StftInFlightState> registry;
+    std::shared_ptr<Subscription> subscription;
+    std::unique_ptr<StopCallback> generationStop;
+};
+
+struct PriorityChange {
+    std::uint64_t job{};
+    TaskPriority priority{TaskPriority::Background};
+    std::uint64_t group{};
+    std::uint64_t version{};
+};
+
+struct AcceptedSubscription {
+    TaskSubmitStatus status{TaskSubmitStatus::Accepted};
+    std::shared_ptr<StftRequestControl> control;
+    std::shared_ptr<Flight> newFlight;
+    PriorityChange priority;
+    bool freshControl{};
+};
+
+struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
+    StftInFlightState(resources::ResourceBudget& budget, SchedulerLimits limits, std::size_t cacheBytes,
+                      std::size_t subscriptionLimit)
+        : cache(std::make_shared<fft::StftTileCache>(budget, cacheBytes)),
+          scheduler(std::make_shared<TaskScheduler>(
+              budget, limits, [cache = cache](std::size_t bytes) { return cache->evictBytes(bytes); })),
+          jobLimit(limits.totalWaiting +
+                   std::min(static_cast<std::size_t>(limits.workers),
+                            std::numeric_limits<std::size_t>::max() - limits.totalWaiting)) {
+        stats.subscriptionLimit = subscriptionLimit;
+    }
+
+    std::shared_ptr<StftRequestControl> makeControl(const std::shared_ptr<Subscription>& sub) {
+        auto control = std::make_shared<StftRequestControl>(weak_from_this(), sub);
+        sub->control = control;
+        return control;
+    }
+
+    void resolve(Subscription& sub, TaskOutcome outcome) {
+        if (sub.pending) {
+            --stats.activeSubscriptions;
+            sub.pending = false;
+        }
+        sub.promise.set_value(outcome);
+    }
+
+    PriorityChange refreshPriority(Flight& flight) {
+        const auto best =
+            std::min_element(flight.subscribers.begin(), flight.subscribers.end(),
+                             [](const auto& a, const auto& b) { return a->priority < b->priority; });
+        if (best == flight.subscribers.end()) {
+            return {};
+        }
+        if (flight.priority == (*best)->priority && flight.group == (*best)->group) {
+            return {};
+        }
+        flight.priority = (*best)->priority;
+        flight.group = (*best)->group;
+        ++flight.priorityVersion;
+        ++stats.priorityUpdates;
+        return {flight.schedulerId, flight.priority, flight.group, flight.priorityVersion};
+    }
+
+    void applyPriority(const PriorityChange& change) {
+        if (change.job != 0) {
+            scheduler->reprioritize(change.job, change.priority, change.group, change.version);
+        }
+    }
+
+    AcceptedSubscription accept(Source source, Plan plan, const std::shared_ptr<StftGeneration>& generation,
+                                TaskPriority priority, std::uint64_t group) {
+        const std::scoped_lock lock(mutex);
+        ++stats.requests;
+        if (closed || generation->stop.stop_requested()) {
+            return {.status = TaskSubmitStatus::Closed, .control = {}, .newFlight = {}, .priority = {}};
+        }
+        auto sub =
+            std::make_shared<Subscription>(++lastRequest, std::move(plan), generation, priority, group);
+        if (cache->acquire(sub->plan)) {
+            ++stats.cacheHits;
+            auto control = makeControl(sub);
+            resolve(*sub, TaskOutcome::Completed);
+            return {.control = std::move(control), .newFlight = {}, .priority = {}, .freshControl = true};
+        }
+
+        auto found = flights.find(sub->plan.key());
+        if (found != flights.end()) {
+            for (const auto& flight : {found->second.active, found->second.successor}) {
+                if (flight) {
+                    if (auto existing = coalesce(*flight, *sub, generation)) {
+                        ++stats.coalesced;
+                        return {.control = std::move(existing),
+                                .newFlight = {},
+                                .priority = refreshPriority(*flight)};
+                    }
+                }
+            }
+        }
+        if (stats.activeSubscriptions >= stats.subscriptionLimit) {
+            return rejected(priority);
+        }
+        return attach(std::move(source), sub, found);
+    }
+
+    std::shared_ptr<StftRequestControl> coalesce(Flight& flight, const Subscription& request,
+                                                 const std::shared_ptr<StftGeneration>& generation) {
+        for (const auto& sub : flight.subscribers) {
+            if (sub->generation.lock() == generation &&
+                sub->plan.request().frames == request.plan.request().frames && !sub->revoked.load()) {
+                if (auto handle = sub->control.lock()) {
+                    sub->priority = request.priority;
+                    sub->group = request.group;
+                    return handle;
+                }
+            }
+        }
+        return {};
+    }
+
+    using Index = std::unordered_map<fft::StftTileKey, Flights, fft::StftTileKeyHash>;
+
+    AcceptedSubscription attach(Source source, const std::shared_ptr<Subscription>& sub,
+                                Index::iterator found) {
+        const auto requestedEnd = sub->plan.request().frames.end;
+        std::shared_ptr<Flight> chosen;
+        if (found != flights.end()) {
+            const auto& active = found->second.active;
+            chosen = !active->stopped && active->plan.request().frames.end >= requestedEnd
+                         ? active
+                         : found->second.successor;
+        }
+        const auto newJob = !chosen;
+        if (newJob && stats.inFlight >= jobLimit) {
+            return rejected(sub->priority);
+        }
+
+        auto control = makeControl(sub);
+        std::shared_ptr<Flight> dispatch;
+        if (newJob) {
+            chosen = std::make_shared<Flight>(std::move(source), sub->plan);
+        } else if (chosen->plan.request().frames.end < requestedEnd) {
+            // Only a successor can need widening; an active job's plan is immutable.
+            chosen->plan = sub->plan;
+            chosen->source = std::move(source);
+        }
+        chosen->subscribers.push_back(sub);
+        if (newJob) {
+            if (found == flights.end()) {
+                flights.emplace(sub->plan.key(), Flights{chosen, {}});
+                dispatch = chosen;
+            } else {
+                found->second.successor = chosen;
+            }
+            ++stats.newJobs;
+            ++stats.inFlight;
+        } else {
+            ++stats.joined;
+        }
+        sub->flight = chosen;
+        sub->pending = true;
+        ++stats.activeSubscriptions;
+        stats.peakSubscriptionsPerJob = std::max(stats.peakSubscriptionsPerJob, chosen->subscribers.size());
+        return {.control = std::move(control),
+                .newFlight = std::move(dispatch),
+                .priority = refreshPriority(*chosen),
+                .freshControl = true};
+    }
+
+    AcceptedSubscription rejected(TaskPriority priority) {
+        ++stats.rejected;
+        const auto status = priority == TaskPriority::Prefetch     ? TaskSubmitStatus::Dropped
+                            : priority == TaskPriority::Background ? TaskSubmitStatus::Backpressure
+                                                                   : TaskSubmitStatus::Overload;
+        return {.status = status, .control = {}, .newFlight = {}, .priority = {}};
+    }
+
+    bool markStopped(Flight& job) {
+        if (job.stopped) {
+            return false;
+        }
+        job.stopped = Clock::now();
+        ++stats.jobStopRequests;
+        return true;
+    }
+
+    void abandon(Subscription& sub) noexcept {
+        if (sub.revoked.exchange(true) || !sub.pending.load()) {
+            return;
+        }
+        PriorityChange change;
+        std::uint64_t stopId = 0;
+        std::shared_ptr<Flight> flight;
+        {
+            const std::scoped_lock lock(mutex);
+            flight = sub.flight.lock();
+            if (!sub.pending || !flight) {
+                return;
+            }
+            resolve(sub, TaskOutcome::Cancelled);
+            ++stats.cancelledSubscriptions;
+            flight->subscribers.remove_if([&](const auto& item) { return item.get() == &sub; });
+            if (flight->subscribers.empty()) {
+                const auto found = flights.find(flight->plan.key());
+                if (found != flights.end() && found->second.successor == flight) {
+                    found->second.successor.reset();
+                    --stats.inFlight;
+                } else if (markStopped(*flight)) {
+                    stopId = flight->schedulerId;
+                }
+            } else {
+                change = refreshPriority(*flight);
+            }
+        }
+        if (stopId) {
+            (void)scheduler->cancel(stopId);
+        }
+        applyPriority(change);
+    }
+
+    Lease readyLease(const Subscription& sub) {
+        const std::scoped_lock lock(mutex);
+        const auto generation = sub.generation.lock();
+        if (closed || sub.revoked.load() || !generation || generation->stop.stop_requested()) {
+            ++stats.staleDeliveries;
+            return {};
+        }
+        if (sub.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready ||
+            sub.future.get() != TaskOutcome::Completed) {
+            return {};
+        }
+        return cache->acquire(sub.plan);
+    }
+
+    void launch(const std::shared_ptr<Flight>& job) {
+        try {
+            auto target = launchTarget(*job);
+            if (!target) {
+                finish(job, TaskOutcome::Cancelled);
+                return;
+            }
+            auto submission = makeTask(job, *target);
+            if (submission.status != TaskSubmitStatus::Accepted) {
+                const auto outcome = submission.status == TaskSubmitStatus::Closed ||
+                                             submission.status == TaskSubmitStatus::Dropped
+                                         ? TaskOutcome::Cancelled
+                                         : TaskOutcome::Deferred;
+                finish(job, outcome);
+                return;
+            }
+            bool stopNow;
+            PriorityChange change;
+            {
+                const std::scoped_lock lock(mutex);
+                job->schedulerId = submission.id;
+                stopNow = closed || static_cast<bool>(job->stopped);
+                change = {submission.id, job->priority, job->group, job->priorityVersion};
+            }
+            if (stopNow) {
+                (void)scheduler->cancel(submission.id);
+            } else {
+                applyPriority(change);
+            }
+        } catch (...) {
+            finish(job, TaskOutcome::Failed);
+        }
+    }
+
+    struct LaunchTarget {
+        Source source;
+        Plan plan;
+        TaskPriority priority;
+        std::uint64_t group;
+    };
+
+    std::optional<LaunchTarget> launchTarget(const Flight& job) {
+        const std::scoped_lock lock(mutex);
+        if (closed || job.stopped) {
+            return std::nullopt;
+        }
+        return LaunchTarget{job.source, job.plan, job.priority, job.group};
+    }
+
+    TaskSubmission makeTask(const std::shared_ptr<Flight>& job, const LaunchTarget& target) {
+        auto work = [source = target.source, cache = cache, plan = target.plan,
+                     weak = weak_from_this()](TaskResources& resources, std::stop_token stop) {
+            bool stale = false;
+            const auto outcome = computeTile(*source, *cache, plan, resources, stop, stale);
+            if (stale) {
+                if (const auto state = weak.lock()) {
+                    const std::scoped_lock lock(state->mutex);
+                    ++state->stats.stalePublications;
+                }
+            }
+            return outcome;
+        };
+        auto completed = [weak = weak_from_this(), job](TaskOutcome outcome) {
+            if (const auto state = weak.lock()) {
+                state->finish(job, outcome);
+            }
+        };
+        return scheduler->submit({target.priority, target.group, target.plan.reservationBytes(),
+                                  target.plan.workspaceBytes(), target.plan.key().fftSize, std::move(work),
+                                  resources::MemoryAccuracy::Estimated, TaskKind::StftTile,
+                                  std::move(completed)});
+    }
+
+    void finish(const std::shared_ptr<Flight>& job, TaskOutcome outcome) {
+        std::shared_ptr<Flight> next;
+        {
+            const std::scoped_lock lock(mutex);
+            const auto found = flights.find(job->plan.key());
+            if (found == flights.end() || found->second.active != job) {
+                return;
+            }
+            for (const auto& sub : job->subscribers) {
+                resolve(*sub, sub->revoked.load() ? TaskOutcome::Cancelled : outcome);
+            }
+            job->subscribers.clear();
+            --stats.inFlight;
+            if (outcome == TaskOutcome::Cancelled) {
+                ++stats.cancelledJobs;
+            }
+            if (job->stopped) {
+                const auto elapsed =
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - *job->stopped);
+                cancellationTimes[nextCancellation] = elapsed;
+                nextCancellation = (nextCancellation + 1) % cancellationTimes.size();
+                cancellationCount = std::min(cancellationCount + 1, cancellationTimes.size());
+            }
+            next = std::move(found->second.successor);
+            if (next && !closed) {
+                found->second.active = next;
+            } else {
+                flights.erase(found);
+                next.reset();
+            }
+        }
+        if (next) {
+            launch(next);
+        }
+    }
+
+    template <class Predicate>
+    void invalidateFlights(Predicate matches, std::vector<std::uint64_t>& stopIds) {
+        for (auto& [key, slot] : flights) {
+            if (!matches(key)) {
+                continue;
+            }
+            cancelSubscribers(*slot.active);
+            if (markStopped(*slot.active) && slot.active->schedulerId) {
+                stopIds.push_back(slot.active->schedulerId);
+            }
+            if (slot.successor) {
+                cancelSubscribers(*slot.successor);
+                slot.successor.reset();
+                --stats.inFlight;
+            }
+        }
+    }
+
+    void cancelSubscribers(Flight& job) {
+        for (const auto& sub : job.subscribers) {
+            sub->revoked = true;
+            resolve(*sub, TaskOutcome::Cancelled);
+            ++stats.cancelledSubscriptions;
+        }
+        job.subscribers.clear();
+    }
+
+    StftRequestSnapshot snapshot() {
+        StftRequestSnapshot result;
+        decltype(cancellationTimes) values;
+        std::size_t count;
+        {
+            const std::scoped_lock lock(mutex);
+            result = stats;
+            values = cancellationTimes;
+            count = cancellationCount;
+        }
+        if (count != 0) {
+            std::sort(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count));
+            result.cancellationLatency = resources::LatencySummary{
+                count, values[(count - 1) / 2], values[(95 * count + 99) / 100 - 1], values[count - 1]};
+        }
+        return result;
+    }
+
+    std::mutex mutex;
+    std::shared_ptr<fft::StftTileCache> cache;
+    std::shared_ptr<TaskScheduler> scheduler;
+    const std::size_t jobLimit;
+    Index flights;
+    StftRequestSnapshot stats;
+    std::array<std::chrono::nanoseconds, 256> cancellationTimes{};
+    std::size_t cancellationCount{};
+    std::size_t nextCancellation{};
+    std::uint64_t lastRequest{};
+    bool closed{};
+};
+
+StftRequestControl::~StftRequestControl() { cancel(); }
+
+void StftRequestControl::cancel() noexcept {
+    if (const auto state = registry.lock()) {
+        state->abandon(*subscription);
+    }
+}
+
+void StftRequestControl::observe(std::stop_token token) {
+    generationStop = std::make_unique<StopCallback>(token, [weak = registry, sub = subscription] {
+        if (const auto state = weak.lock()) {
+            state->abandon(*sub);
+        }
+    });
+}
+
+} // namespace detail
+
+StftConsumer::StftConsumer() : generation_(std::make_shared<detail::StftGeneration>()) {}
+
+StftConsumer::~StftConsumer() { generation()->stop.request_stop(); }
+
+std::shared_ptr<detail::StftGeneration> StftConsumer::generation() const {
+    const std::scoped_lock lock(mutex_);
+    return generation_;
+}
+
+void StftConsumer::advanceGeneration() {
+    auto next = std::make_shared<detail::StftGeneration>();
+    {
+        const std::scoped_lock lock(mutex_);
+        next.swap(generation_);
+    }
+    next->stop.request_stop();
+}
+
+std::uint64_t StftRequestHandle::id() const noexcept { return control_ ? control_->subscription->id : 0; }
+
+std::shared_future<TaskOutcome> StftRequestHandle::completion() const {
+    return control_ ? control_->subscription->future : std::shared_future<TaskOutcome>{};
+}
+
+Lease StftRequestHandle::acquire() const {
+    if (control_) {
+        if (const auto state = control_->registry.lock()) {
+            return state->readyLease(*control_->subscription);
+        }
+    }
+    return {};
+}
+
+void StftRequestHandle::cancel() noexcept {
+    if (control_) {
+        control_->cancel();
+    }
+}
+
 StftTilePipeline::StftTilePipeline(resources::ResourceBudget& budget, SchedulerLimits limits,
-                                   std::size_t cacheBytes)
-    : cache_(std::make_shared<fft::StftTileCache>(budget, cacheBytes)),
-      scheduler_(budget, limits, [cache = cache_](std::size_t bytes) { return cache->evictBytes(bytes); }) {}
+                                   std::size_t cacheBytes, std::size_t subscriptionLimit)
+    : state_(std::make_shared<detail::StftInFlightState>(budget, limits, cacheBytes, subscriptionLimit)) {}
+
+StftTilePipeline::~StftTilePipeline() {
+    {
+        const std::scoped_lock lock(state_->mutex);
+        state_->closed = true;
+        for (auto& [key, slot] : state_->flights) {
+            (void)key;
+            state_->cancelSubscribers(*slot.active);
+            if (slot.successor) {
+                state_->cancelSubscribers(*slot.successor);
+                slot.successor.reset();
+            }
+        }
+    }
+    state_->scheduler->shutdown();
+}
 
 bool StftTilePipeline::advanceRevision(const io::SourceId& source, std::uint64_t revision) {
-    const auto advanced = cache_->advanceRevision(source, revision);
-    scheduler_.notifyResourcesChanged();
-    return advanced;
+    std::vector<std::uint64_t> stopIds;
+    {
+        const std::scoped_lock lock(state_->mutex);
+        if (!state_->cache->advanceRevision(source, revision)) {
+            return false;
+        }
+        state_->invalidateFlights(
+            [&](const auto& key) { return key.source == source && key.dataRevision != revision; }, stopIds);
+    }
+    for (const auto id : stopIds) {
+        (void)state_->scheduler->cancel(id);
+    }
+    state_->scheduler->notifyResourcesChanged();
+    return true;
 }
 
 void StftTilePipeline::removeSource(const io::SourceId& source) {
-    cache_->removeSource(source);
-    scheduler_.notifyResourcesChanged();
+    std::vector<std::uint64_t> stopIds;
+    {
+        const std::scoped_lock lock(state_->mutex);
+        state_->cache->removeSource(source);
+        state_->invalidateFlights([&](const auto& key) { return key.source == source; }, stopIds);
+    }
+    for (const auto id : stopIds) {
+        (void)state_->scheduler->cancel(id);
+    }
+    state_->scheduler->notifyResourcesChanged();
 }
 
-cache::CacheLease<fft::StftBlock> StftTilePipeline::acquire(const fft::StftTilePlan& plan) {
-    return cache_->acquire(plan);
+Lease StftTilePipeline::acquire(const Plan& plan) { return state_->cache->acquire(plan); }
+
+StftTileSubmission StftTilePipeline::submit(Source source, Plan plan, const StftConsumer& consumer,
+                                            TaskPriority priority, std::uint64_t group) {
+    if (!source || priority > TaskPriority::Background) {
+        return {};
+    }
+    auto generation = consumer.generation();
+    auto accepted = state_->accept(std::move(source), std::move(plan), generation, priority, group);
+    state_->applyPriority(accepted.priority);
+    if (accepted.newFlight) {
+        state_->launch(accepted.newFlight);
+    }
+    if (accepted.freshControl) {
+        accepted.control->observe(generation->stop.get_token());
+    }
+    return {accepted.status, StftRequestHandle(std::move(accepted.control))};
 }
 
-StftTileSubmission StftTilePipeline::submit(std::shared_ptr<const io::IIqDataSource> source,
-                                            fft::StftTilePlan plan, TaskPriority priority,
-                                            std::uint64_t group) {
-    if (!source) {
-        return {{}, {TaskSubmitStatus::Invalid, 0, {}}};
-    }
-    if (auto lease = cache_->acquire(plan)) {
-        return {std::move(lease), {TaskSubmitStatus::Accepted, 0, {}}};
-    }
-    const auto resultBytes = plan.reservationBytes();
-    const auto workspaceBytes = plan.workspaceBytes();
-    const auto fftSize = plan.key().fftSize;
-    auto work = [source = std::move(source), cache = cache_, plan = std::move(plan)](TaskResources& resources,
-                                                                                     std::stop_token stop) {
-        return computeTile(*source, *cache, plan, resources, stop);
-    };
-    return {{},
-            scheduler_.submit({priority, group, resultBytes, workspaceBytes, fftSize, std::move(work),
-                               resources::MemoryAccuracy::Estimated})};
-}
+TaskScheduler& StftTilePipeline::scheduler() noexcept { return *state_->scheduler; }
+cache::CacheSnapshot StftTilePipeline::cacheSnapshot() const { return state_->cache->snapshot(); }
+StftRequestSnapshot StftTilePipeline::requestSnapshot() const { return state_->snapshot(); }
 
 } // namespace iqscope::app

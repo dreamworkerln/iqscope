@@ -78,7 +78,8 @@ ResourceBudget и FFT/STFT в фоне с прогрессом и отменой
 HTML, краткий журнал и ZIP рядом с каталогом запуска. FFT измеряется
 отдельно от подготовки входа, STFT включает чтение синтетического ЛЧМ
 и полный расчёт блока. Scheduled STFT Tiles измеряет сквозной путь
-через Scheduler, FFT-пул и кэш. Конкуренция сравнивает 1, 2 и 4 потока на
+через Scheduler, FFT-пул и кэш. STFT Deduplication сравнивает заявки
+от 1, 8 и 32 потребителей. Конкуренция сравнивает 1, 2 и 4 потока на
 одном бюджете. Quick также измеряет acquire/publish/eviction кэша,
 mmap и декодирование IQ во временном файле с прогретым кэшем ОС,
 а также задержку обмена с Qt event loop. Профили Standard / Extended
@@ -179,7 +180,7 @@ lease текущей версии. Инвалидация исключает с�
 освобождение ресурсов сообщается через notifyResourcesChanged;
 освобождение ресурсов завершившихся работ пробуждает очередь само.
 Путь STFT отдаёт результат в Typed Cache. Дедупликация и подписки
-относятся к следующим этапам.
+используют завершение и смену приоритета ожидающей задачи.
 
 ### Architecture references
 
@@ -190,6 +191,50 @@ lease текущей версии. Инвалидация исключает с�
 | Source | [STFT pipeline](../../../src/app/StftTilePipeline.cpp) |
 | Tests | [Допуск Scheduler](../../../tests/unit/app/TaskSchedulerTest.cpp) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| ADR | [Scheduler](../../adr/ADR-019-scheduler.md) |
+
+## L2 inflight-registry
+
+- Design: Accepted
+- Implementation: Partial
+- Verification: Not tested
+- Scope: Физические задачи STFT, объединение запросов и актуальность подписок.
+
+### Purpose and capabilities
+
+Один активный расчёт тайла на физический ключ, независимые подписки и
+ограниченный преемник для нового спроса или более длинного хвоста.
+
+### Owner and boundaries
+
+Реестр в STFT pipeline управляет интересом потребителя. Scheduler владеет
+очередью, физической отменой и ресурсным допуском.
+
+### Interfaces
+
+StftConsumer задаёт текущее поколение. StftRequestHandle отменяет подписку,
+сообщает готовность и запрашивает CacheLease с проверкой поколения.
+
+### Reuse / extension points
+
+Использует завершение TaskScheduler и StftTileCache. GUI может доставить
+уведомление в свой поток и повторно проверить handle перед применением.
+
+### Implementation scope
+
+Работают объединение расчётов, независимая отмена, преемник после stop,
+изменение приоритета, границы подписок и отмена старых ревизий. Выдача
+готовности использует future; оконная доставка и ограничение очереди
+GUI-событий добавляются вместе с потребителями Viewer.
+
+### Architecture references
+
+| Role | Reference |
+| --- | --- |
+| Specification | [Подписки и дедупликация](../contracts/CACHE_SCHEDULER.md#8-дедупликация-независимые-подписки-отмена-и-stale-results-вариант-c) |
+| Source | [STFT InFlightRegistry](../../../src/app/StftTilePipeline.cpp) |
+| Tests | [Независимая отмена и поколение](../../../tests/unit/app/StftInFlightTest.cpp) |
+| Evidence | None: проверка исполнения не проводилась |
 | ADR | [Scheduler](../../adr/ADR-019-scheduler.md) |
 
 ## L2 fft-context-pool

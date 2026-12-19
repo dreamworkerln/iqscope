@@ -284,9 +284,24 @@ QJsonObject coreScenario(const BenchmarkCoreCase& core) {
             QStringLiteral(
                 "submission, resource admission, FFT pool, STFT computation and cache publication"));
         break;
+    case CoreOperation::StftDeduplication:
+        unit = QStringLiteral("request");
+        workload.insert(QStringLiteral("consumers"), core.consumers);
+        workload.insert(QStringLiteral("batches_planned"), quickDedupBatches);
+        workload.insert(QStringLiteral("fft_size"), quickScheduledFftSize);
+        workload.insert(QStringLiteral("hop_samples"), quickScheduledHop);
+        workload.insert(QStringLiteral("frames_per_tile"), quickScheduledFramesPerTile);
+        workload.insert(QStringLiteral("measurement"),
+                        QStringLiteral("Independent requests for one real STFT computation; first read gated "
+                                       "until all requests arrive"));
+        break;
     }
     const auto countKey = unit + u's';
     auto result = resultsJson(core.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
+    if (core.operation == CoreOperation::StftDeduplication) {
+        result.insert(QStringLiteral("physical_jobs"), core.physicalJobs);
+        result.insert(QStringLiteral("joined_requests"), core.joined);
+    }
     if (unit == QStringLiteral("byte") && core.measurements.operations > 0) {
         result.insert(QStringLiteral("sum_iq_power"), core.sampleSum);
     }

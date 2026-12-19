@@ -20,6 +20,7 @@
 | self-benchmark | BenchmarkDialog, suites, report | Qt application / оркестрация измерений | Partial | [Обзор](systems/PLANNED.md#l2-self-benchmark) |
 | typed-cache | Typed Cache, LRU, CacheLease, STFT keys | Qt-free core / хранение и выдача записей | Partial | [Обзор](systems/PLANNED.md#l2-typed-cache) |
 | task-scheduler | TaskScheduler, queues, cancellation, prefetch | Qt application / планирование | Partial | [Обзор](systems/PLANNED.md#l2-task-scheduler) |
+| inflight-registry | InFlightRegistry, StftRequestHandle, deduplication | Qt application / подписки и готовность STFT | Partial | [Обзор](systems/PLANNED.md#l2-inflight-registry) |
 | fft-context-pool | FftContextPool, workspace | Qt-free FFT / контексты | Implemented | [Обзор](systems/PLANNED.md#l2-fft-context-pool) |
 | viewer-presentation | Viewer, spectrogram, waveform, viewport, measurements | Qt Viewer / представление; границы конкретных компонентов уточняются | Planned | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
 | roi-workflow | ROI collection, IqSourceView, time crop, DSP export | ROI-1–4 / границы коллекций, views и материализации | Planned | [Обзор](systems/PLANNED.md#l2-roi-workflow) |

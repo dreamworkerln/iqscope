@@ -65,8 +65,21 @@ struct Job {
     std::stop_source stop;
     WaitReason wait{WaitReason::Ready};
     std::uint64_t pass{};
+    TaskPriority admissionClass{TaskPriority::Background};
     std::size_t effective{};
+    std::uint64_t priorityVersion{};
 };
+
+void complete(Job& job, TaskOutcome outcome) {
+    job.completion.set_value(outcome);
+    if (job.request.onCompleted) {
+        try {
+            job.request.onCompleted(outcome);
+        } catch (...) {
+            // An observer cannot invalidate an already completed scheduler job.
+        }
+    }
+}
 
 std::size_t effectivePriority(const Job& job, Clock::time_point now) {
     if (job.request.priority != TaskPriority::Background || now - job.submitted < agingInterval) {
@@ -130,7 +143,13 @@ struct TaskScheduler::Impl {
         coordinator = std::thread([this] { coordinate(); });
     }
 
-    ~Impl() {
+    ~Impl() { shutdown(); }
+
+    void shutdown() {
+        std::call_once(stopOnce, [this] { stopAndJoin(); });
+    }
+
+    void stopAndJoin() {
         Queue pending;
         std::vector<JobPtr> active;
         {
@@ -141,7 +160,7 @@ struct TaskScheduler::Impl {
         }
         changed.notify_one();
         for (const auto& job : pending) {
-            job->completion.set_value(TaskOutcome::Cancelled);
+            complete(*job, TaskOutcome::Cancelled);
         }
         for (const auto& job : active) {
             job->stop.request_stop();
@@ -178,7 +197,7 @@ struct TaskScheduler::Impl {
     std::array<std::size_t, 4> counts() const {
         std::array<std::size_t, 4> result{};
         for (const auto& job : queue) {
-            ++result[index(job->request.priority)];
+            ++result[index(job->admissionClass)];
         }
         return result;
     }
@@ -212,6 +231,7 @@ struct TaskScheduler::Impl {
                 return reject(job->request.priority);
             }
             job->id = ++lastId;
+            job->admissionClass = job->request.priority;
             job->effective = priority;
             queue.splice(queue.end(), staging);
             ++stats.submitted;
@@ -219,7 +239,7 @@ struct TaskScheduler::Impl {
             signal();
         }
         if (dropped) {
-            dropped->completion.set_value(TaskOutcome::Cancelled);
+            complete(*dropped, TaskOutcome::Cancelled);
         }
         return {TaskSubmitStatus::Accepted, job->id, std::move(completion)};
     }
@@ -371,7 +391,7 @@ struct TaskScheduler::Impl {
             record(outcome);
             signal();
         }
-        job->completion.set_value(outcome);
+        complete(*job, outcome);
     }
 
     void start(const JobPtr& job, std::shared_ptr<TaskResources> resources) {
@@ -406,7 +426,7 @@ struct TaskScheduler::Impl {
                 record(outcome);
             } else if (admission.resources && running.size() < static_cast<std::size_t>(limits.workers)) {
                 running.splice(running.end(), queue, position);
-                queueWait[index(job->request.priority)].add(
+                queueWait[index(job->admissionClass)].add(
                     std::chrono::duration_cast<Duration>(Clock::now() - job->submitted));
                 lastGroup[job->effective] = job->request.group;
                 dispatch = true;
@@ -417,7 +437,7 @@ struct TaskScheduler::Impl {
         if (dispatch) {
             start(job, std::move(admission.resources));
         } else if (failed || admission.impossible) {
-            job->completion.set_value(outcome);
+            complete(*job, outcome);
         }
     }
 
@@ -510,6 +530,7 @@ struct TaskScheduler::Impl {
     std::uint64_t lastId{};
     std::uint64_t generation{};
     bool closing{};
+    std::once_flag stopOnce;
 };
 
 SchedulerLimits defaultSchedulerLimits() { return {.workers = std::max(1, QThread::idealThreadCount() - 2)}; }
@@ -547,12 +568,32 @@ bool TaskScheduler::cancel(std::uint64_t id) {
         return false;
     }
     if (pending) {
-        job->completion.set_value(TaskOutcome::Cancelled);
+        complete(*job, TaskOutcome::Cancelled);
     } else {
         job->stop.request_stop();
     }
     return true;
 }
+
+void TaskScheduler::reprioritize(std::uint64_t id, TaskPriority priority, std::uint64_t group,
+                                 std::uint64_t version) {
+    if (index(priority) >= 4) {
+        return;
+    }
+    const std::scoped_lock lock(impl_->mutex);
+    const auto position = impl_->find(id);
+    if (position == impl_->queue.end() || (*position)->priorityVersion >= version) {
+        return;
+    }
+    auto& job = **position;
+    job.priorityVersion = version;
+    job.request.priority = priority;
+    job.request.group = group;
+    job.effective = effectivePriority(job, Clock::now());
+    impl_->signal();
+}
+
+void TaskScheduler::shutdown() { impl_->shutdown(); }
 
 void TaskScheduler::setLimits(SchedulerLimits limits) {
     validateLimits(limits);

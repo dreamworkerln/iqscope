@@ -151,6 +151,8 @@ if(BUILD_TESTING)
             tests/unit/app/QtLoggingTest.cpp
             src/app/TaskScheduler.cpp
             tests/unit/app/TaskSchedulerTest.cpp
+            src/app/StftTilePipeline.cpp
+            tests/unit/app/StftInFlightTest.cpp
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
             src/app/RecordingMetadataStore.cpp

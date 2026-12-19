@@ -56,10 +56,14 @@ smoke на хосте: запущено действие меню, окно на
 FftContextPool и TaskScheduler. Сквозной путь доступен в Quick как
 Scheduled STFT Tiles. Тесты и CI не запускались.
 
+[TODO_013 — InFlightRegistry](todos/TODO_013_STFT_INFLIGHT/TODO.md) реализован
+для STFT. Независимые подписки объединяются в физический расчёт.
+В Quick добавлен STFT Deduplication. Приложение, тесты и CI не запускались.
+
 ## Next Action
 
-Следующий инкремент по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
-InFlightRegistry, подписки и дедупликация расчётов.
+Далее по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
+предвыборка и уровни детализации (LOD).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

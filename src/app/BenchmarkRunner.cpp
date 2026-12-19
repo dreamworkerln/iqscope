@@ -116,6 +116,14 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInput
     if (selected.scheduledTiles) {
         run.core.append(BenchmarkCoreCase{CoreOperation::ScheduledStftTiles, {}, {}});
     }
+    if (selected.stftDeduplication) {
+        for (const auto consumers : quickDedupConsumers) {
+            run.core.append(BenchmarkCoreCase{.operation = CoreOperation::StftDeduplication,
+                                              .measurements = {},
+                                              .filesystem = {},
+                                              .consumers = consumers});
+        }
+    }
 
     auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
     const auto publishProgress = [&](int percent) {

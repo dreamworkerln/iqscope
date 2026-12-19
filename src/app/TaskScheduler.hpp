@@ -37,6 +37,7 @@ struct TaskRequest {
     std::function<TaskOutcome(TaskResources&, std::stop_token)> work;
     resources::MemoryAccuracy resultAccuracy{resources::MemoryAccuracy::Exact};
     TaskKind kind{TaskKind::Generic};
+    std::function<void(TaskOutcome)> onCompleted{};
 };
 
 struct TaskSubmission {
@@ -78,6 +79,8 @@ class TaskScheduler {
 
     [[nodiscard]] TaskSubmission submit(TaskRequest request);
     [[nodiscard]] bool cancel(std::uint64_t id);
+    void reprioritize(std::uint64_t id, TaskPriority priority, std::uint64_t group, std::uint64_t version);
+    void shutdown();
     void setLimits(SchedulerLimits limits);
     // Session owners call this after external reservations/leases are released.
     void notifyResourcesChanged();

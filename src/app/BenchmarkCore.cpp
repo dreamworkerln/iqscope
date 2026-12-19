@@ -11,6 +11,7 @@
 #include <QStorageInfo>
 #include <QTemporaryDir>
 #include <chrono>
+#include <semaphore>
 #include <stdexcept>
 #include <vector>
 
@@ -203,6 +204,32 @@ void measureIqCase(BenchmarkCoreCase& result, IqFixture& fixture, std::stop_toke
     }
 }
 
+qint64 awaitTileRequests(std::vector<StftRequestHandle>& scheduled, std::stop_token stop) {
+    qint64 completed = 0;
+    for (auto& task : scheduled) {
+        const auto completion = task.completion();
+        while (completion.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
+            if (stop.stop_requested()) {
+                for (auto& pending : scheduled) {
+                    pending.cancel();
+                }
+            }
+        }
+        switch (completion.get()) {
+        case TaskOutcome::Completed:
+            ++completed;
+            break;
+        case TaskOutcome::Cancelled:
+            break;
+        case TaskOutcome::Failed:
+        case TaskOutcome::Deferred:
+        case TaskOutcome::Impossible:
+            throw std::runtime_error("Scheduled STFT tile computation failed.");
+        }
+    }
+    return completed;
+}
+
 BenchmarkBatch runScheduledTiles(StftTilePipeline& pipeline,
                                  const std::shared_ptr<const io::IIqDataSource>& source,
                                  std::uint64_t revision, std::stop_token stop) {
@@ -224,39 +251,22 @@ BenchmarkBatch runScheduledTiles(StftTilePipeline& pipeline,
         plans.push_back(std::move(*plan));
     }
 
-    std::vector<TaskSubmission> scheduled;
+    StftConsumer consumer;
+    std::vector<StftRequestHandle> scheduled;
     scheduled.reserve(plans.size());
     const auto start = Clock::now();
     for (const auto& plan : plans) {
         if (stop.stop_requested()) {
             break;
         }
-        auto submit = pipeline.submit(source, plan, TaskPriority::Visible, 1);
-        if (submit.scheduled.status != TaskSubmitStatus::Accepted || !submit.scheduled.completion.valid()) {
+        auto submit = pipeline.submit(source, plan, consumer, TaskPriority::Visible, 1);
+        if (submit.status != TaskSubmitStatus::Accepted || !submit.request) {
             throw std::runtime_error("Cannot submit the benchmark STFT tile.");
         }
-        scheduled.push_back(std::move(submit.scheduled));
+        scheduled.push_back(std::move(submit.request));
     }
 
-    qint64 completed = 0;
-    for (auto& task : scheduled) {
-        while (task.completion.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready) {
-            if (stop.stop_requested()) {
-                (void)pipeline.scheduler().cancel(task.id);
-            }
-        }
-        switch (task.completion.get()) {
-        case TaskOutcome::Completed:
-            ++completed;
-            break;
-        case TaskOutcome::Cancelled:
-            break;
-        case TaskOutcome::Failed:
-        case TaskOutcome::Deferred:
-        case TaskOutcome::Impossible:
-            throw std::runtime_error("Scheduled STFT tile computation failed.");
-        }
-    }
+    const auto completed = awaitTileRequests(scheduled, stop);
     return {completed, elapsedNs(start)};
 }
 
@@ -278,6 +288,94 @@ void measureScheduledTiles(BenchmarkCoreCase& result, std::stop_token stop,
     for (int batch = 1; batch <= quickScheduledBatches && !stop.stop_requested(); ++batch) {
         result.measurements.add(runScheduledTiles(pipeline, source, static_cast<std::uint64_t>(batch), stop));
         progress(batch * 100 / quickScheduledBatches);
+    }
+}
+
+// Hold the first real IQ read until every consumer has submitted. This fixes
+// the workload shape so a fast machine cannot turn joins into cache hits.
+class GatedTone final : public io::IIqDataSource {
+  public:
+    GatedTone()
+        : source_({"benchmark-dedup"}, {.sampleCount = quickScheduledFftSize +
+                                                       (quickScheduledFramesPerTile - 1) * quickScheduledHop,
+                                        .sampleRateHz = quickSampleRateHz,
+                                        .amplitude = quickSignalAmplitude,
+                                        .waveform = io::IqTone{quickIqToneHz}}) {}
+
+    [[nodiscard]] io::SourceSnapshot snapshot() const override { return source_.snapshot(); }
+
+    [[nodiscard]] io::ReadResult acquireSamples(io::SampleRange range, std::stop_token stop) const override {
+        while (!opened_.load() && !stop.stop_requested()) {
+            (void)gate_.try_acquire_for(std::chrono::milliseconds(10));
+        }
+        return source_.acquireSamples(range, stop);
+    }
+
+    void open() {
+        opened_ = true;
+        gate_.release();
+    }
+
+  private:
+    io::IqSynthesizer source_;
+    std::atomic<bool> opened_{false};
+    mutable std::binary_semaphore gate_{0};
+};
+
+BenchmarkBatch measureDedupBatch(StftTilePipeline& pipeline, BenchmarkCoreCase& result,
+                                 std::uint64_t revision, std::stop_token stop) {
+    constexpr std::size_t target = quickScheduledFramesPerTile * quickScheduledFftSize * sizeof(float);
+    const fft::StftTileSettings settings{quickScheduledFftSize, quickScheduledHop, fft::WindowType::Hann,
+                                         fft::SpectrumQuantity::TonePower, target};
+    const auto source = std::make_shared<GatedTone>();
+    const auto snapshot = source->snapshot();
+    const auto plan = fft::planStftTile(snapshot, snapshot.segments.front().id, revision, settings, 0);
+    if (!plan || !pipeline.advanceRevision(snapshot.id, revision)) {
+        throw std::runtime_error("Cannot prepare the STFT deduplication benchmark.");
+    }
+
+    std::vector<std::unique_ptr<StftConsumer>> consumers;
+    std::vector<StftRequestHandle> requests;
+    consumers.reserve(static_cast<std::size_t>(result.consumers));
+    requests.reserve(static_cast<std::size_t>(result.consumers));
+    for (int i = 0; i < result.consumers; ++i) {
+        consumers.push_back(std::make_unique<StftConsumer>());
+    }
+    const auto before = pipeline.requestSnapshot();
+    const auto start = Clock::now();
+    for (const auto& consumer : consumers) {
+        if (stop.stop_requested()) {
+            break;
+        }
+        auto submit = pipeline.submit(source, *plan, *consumer, TaskPriority::Visible, 1);
+        if (submit.status != TaskSubmitStatus::Accepted || !submit.request) {
+            throw std::runtime_error("Cannot subscribe to the STFT deduplication benchmark.");
+        }
+        requests.push_back(std::move(submit.request));
+    }
+
+    source->open();
+    const auto completed = awaitTileRequests(requests, stop);
+    const auto elapsed = elapsedNs(start);
+    const auto after = pipeline.requestSnapshot();
+    const auto jobs = after.newJobs - before.newJobs;
+    const auto joined = after.joined - before.joined;
+    if (!stop.stop_requested() && (jobs != 1 || joined + 1 != static_cast<std::uint64_t>(result.consumers) ||
+                                   completed != result.consumers)) {
+        throw std::runtime_error(
+            "Unexpected number of physical computations in the STFT deduplication benchmark.");
+    }
+    result.physicalJobs += static_cast<qint64>(jobs);
+    result.joined += static_cast<qint64>(joined);
+    return {completed, elapsed};
+}
+
+void measureDedup(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+    resources::ResourceBudget budget(quickScheduledBudgetBytes);
+    StftTilePipeline pipeline(budget, SchedulerLimits{.workers = 1});
+    for (int batch = 1; batch <= quickDedupBatches && !stop.stop_requested(); ++batch) {
+        result.measurements.add(measureDedupBatch(pipeline, result, static_cast<std::uint64_t>(batch), stop));
+        progress(batch * 100 / quickDedupBatches);
     }
 }
 
@@ -314,6 +412,8 @@ QString coreOperationName(CoreOperation operation) {
         return QStringLiteral("Qt event loop round-trip");
     case CoreOperation::ScheduledStftTiles:
         return QStringLiteral("Scheduled STFT tiles");
+    case CoreOperation::StftDeduplication:
+        return QStringLiteral("STFT deduplication");
     }
     return {};
 }
@@ -353,6 +453,9 @@ void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& in
             break;
         case CoreOperation::ScheduledStftTiles:
             measureScheduledTiles(current, stop, caseProgress);
+            break;
+        case CoreOperation::StftDeduplication:
+            measureDedup(current, stop, caseProgress);
             break;
         }
     }
