@@ -30,6 +30,7 @@ class BenchmarkDialog final : public QDialog {
     QComboBox* profile_;
     QTreeWidget* scenarios_;
     QTreeWidgetItem* resourceBudget_;
+    QTreeWidgetItem* spectral_;
     QPushButton* runButton_;
     QPushButton* cancelButton_;
     QPushButton* openFolderButton_;

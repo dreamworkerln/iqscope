@@ -38,32 +38,25 @@ BenchmarkBatch measurePairs(ResourceBudget& budget, int limit, std::stop_token s
         grant.reservation.reset();
     }
     const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - started);
-    return {.pairs = completed, .elapsedNs = elapsed.count()};
+    return {.operations = completed, .elapsedNs = elapsed.count()};
 }
 
-void measureBudget(BenchmarkRun& run, std::stop_token stop, const std::function<void(int)>& progress) {
+void measureBudget(BenchmarkMeasurements& measurements, std::stop_token stop,
+                   const BenchmarkProgress& progress) {
     ResourceBudget budget(quickLimitBytes);
+    measurements.batches.reserve(quickBatchCount);
     const auto warmup = measurePairs(budget, quickWarmupPairs, stop);
-    if (!stop.stop_requested() && warmup.pairs != quickWarmupPairs) {
+    if (!stop.stop_requested() && warmup.operations != quickWarmupPairs) {
         throw std::runtime_error("ResourceBudget rejected a warm-up reservation.");
     }
-    auto lastUpdate = Clock::now();
     for (int batch = 0; batch < quickBatchCount && !stop.stop_requested(); ++batch) {
         const auto sample = measurePairs(budget, quickPairsPerBatch, stop);
-        if (sample.pairs > 0) {
-            run.batches.append(sample);
-            run.pairs += sample.pairs;
-            run.elapsedNs += sample.elapsedNs;
-        }
-        if (!stop.stop_requested() && sample.pairs != quickPairsPerBatch) {
+        measurements.add(sample);
+        if (!stop.stop_requested() && sample.operations != quickPairsPerBatch) {
             throw std::runtime_error("ResourceBudget rejected a measured reservation.");
         }
-        const auto now = Clock::now();
-        if (now - lastUpdate >= std::chrono::milliseconds(100)) {
-            const auto planned = static_cast<qint64>(quickBatchCount) * quickPairsPerBatch;
-            progress(static_cast<int>(100 * run.pairs / planned));
-            lastUpdate = now;
-        }
+        const auto planned = static_cast<qint64>(quickBatchCount) * quickPairsPerBatch;
+        progress(static_cast<int>(100 * measurements.operations / planned));
     }
 }
 
@@ -81,15 +74,47 @@ QString benchmarkOutcomeName(BenchmarkOutcome outcome) {
     return QStringLiteral("Failed");
 }
 
-BenchmarkRun runQuickResourceBudget(QString platform, std::stop_token stop,
-                                    const std::function<void(int)>& progress) {
+void BenchmarkMeasurements::add(BenchmarkBatch batch) {
+    if (batch.operations > 0) {
+        batches.append(batch);
+        operations += batch.operations;
+        elapsedNs += batch.elapsedNs;
+    }
+}
+
+BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, std::stop_token stop,
+                               const BenchmarkProgress& progress) {
     BenchmarkRun run;
     run.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     run.started = QDateTime::currentDateTimeUtc();
+    run.selected = selected;
+    if (selected.spectral) {
+        for (const auto size : quickFftSizes) {
+            run.spectral.append(BenchmarkSpectralCase{SpectralOperation::Fft, size, {}});
+        }
+        run.spectral.append(BenchmarkSpectralCase{SpectralOperation::Stft, quickStftFftSize, {}});
+    }
+
+    auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
+    const auto publishProgress = [&](int percent) {
+        const auto now = Clock::now();
+        if (now - lastUpdate >= std::chrono::milliseconds(100)) {
+            progress(percent);
+            lastUpdate = now;
+        }
+    };
+    const auto budgetShare = selected.resourceBudget ? (selected.spectral ? 50 : 100) : 0;
     try {
         run.system = readSystemInfo(std::move(platform));
-        run.batches.reserve(quickBatchCount);
-        measureBudget(run, stop, progress);
+        if (selected.resourceBudget && !stop.stop_requested()) {
+            measureBudget(run.resourceBudget, stop,
+                          [&](int percent) { publishProgress(percent * budgetShare / 100); });
+        }
+        if (selected.spectral && !stop.stop_requested()) {
+            measureQuickSpectral(run.spectral, stop, [&](int percent) {
+                publishProgress(budgetShare + percent * (100 - budgetShare) / 100);
+            });
+        }
         run.outcome = stop.stop_requested() ? BenchmarkOutcome::Cancelled : BenchmarkOutcome::Completed;
     } catch (const std::exception& error) {
         run.detail = QString::fromUtf8(error.what());

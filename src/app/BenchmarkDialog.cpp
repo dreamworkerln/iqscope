@@ -29,12 +29,33 @@ QString reportRoot() {
     return data.isEmpty() ? QString{} : QDir(data).filePath(QStringLiteral("benchmarks"));
 }
 
+QString formatSpectralResult(const BenchmarkSpectralCase& spectral) {
+    const auto fft = spectral.operation == SpectralOperation::Fft;
+    const auto prefix = QStringLiteral("%1 %2").arg(fft ? QStringLiteral("FFT") : QStringLiteral("STFT"),
+                                                    QString::number(spectral.fftSize));
+    const auto& measured = spectral.measurements;
+    if (measured.elapsedNs <= 0) {
+        return prefix + QStringLiteral(" · no completed measurements");
+    }
+    const auto units = fft ? QStringLiteral("FFT/s") : QStringLiteral("STFT frames/s");
+    const auto rate =
+        1.0e9 * static_cast<double>(measured.operations) / static_cast<double>(measured.elapsedNs);
+    return QStringLiteral("%1 · %2 %3").arg(prefix, QLocale().toString(rate, 'f', 1), units);
+}
+
 QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files) {
-    auto message = QStringLiteral("%1 · %2 reservation/release pairs")
-                       .arg(benchmarkOutcomeName(run.outcome), QLocale().toString(run.pairs));
-    if (run.elapsedNs > 0) {
-        const auto milliseconds = static_cast<double>(run.elapsedNs) / 1.0e6;
-        message += QStringLiteral(" · %1 ms").arg(QLocale().toString(milliseconds, 'f', 1));
+    auto message = benchmarkOutcomeName(run.outcome);
+    if (run.selected.resourceBudget) {
+        const auto& measured = run.resourceBudget;
+        message += QStringLiteral("\nResourceBudget · %1 reservation/release pairs")
+                       .arg(QLocale().toString(measured.operations));
+        if (measured.elapsedNs > 0) {
+            const auto milliseconds = static_cast<double>(measured.elapsedNs) / 1.0e6;
+            message += QStringLiteral(" · %1 ms").arg(QLocale().toString(milliseconds, 'f', 1));
+        }
+    }
+    for (const auto& spectral : run.spectral) {
+        message += u'\n' + formatSpectralResult(spectral);
     }
     if (!run.detail.isEmpty()) {
         message += u'\n' + run.detail;
@@ -64,7 +85,9 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     scenarios_->setRootIsDecorated(false);
     scenarios_->setSelectionMode(QAbstractItemView::NoSelection);
     scenarios_->header()->setSectionResizeMode(QHeaderView::Stretch);
-    new QTreeWidgetItem(scenarios_, {QStringLiteral("FFT/STFT"), QStringLiteral("Not supported")});
+    spectral_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("FFT/STFT")});
+    spectral_->setFlags(spectral_->flags() | Qt::ItemIsUserCheckable);
+    spectral_->setCheckState(0, Qt::Unchecked);
     resourceBudget_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget")});
     resourceBudget_->setFlags(resourceBudget_->flags() | Qt::ItemIsUserCheckable);
     resourceBudget_->setCheckState(0, Qt::Checked);
@@ -113,8 +136,10 @@ BenchmarkDialog::~BenchmarkDialog() {
 
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
-    resourceBudget_->setDisabled(!supported);
-    resourceBudget_->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
+    for (auto* suite : {spectral_, resourceBudget_}) {
+        suite->setDisabled(!supported);
+        suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
+    }
     profile_->setEnabled(!running_);
     scenarios_->setEnabled(!running_);
     cancelButton_->setEnabled(running_);
@@ -122,8 +147,9 @@ void BenchmarkDialog::updateControls() {
 }
 
 void BenchmarkDialog::updateRunButton() {
-    runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile &&
-                           resourceBudget_->checkState(0) == Qt::Checked);
+    const auto selected =
+        resourceBudget_->checkState(0) == Qt::Checked || spectral_->checkState(0) == Qt::Checked;
+    runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile && selected);
 }
 
 void BenchmarkDialog::startRun() {
@@ -135,14 +161,18 @@ void BenchmarkDialog::startRun() {
     updateControls();
     openFolderButton_->setEnabled(false);
     paths_->hide();
-    status_->setText(QStringLiteral("Measuring ResourceBudget…"));
+    status_->setText(QStringLiteral("Running Quick benchmark…"));
     status_->show();
     progress_->setValue(0);
     progress_->show();
 
-    worker_.start([this, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
+    const BenchmarkSelection selected{
+        .resourceBudget = resourceBudget_->checkState(0) == Qt::Checked,
+        .spectral = spectral_->checkState(0) == Qt::Checked,
+    };
+    worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {
-        const auto run = runQuickResourceBudget(platform, stop, [this](int percent) {
+        const auto run = runQuickBenchmark(selected, platform, stop, [this](int percent) {
             QMetaObject::invokeMethod(
                 this, [this, percent] { progress_->setValue(percent); }, Qt::QueuedConnection);
         });

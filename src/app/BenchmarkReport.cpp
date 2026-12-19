@@ -99,47 +99,112 @@ QJsonObject workloadJson() {
     };
 }
 
-QJsonObject resultsJson(const BenchmarkRun& run) {
+QJsonObject resultsJson(const BenchmarkMeasurements& measurements, const QString& countKey,
+                        const QString& unit, const QString& rateKey) {
     QJsonObject result{
-        {QStringLiteral("reservation_release_pairs"), run.pairs},
-        {QStringLiteral("elapsed_ns"), run.elapsedNs},
-        {QStringLiteral("sample_count"), run.batches.size()},
+        {countKey, measurements.operations},
+        {QStringLiteral("elapsed_ns"), measurements.elapsedNs},
+        {QStringLiteral("sample_count"), measurements.batches.size()},
     };
-    if (run.batches.isEmpty() || run.elapsedNs <= 0) {
-        result.insert(QStringLiteral("pairs_per_second"), QJsonValue::Null);
+    if (measurements.batches.isEmpty() || measurements.elapsedNs <= 0) {
+        result.insert(rateKey, QJsonValue::Null);
         return result;
     }
 
-    QList<double> perPair;
-    for (const auto& batch : run.batches) {
-        perPair.append(static_cast<double>(batch.elapsedNs) / static_cast<double>(batch.pairs));
+    QList<double> perUnit;
+    for (const auto& batch : measurements.batches) {
+        perUnit.append(static_cast<double>(batch.elapsedNs) / static_cast<double>(batch.operations));
     }
-    std::sort(perPair.begin(), perPair.end());
-    const auto middle = perPair.size() / 2;
-    const auto median = (perPair[(perPair.size() - 1) / 2] + perPair[middle]) / 2.0;
-    const auto p95 = (perPair.size() * 95 + 99) / 100 - 1;
-    result.insert(QStringLiteral("pairs_per_second"),
-                  1.0e9 * static_cast<double>(run.pairs) / static_cast<double>(run.elapsedNs));
-    result.insert(QStringLiteral("median_batch_mean_ns_per_pair"), median);
-    result.insert(QStringLiteral("p95_batch_mean_ns_per_pair"), perPair[p95]);
-    result.insert(QStringLiteral("max_batch_mean_ns_per_pair"), perPair.back());
+    std::sort(perUnit.begin(), perUnit.end());
+    const auto middle = perUnit.size() / 2;
+    const auto median = (perUnit[(perUnit.size() - 1) / 2] + perUnit[middle]) / 2.0;
+    const auto p95 = (perUnit.size() * 95 + 99) / 100 - 1;
+    result.insert(rateKey, 1.0e9 * static_cast<double>(measurements.operations) /
+                               static_cast<double>(measurements.elapsedNs));
+    result.insert(QStringLiteral("median_batch_mean_ns_per_") + unit, median);
+    result.insert(QStringLiteral("p95_batch_mean_ns_per_") + unit, perUnit[p95]);
+    result.insert(QStringLiteral("max_batch_mean_ns_per_") + unit, perUnit.back());
     return result;
 }
 
-QJsonArray samplesJson(const BenchmarkRun& run) {
+QJsonArray samplesJson(const BenchmarkMeasurements& measurements, const QString& countKey) {
     QJsonArray samples;
-    for (const auto& batch : run.batches) {
+    for (const auto& batch : measurements.batches) {
         samples.append(QJsonObject{
-            {QStringLiteral("pairs"), batch.pairs},
+            {countKey, batch.operations},
             {QStringLiteral("elapsed_ns"), batch.elapsedNs},
         });
     }
     return samples;
 }
 
-QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
+QJsonObject budgetScenario(const BenchmarkMeasurements& measurements) {
     return {
-        {QStringLiteral("schema_version"), 1},
+        {QStringLiteral("workload"), workloadJson()},
+        {QStringLiteral("result"), resultsJson(measurements, QStringLiteral("reservation_release_pairs"),
+                                               QStringLiteral("pair"), QStringLiteral("pairs_per_second"))},
+        {QStringLiteral("samples"), samplesJson(measurements, QStringLiteral("pairs"))},
+    };
+}
+
+QJsonObject spectralWorkload(const BenchmarkSpectralCase& spectral) {
+    const auto isFft = spectral.operation == SpectralOperation::Fft;
+    QJsonObject workload{
+        {QStringLiteral("scenario"),
+         isFft ? QStringLiteral("spectral.fft") : QStringLiteral("spectral.stft")},
+        {QStringLiteral("scenario_version"), 1},
+        {QStringLiteral("source"),
+         isFft ? QStringLiteral("synthetic complex tone") : QStringLiteral("synthetic linear chirp")},
+        {QStringLiteral("sample_rate_hz"), quickSampleRateHz},
+        {QStringLiteral("amplitude"), quickSignalAmplitude},
+        {QStringLiteral("initial_phase_rad"), 0},
+        {QStringLiteral("source_samples"), isFft ? spectral.fftSize : quickStftSamples},
+        {QStringLiteral("fft_size"), spectral.fftSize},
+        {QStringLiteral("batches_planned"), quickSpectralBatches},
+    };
+    if (isFft) {
+        workload.insert(QStringLiteral("tone_hz"), quickFftToneHz);
+        workload.insert(QStringLiteral("warmup_ffts"), quickFftWarmup);
+        workload.insert(QStringLiteral("ffts_per_batch"), quickFftsPerBatch);
+        workload.insert(QStringLiteral("measurement"),
+                        QStringLiteral("FFTW execute only; prepared input and plan reused"));
+    } else {
+        workload.insert(QStringLiteral("start_hz"), quickStftStartHz);
+        workload.insert(QStringLiteral("end_hz"), quickStftEndHz);
+        workload.insert(QStringLiteral("hop_samples"), quickStftHop);
+        workload.insert(QStringLiteral("window"), QStringLiteral("periodic Hann"));
+        workload.insert(QStringLiteral("quantity"), QStringLiteral("tone power"));
+        workload.insert(QStringLiteral("warmup_blocks"), quickStftWarmup);
+        workload.insert(QStringLiteral("frames_per_block"), quickStftFramesPerBlock);
+        workload.insert(
+            QStringLiteral("measurement"),
+            QStringLiteral("STFT block: synthetic IQ read and generation, window, FFT, tone power"));
+    }
+    return workload;
+}
+
+QJsonObject spectralScenario(const BenchmarkSpectralCase& spectral) {
+    const auto isFft = spectral.operation == SpectralOperation::Fft;
+    const auto unit = isFft ? QStringLiteral("fft") : QStringLiteral("frame");
+    const auto countKey = unit + u's';
+    auto result =
+        resultsJson(spectral.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
+    if (!isFft && !spectral.measurements.batches.isEmpty()) {
+        result.insert(QStringLiteral("mean_block_ns"),
+                      static_cast<double>(spectral.measurements.elapsedNs) /
+                          static_cast<double>(spectral.measurements.batches.size()));
+    }
+    return {
+        {QStringLiteral("workload"), spectralWorkload(spectral)},
+        {QStringLiteral("result"), result},
+        {QStringLiteral("samples"), samplesJson(spectral.measurements, countKey)},
+    };
+}
+
+QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
+    const auto usesScenarioArray = run.selected.spectral;
+    QJsonObject report{
+        {QStringLiteral("schema_version"), usesScenarioArray ? 2 : 1},
         {QStringLiteral("run_id"), run.id},
         {QStringLiteral("start_utc"), utc(run.started)},
         {QStringLiteral("end_utc"), utc(run.finished)},
@@ -148,11 +213,24 @@ QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
         {QStringLiteral("profile"), QStringLiteral("Quick")},
         {QStringLiteral("build_info"), buildJson(build)},
         {QStringLiteral("system_info"), systemJson(run.system)},
-        {QStringLiteral("workload"), workloadJson()},
-        {QStringLiteral("result"), resultsJson(run)},
-        {QStringLiteral("samples"), samplesJson(run)},
         {QStringLiteral("files"), QJsonArray{QStringLiteral("report.html"), QStringLiteral("benchmark.log")}},
     };
+    if (usesScenarioArray) {
+        QJsonArray scenarios;
+        if (run.selected.resourceBudget) {
+            scenarios.append(budgetScenario(run.resourceBudget));
+        }
+        for (const auto& spectral : run.spectral) {
+            scenarios.append(spectralScenario(spectral));
+        }
+        report.insert(QStringLiteral("scenarios"), scenarios);
+    } else {
+        const auto budget = budgetScenario(run.resourceBudget);
+        for (auto item = budget.begin(); item != budget.end(); ++item) {
+            report.insert(item.key(), item.value());
+        }
+    }
+    return report;
 }
 
 QString htmlValue(const QJsonValue& value);
@@ -188,9 +266,19 @@ ReportFiles reportContents(const BenchmarkRun& run, const BuildInfo& build) {
                        "table{border-collapse:collapse}th,td{text-align:left;padding:.3rem .6rem;"
                        "border-bottom:1px solid #bbb;vertical-align:top}</style><h1>IQScope Benchmark</h1>") +
         htmlTable(report);
-    auto log = QStringLiteral("%1 Quick ResourceBudget reserve/release started\n%2 %3, %4 measured pairs\n")
-                   .arg(utc(run.started), utc(run.finished), benchmarkOutcomeName(run.outcome),
-                        QString::number(run.pairs));
+    auto log = QStringLiteral("%1 Quick started\n%2 %3\n")
+                   .arg(utc(run.started), utc(run.finished), benchmarkOutcomeName(run.outcome));
+    if (run.selected.resourceBudget) {
+        log += QStringLiteral("ResourceBudget: %1 measured pairs\n")
+                   .arg(QString::number(run.resourceBudget.operations));
+    }
+    for (const auto& spectral : run.spectral) {
+        const auto fft = spectral.operation == SpectralOperation::Fft;
+        log += QStringLiteral("%1 %2: %3 completed %4\n")
+                   .arg(fft ? QStringLiteral("FFT") : QStringLiteral("STFT"),
+                        QString::number(spectral.fftSize), QString::number(spectral.measurements.operations),
+                        fft ? QStringLiteral("transforms") : QStringLiteral("frames"));
+    }
     if (!run.detail.isEmpty()) {
         log += run.detail + u'\n';
     }
