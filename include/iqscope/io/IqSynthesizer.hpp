@@ -44,12 +44,12 @@ class IqSynthesizer final : public IIqDataSource {
 
     SourceId source_;
     IqSynthesisParameters parameters_;
+    std::uint64_t availableEnd_;
     std::uint64_t sweepSamples_;
     long double initialPhase_{};
     long double initialCyclesPerSample_{};
     long double quadraticCycles_{};
     long double cyclesPerSweep_{};
-    bool continuous_ = false;
 };
 
 } // namespace iqscope::io

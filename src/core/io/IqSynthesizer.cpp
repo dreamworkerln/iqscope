@@ -13,6 +13,7 @@ namespace {
 static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
 
 constexpr SegmentId segment{1};
+constexpr auto addressableEnd = std::numeric_limits<std::uint64_t>::max();
 constexpr auto radiansPerCycle = 2.0L * std::numbers::pi_v<long double>;
 
 void validate(const SourceId& source, const IqSynthesisParameters& parameters) {
@@ -62,7 +63,8 @@ void encodeFloat(float value, std::byte* output) noexcept {
 } // namespace
 
 IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
-    : source_(std::move(source)), parameters_(std::move(parameters)), sweepSamples_(parameters_.sampleCount) {
+    : source_(std::move(source)), parameters_(std::move(parameters)), availableEnd_(parameters_.sampleCount),
+      sweepSamples_(parameters_.sampleCount) {
     validate(source_, parameters_);
     const auto rate = parameters_.sampleRateHz;
     initialPhase_ =
@@ -76,8 +78,9 @@ IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
     if (chirp.repeatCount < -1 || chirp.repeatCount == 0) {
         throw std::invalid_argument("Linear chirp repeat count must be positive or -1");
     }
-    continuous_ = chirp.repeatCount == -1;
-    const auto repeats = continuous_ ? std::uint64_t{1} : static_cast<std::uint64_t>(chirp.repeatCount);
+    const auto continuous = chirp.repeatCount == -1;
+    availableEnd_ = continuous ? addressableEnd : parameters_.sampleCount;
+    const auto repeats = continuous ? std::uint64_t{1} : static_cast<std::uint64_t>(chirp.repeatCount);
     if (parameters_.sampleCount % repeats != 0 || parameters_.sampleCount / repeats < 2) {
         throw std::invalid_argument("Linear chirp requires equal sweeps with at least two samples each");
     }
@@ -94,10 +97,9 @@ IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
 }
 
 SourceSnapshot IqSynthesizer::snapshot() const {
-    const auto end = continuous_ ? std::numeric_limits<std::uint64_t>::max() : parameters_.sampleCount;
-    const SampleRange range{{0}, {end}};
+    const SampleRange range{{0}, {availableEnd_}};
     const RecordingMetadata metadata{parameters_.sampleRateHz, std::nullopt, SampleFormat::Cf32Le};
-    return {source_, range, !continuous_, {{segment, range, metadata, 0}}};
+    return {source_, range, availableEnd_ != addressableEnd, {{segment, range, metadata, 0}}};
 }
 
 IqSample IqSynthesizer::sampleAt(std::uint64_t indexInSweep, long double sweepOffset) const noexcept {
@@ -117,7 +119,7 @@ ReadResult IqSynthesizer::acquireSamples(SampleRange range, std::stop_token stop
     if (count == 0) {
         return ReadError::InvalidRange;
     }
-    if (!continuous_ && range.end.value > parameters_.sampleCount) {
+    if (range.end.value > availableEnd_) {
         return ReadError::EndOfSource;
     }
     if (count > maxBlockSamples) {
