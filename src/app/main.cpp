@@ -10,6 +10,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QCloseEvent>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QLabel>
 #include <QMainWindow>
@@ -18,6 +20,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QSettings>
+#include <QStatusBar>
 #include <QString>
 #include <QStringList>
 #include <QTabWidget>
@@ -25,6 +28,69 @@
 #include <cstdlib>
 
 namespace {
+
+// Keep the event loop alive until each current producer has stopped and its pool has drained.
+class MainWindow final : public QMainWindow {
+  public:
+    MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
+        : monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics)),
+          benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
+        shutdownPoll_.setInterval(50);
+        connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });
+    }
+
+    iqscope::app::PerformanceMonitorDock* const monitor;
+    iqscope::app::BenchmarkDialog* const benchmark;
+
+  protected:
+    void closeEvent(QCloseEvent* event) override {
+        using iqscope::logging::Category;
+        using iqscope::logging::Level;
+        if (!shutdownElapsed_.isValid()) {
+            shutdownElapsed_.start();
+            menuBar()->setEnabled(false);
+            benchmark->beginShutdown();
+            monitor->beginShutdown();
+        }
+        const bool benchmarkStopped = benchmark->shutdownComplete();
+        const bool monitorStopped = monitor->shutdownComplete();
+        const auto elapsed = shutdownElapsed_.elapsed();
+        if (benchmarkStopped && monitorStopped) {
+            shutdownPoll_.stop();
+            logger_.log(Category::App, Level::Info,
+                        "Background tasks stopped in " + std::to_string(elapsed) + " ms");
+            event->accept();
+            QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+            return;
+        }
+
+        event->ignore();
+        if (!shutdownPoll_.isActive()) {
+            shutdownPoll_.start();
+        }
+        const auto waiting = benchmarkStopped ? QStringLiteral("memory sampler")
+                             : monitorStopped ? QStringLiteral("Benchmark")
+                                              : QStringLiteral("Benchmark and memory sampler");
+        if (elapsed >= 1000) {
+            statusBar()->showMessage(QStringLiteral("Closing IQScope · waiting for %1 (%2 s)")
+                                         .arg(waiting, QString::number(elapsed / 1000)));
+        }
+        if (elapsed >= 30000 && !extendedWarning_) {
+            extendedWarning_ = true;
+            logger_.log(Category::App, Level::Warn, "Shutdown still waiting for " + waiting.toStdString());
+        } else if (elapsed >= 5000 && !warned_) {
+            warned_ = true;
+            logger_.log(Category::App, Level::Warn, "Background shutdown is taking longer than 5 seconds");
+        }
+    }
+
+  private:
+    iqscope::logging::Logger& logger_;
+    QTimer shutdownPoll_;
+    QElapsedTimer shutdownElapsed_;
+    bool warned_ = false;
+    bool extendedWarning_ = false;
+};
 
 QString toQString(std::string_view value) {
     return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
@@ -155,22 +221,23 @@ int main(int argc, char* argv[]) {
     iqscope::app::applyLogLevels(settings, logger);
     const iqscope::app::QtLogBridge bridge(logger);
     QApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName(QStringLiteral("IQScope"));
     app.setApplicationName(QStringLiteral("IQScope"));
     const auto version = iqscope::version();
     app.setApplicationVersion(QString::fromLatin1(version.data(), static_cast<qsizetype>(version.size())));
 
     iqscope::app::BenchmarkDiagnostics diagnostics;
-    QMainWindow window;
+    MainWindow window(diagnostics, logger);
     window.setWindowTitle(QStringLiteral("IQScope"));
-    auto* monitor = new iqscope::app::PerformanceMonitorDock(&window, diagnostics);
+    auto* monitor = window.monitor;
     window.addDockWidget(Qt::RightDockWidgetArea, monitor);
     monitor->hide();
     auto* view = window.menuBar()->addMenu(QStringLiteral("&View"));
     view->addAction(monitor->toggleViewAction());
 
     auto* help = window.menuBar()->addMenu(QStringLiteral("&Help"));
-    auto* benchmark = new iqscope::app::BenchmarkDialog(&window, diagnostics);
+    auto* benchmark = window.benchmark;
     auto* showBenchmark = help->addAction(QStringLiteral("&Benchmark…"));
     QObject::connect(showBenchmark, &QAction::triggered, benchmark, [benchmark] {
         benchmark->show();
@@ -206,11 +273,7 @@ int main(int argc, char* argv[]) {
             return EXIT_FAILURE;
         }
         dialog->close();
-        if (!QMetaObject::invokeMethod(&app, "quit", Qt::QueuedConnection)) {
-            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
-                       "Failed to queue application quit for smoke test");
-            return EXIT_FAILURE;
-        }
+        QTimer::singleShot(0, &window, [&window] { window.close(); });
     }
     logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Info, "Viewer started");
     return app.exec();

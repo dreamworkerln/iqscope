@@ -14,3 +14,4 @@
 - [Механизмы согласованного развития](PLANNED.md)
 
 - [Performance Monitor](PERFORMANCE_MONITOR.md)
+- [Завершение приложения](APPLICATION_SHUTDOWN.md)

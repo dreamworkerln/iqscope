@@ -201,8 +201,18 @@ PerformanceMonitorDock::~PerformanceMonitorDock() {
     sampler_.waitForDone();
 }
 
+void PerformanceMonitorDock::beginShutdown() {
+    closing_ = true;
+    timer_.stop();
+}
+
+bool PerformanceMonitorDock::shutdownComplete() { return !samplePending_ && sampler_.waitForDone(0); }
+
 void PerformanceMonitorDock::showEvent(QShowEvent* event) {
     QDockWidget::showEvent(event);
+    if (closing_) {
+        return;
+    }
     timer_.start();
     sampleMemory();
     refreshDiagnostics();
@@ -287,7 +297,7 @@ void PerformanceMonitorDock::refreshDiagnostics() {
 }
 
 void PerformanceMonitorDock::sampleMemory() {
-    if (samplePending_ || (lastSample_.isValid() && lastSample_.elapsed() < timer_.interval())) {
+    if (closing_ || samplePending_ || (lastSample_.isValid() && lastSample_.elapsed() < timer_.interval())) {
         return;
     }
     lastSample_.start();

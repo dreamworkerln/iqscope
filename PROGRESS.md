@@ -67,10 +67,13 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 [TODO_015 — диагностика STFT](todos/TODO_015_STFT_MONITOR/TODO.md)
 подключает вкладки Scheduler и Prefetch / LOD к задачам Quick Benchmark.
 
+[TODO_016 — штатное завершение](todos/TODO_016_BACKGROUND_SHUTDOWN/TODO.md)
+подключает отмену Benchmark и остановку отбора метрик при закрытии окна.
+
 ## Next Action
 
-Далее по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
-интеграция Viewer и проверка завершения фоновых задач.
+Далее — интеграция Viewer с [Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md)
+и подключение ресурсов Viewer к штатному завершению.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

@@ -19,6 +19,9 @@ class PerformanceMonitorDock final : public QDockWidget {
     explicit PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics);
     ~PerformanceMonitorDock() override;
 
+    void beginShutdown();
+    [[nodiscard]] bool shutdownComplete();
+
   protected:
     void showEvent(QShowEvent* event) override;
     void hideEvent(QHideEvent* event) override;
@@ -37,6 +40,7 @@ class PerformanceMonitorDock final : public QDockWidget {
     QTimer timer_;
     QElapsedTimer lastSample_;
     bool samplePending_ = false;
+    bool closing_ = false;
 };
 
 } // namespace iqscope::app

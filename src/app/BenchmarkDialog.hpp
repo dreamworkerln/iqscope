@@ -22,6 +22,9 @@ class BenchmarkDialog final : public QDialog {
     explicit BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnostics);
     ~BenchmarkDialog() override;
 
+    void beginShutdown();
+    [[nodiscard]] bool shutdownComplete();
+
   private:
     void updateControls();
     void updateRunButton();
@@ -52,6 +55,7 @@ class BenchmarkDialog final : public QDialog {
     QThreadPool worker_;
     std::stop_source stop_;
     bool running_ = false;
+    bool closing_ = false;
 };
 
 } // namespace iqscope::app

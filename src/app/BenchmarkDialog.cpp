@@ -3,6 +3,7 @@
 #include "BenchmarkRunner.hpp"
 
 #include <QComboBox>
+#include <QDebug>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -233,6 +234,19 @@ BenchmarkDialog::~BenchmarkDialog() {
     worker_.waitForDone();
 }
 
+void BenchmarkDialog::beginShutdown() {
+    closing_ = true;
+    if (running_ && stop_.request_stop()) {
+        results_->setPlainText(QStringLiteral("Cancelling…"));
+    }
+    updateControls();
+}
+
+bool BenchmarkDialog::shutdownComplete() {
+    // The queued finish callback may run before QRunnable has returned.
+    return !running_ && worker_.waitForDone(0);
+}
+
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
     for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_, scheduledTiles_,
@@ -240,11 +254,11 @@ void BenchmarkDialog::updateControls() {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
-    profile_->setEnabled(!running_);
-    scenarios_->setEnabled(!running_);
-    selectAllButton_->setEnabled(supported && !running_);
-    clearSelectionButton_->setEnabled(supported && !running_);
-    cancelButton_->setEnabled(running_);
+    profile_->setEnabled(!running_ && !closing_);
+    scenarios_->setEnabled(!running_ && !closing_);
+    selectAllButton_->setEnabled(supported && !running_ && !closing_);
+    clearSelectionButton_->setEnabled(supported && !running_ && !closing_);
+    cancelButton_->setEnabled(running_ && !closing_);
     updateRunButton();
 }
 
@@ -256,7 +270,7 @@ void BenchmarkDialog::updateRunButton() {
             break;
         }
     }
-    runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile && selected);
+    runButton_->setEnabled(!running_ && !closing_ && profile_->currentIndex() == quickProfile && selected);
 }
 
 void BenchmarkDialog::setScenarioSelection(Qt::CheckState state) {
@@ -343,6 +357,9 @@ void BenchmarkDialog::finishRun(const BenchmarkRun& run, const BenchmarkReportFi
     updateControls();
     progress_->hide();
     auto text = formatResult(run, files);
+    if (closing_ && !files.error.isEmpty()) {
+        qWarning().noquote() << "Benchmark report saving error during shutdown:" << files.error;
+    }
     reportDirectory_ = files.directory;
     openFolderButton_->setEnabled(!reportDirectory_.isEmpty());
     if (!reportDirectory_.isEmpty()) {
