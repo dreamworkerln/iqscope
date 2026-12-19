@@ -43,9 +43,14 @@ smoke на хосте: запущено действие меню, окно на
 [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) реализован
 в профиле Quick, на входе программный I/Q-синтезатор. Тесты и CI не запускались.
 
+[ResourceBudget Contention](todos/TODO_010_BENCHMARK_RESOURCE_CONTENTION/TODO.md)
+реализован в Quick. Отчёт сравнивает 1, 2 и 4 потока на общем бюджете.
+Приложение, тесты и CI не запускались.
+
 ## Next Action
 
-Измерение конкуренции ResourceBudget по [порядку 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+Согласовать следующий инкремент Typed Cache / LRU / CacheLease по
+[контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

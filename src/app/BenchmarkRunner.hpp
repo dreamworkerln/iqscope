@@ -17,6 +17,7 @@ enum class SpectralOperation { Fft, Stft };
 struct BenchmarkSelection {
     bool resourceBudget;
     bool spectral;
+    bool contention;
 };
 
 struct BenchmarkBatch {
@@ -38,6 +39,14 @@ struct BenchmarkSpectralCase {
     BenchmarkMeasurements measurements;
 };
 
+struct BenchmarkContentionCase {
+    int workers;
+    BenchmarkMeasurements measurements;
+    qint64 granted = 0;
+    qint64 deferred = 0;
+    qint64 rejected = 0;
+};
+
 struct BenchmarkRun {
     QString id;
     QDateTime started;
@@ -48,6 +57,7 @@ struct BenchmarkRun {
     QString detail;
     BenchmarkMeasurements resourceBudget;
     QList<BenchmarkSpectralCase> spectral;
+    QList<BenchmarkContentionCase> contention;
 };
 
 struct BenchmarkReportFiles {
@@ -61,6 +71,12 @@ inline constexpr int quickPairsPerBatch = 300'000;
 inline constexpr int quickWarmupPairs = 4096;
 inline constexpr int quickReservationBytes = 4096;
 inline constexpr int quickLimitBytes = 1024 * 1024;
+
+inline constexpr std::array quickContentionWorkers{1, 2, 4};
+inline constexpr int quickContentionLimitBytes = 2 * quickReservationBytes;
+inline constexpr int quickContentionWarmupAttempts = 4096;
+inline constexpr int quickContentionBatchCount = 6;
+inline constexpr int quickContentionAttemptsPerBatch = 160'000;
 
 inline constexpr std::array quickFftSizes{1024, 4096, 16384};
 inline constexpr int quickStftFftSize = 4096;
@@ -84,6 +100,9 @@ using BenchmarkProgress = std::function<void(int)>;
                                              std::stop_token stop, const BenchmarkProgress& progress);
 void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, std::stop_token stop,
                           const BenchmarkProgress& progress);
+
+void measureQuickContention(QList<BenchmarkContentionCase>& cases, std::stop_token stop,
+                            const BenchmarkProgress& progress);
 
 [[nodiscard]] QString benchmarkOutcomeName(BenchmarkOutcome outcome);
 [[nodiscard]] BenchmarkReportFiles saveBenchmarkReport(const QString& root, const BenchmarkRun& run);

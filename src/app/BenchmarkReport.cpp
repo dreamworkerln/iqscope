@@ -201,8 +201,32 @@ QJsonObject spectralScenario(const BenchmarkSpectralCase& spectral) {
     };
 }
 
+QJsonObject contentionScenario(const BenchmarkContentionCase& contention) {
+    const QJsonObject workload{
+        {QStringLiteral("scenario"), QStringLiteral("resource-budget.contention")},
+        {QStringLiteral("scenario_version"), 1},
+        {QStringLiteral("mode"), QStringLiteral("shared accounting budget; no payload allocation")},
+        {QStringLiteral("worker_count"), contention.workers},
+        {QStringLiteral("budget_limit_bytes"), quickContentionLimitBytes},
+        {QStringLiteral("reservation_bytes"), quickReservationBytes},
+        {QStringLiteral("warmup_attempts_planned"), quickContentionWarmupAttempts},
+        {QStringLiteral("batches_planned"), quickContentionBatchCount},
+        {QStringLiteral("attempts_per_batch_planned"), quickContentionAttemptsPerBatch},
+    };
+    auto result = resultsJson(contention.measurements, QStringLiteral("attempts"), QStringLiteral("attempt"),
+                              QStringLiteral("attempts_per_second"));
+    result.insert(QStringLiteral("granted"), contention.granted);
+    result.insert(QStringLiteral("deferred"), contention.deferred);
+    result.insert(QStringLiteral("rejected"), contention.rejected);
+    return {
+        {QStringLiteral("workload"), workload},
+        {QStringLiteral("result"), result},
+        {QStringLiteral("samples"), samplesJson(contention.measurements, QStringLiteral("attempts"))},
+    };
+}
+
 QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
-    const auto usesScenarioArray = run.selected.spectral;
+    const auto usesScenarioArray = run.selected.spectral || run.selected.contention;
     QJsonObject report{
         {QStringLiteral("schema_version"), usesScenarioArray ? 2 : 1},
         {QStringLiteral("run_id"), run.id},
@@ -222,6 +246,9 @@ QJsonObject makeReport(const BenchmarkRun& run, const BuildInfo& build) {
         }
         for (const auto& spectral : run.spectral) {
             scenarios.append(spectralScenario(spectral));
+        }
+        for (const auto& contention : run.contention) {
+            scenarios.append(contentionScenario(contention));
         }
         report.insert(QStringLiteral("scenarios"), scenarios);
     } else {
@@ -278,6 +305,11 @@ ReportFiles reportContents(const BenchmarkRun& run, const BuildInfo& build) {
                    .arg(fft ? QStringLiteral("FFT") : QStringLiteral("STFT"),
                         QString::number(spectral.fftSize), QString::number(spectral.measurements.operations),
                         fft ? QStringLiteral("transforms") : QStringLiteral("frames"));
+    }
+    for (const auto& contention : run.contention) {
+        log += QStringLiteral("ResourceBudget contention, %1 workers: %2 granted, %3 deferred, %4 rejected\n")
+                   .arg(QString::number(contention.workers), QString::number(contention.granted),
+                        QString::number(contention.deferred), QString::number(contention.rejected));
     }
     if (!run.detail.isEmpty()) {
         log += run.detail + u'\n';

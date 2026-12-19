@@ -63,6 +63,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/BenchmarkDialog.cpp
         src/app/BenchmarkRunner.cpp
         src/app/BenchmarkSpectral.cpp
+        src/app/BenchmarkContention.cpp
         src/app/BenchmarkReport.cpp
         src/app/PerformanceMonitorDock.cpp
         src/app/SystemInfo.cpp

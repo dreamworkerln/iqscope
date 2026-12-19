@@ -73,12 +73,12 @@ Help → Benchmark, профили и отчёт согласно 11.28.
 
 ### Implementation scope
 
-Help → Benchmark… выполняет Quick ResourceBudget reserve/release и
-FFT/STFT в фоне с прогрессом и отменой. Сохраняет JSON, HTML, краткий
-журнал и ZIP рядом с каталогом запуска. FFT измеряется отдельно от
-подготовки входа, STFT включает чтение синтетического ЛЧМ и полный
-расчёт блока. Измерение конкуренции и профили Standard / Extended
-ожидают реализации.
+Help → Benchmark… выполняет в Quick reserve/release, конкуренцию
+ResourceBudget и FFT/STFT в фоне с прогрессом и отменой. Сохраняет JSON,
+HTML, краткий журнал и ZIP рядом с каталогом запуска. FFT измеряется
+отдельно от подготовки входа, STFT включает чтение синтетического ЛЧМ
+и полный расчёт блока. Конкуренция сравнивает 1, 2 и 4 потока на
+одном бюджете. Профили Standard / Extended ожидают реализации.
 
 ### Architecture references
 
@@ -88,6 +88,7 @@ FFT/STFT в фоне с прогрессом и отменой. Сохраняе
 | Source | [Диалог Benchmark](../../../src/app/BenchmarkDialog.cpp) |
 | Source | [BenchmarkRunner](../../../src/app/BenchmarkRunner.cpp) |
 | Source | [Сценарии FFT/STFT](../../../src/app/BenchmarkSpectral.cpp) |
+| Source | [Конкуренция ResourceBudget](../../../src/app/BenchmarkContention.cpp) |
 | Source | [Локальный отчёт](../../../src/app/BenchmarkReport.cpp) |
 | Tests | None: отдельные тесты этого компонента ещё не добавлены |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |

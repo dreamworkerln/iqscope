@@ -95,6 +95,12 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
         run.spectral.append(BenchmarkSpectralCase{SpectralOperation::Stft, quickStftFftSize, {}});
     }
 
+    if (selected.contention) {
+        for (const auto workers : quickContentionWorkers) {
+            run.contention.append(BenchmarkContentionCase{workers, {}});
+        }
+    }
+
     auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
     const auto publishProgress = [&](int percent) {
         const auto now = Clock::now();
@@ -103,17 +109,27 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, QString platform, st
             lastUpdate = now;
         }
     };
-    const auto budgetShare = selected.resourceBudget ? (selected.spectral ? 50 : 100) : 0;
+    const auto suiteCount = static_cast<int>(selected.resourceBudget) + static_cast<int>(selected.spectral) +
+                            static_cast<int>(selected.contention);
+    int completedSuites = 0;
+    const auto suiteProgress = [&](int percent) {
+        publishProgress((completedSuites * 100 + percent) / suiteCount);
+    };
     try {
+        if (suiteCount == 0) {
+            throw std::invalid_argument("No Quick benchmark scenario selected.");
+        }
         run.system = readSystemInfo(std::move(platform));
         if (selected.resourceBudget && !stop.stop_requested()) {
-            measureBudget(run.resourceBudget, stop,
-                          [&](int percent) { publishProgress(percent * budgetShare / 100); });
+            measureBudget(run.resourceBudget, stop, suiteProgress);
+            ++completedSuites;
         }
         if (selected.spectral && !stop.stop_requested()) {
-            measureQuickSpectral(run.spectral, stop, [&](int percent) {
-                publishProgress(budgetShare + percent * (100 - budgetShare) / 100);
-            });
+            measureQuickSpectral(run.spectral, stop, suiteProgress);
+            ++completedSuites;
+        }
+        if (selected.contention && !stop.stop_requested()) {
+            measureQuickContention(run.contention, stop, suiteProgress);
         }
         run.outcome = stop.stop_requested() ? BenchmarkOutcome::Cancelled : BenchmarkOutcome::Completed;
     } catch (const std::exception& error) {

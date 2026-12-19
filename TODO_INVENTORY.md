@@ -12,7 +12,8 @@ Do not edit generated rows or infer permission from READY.
 [Первый BenchmarkRunner](todos/TODO_006_BENCHMARK_RUNNER/TODO.md) реализован.
 [Прототип I/Q-синтезатора](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) реализован.
 [FFT/STFT Benchmark](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) подключён в Quick.
-Измерение конкуренции ResourceBudget остаётся в [порядке 11.28](docs/architecture/contracts/SELF_BENCHMARK.md).
+[ResourceBudget Contention](todos/TODO_010_BENCHMARK_RESOURCE_CONTENTION/TODO.md) реализован.
+Следующий инкремент — Typed Cache / LRU / CacheLease.
 
 ## Generated Task Inventory
 
@@ -28,4 +29,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md) | Viewer: компоновка и связь приборов | DRAFT | OPEN | NOT_RUN | DEFERRED |
 | [TODO_008](todos/TODO_008_BENCHMARK_FFT_STFT/TODO.md) | Self Benchmark: измерения FFT и STFT | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_009](todos/TODO_009_IQ_SYNTHESIZER_PROTOTYPE/TODO.md) | Прототип I/Q-синтезатора | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_010](todos/TODO_010_BENCHMARK_RESOURCE_CONTENTION/TODO.md) | Self Benchmark: конкуренция ResourceBudget | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

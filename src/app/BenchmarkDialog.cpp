@@ -43,6 +43,20 @@ QString formatSpectralResult(const BenchmarkSpectralCase& spectral) {
     return QStringLiteral("%1 · %2 %3").arg(prefix, QLocale().toString(rate, 'f', 1), units);
 }
 
+QString formatContentionResult(const BenchmarkContentionCase& contention) {
+    const auto prefix = QStringLiteral("ResourceBudget Contention · Workers: %1").arg(contention.workers);
+    const auto& measured = contention.measurements;
+    if (measured.elapsedNs <= 0) {
+        return prefix + QStringLiteral(" · no completed measurements");
+    }
+    const QLocale locale;
+    const auto rate =
+        1.0e9 * static_cast<double>(measured.operations) / static_cast<double>(measured.elapsedNs);
+    return QStringLiteral("%1 · %2 attempts/s · %3 granted · %4 deferred")
+        .arg(prefix, locale.toString(rate, 'f', 1), locale.toString(contention.granted),
+             locale.toString(contention.deferred));
+}
+
 QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files) {
     auto message = benchmarkOutcomeName(run.outcome);
     if (run.selected.resourceBudget) {
@@ -56,6 +70,9 @@ QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files)
     }
     for (const auto& spectral : run.spectral) {
         message += u'\n' + formatSpectralResult(spectral);
+    }
+    for (const auto& contention : run.contention) {
+        message += u'\n' + formatContentionResult(contention);
     }
     if (!run.detail.isEmpty()) {
         message += u'\n' + run.detail;
@@ -91,6 +108,9 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     resourceBudget_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget")});
     resourceBudget_->setFlags(resourceBudget_->flags() | Qt::ItemIsUserCheckable);
     resourceBudget_->setCheckState(0, Qt::Checked);
+    contention_ = new QTreeWidgetItem(scenarios_, {QStringLiteral("ResourceBudget Contention")});
+    contention_->setFlags(contention_->flags() | Qt::ItemIsUserCheckable);
+    contention_->setCheckState(0, Qt::Unchecked);
     layout->addWidget(scenarios_);
 
     progress_->setRange(0, 100);
@@ -136,7 +156,7 @@ BenchmarkDialog::~BenchmarkDialog() {
 
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
-    for (auto* suite : {spectral_, resourceBudget_}) {
+    for (auto* suite : {spectral_, resourceBudget_, contention_}) {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
@@ -147,8 +167,9 @@ void BenchmarkDialog::updateControls() {
 }
 
 void BenchmarkDialog::updateRunButton() {
-    const auto selected =
-        resourceBudget_->checkState(0) == Qt::Checked || spectral_->checkState(0) == Qt::Checked;
+    const auto selected = resourceBudget_->checkState(0) == Qt::Checked ||
+                          spectral_->checkState(0) == Qt::Checked ||
+                          contention_->checkState(0) == Qt::Checked;
     runButton_->setEnabled(!running_ && profile_->currentIndex() == quickProfile && selected);
 }
 
@@ -169,6 +190,7 @@ void BenchmarkDialog::startRun() {
     const BenchmarkSelection selected{
         .resourceBudget = resourceBudget_->checkState(0) == Qt::Checked,
         .spectral = spectral_->checkState(0) == Qt::Checked,
+        .contention = contention_->checkState(0) == Qt::Checked,
     };
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {
