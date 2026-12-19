@@ -75,6 +75,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/TaskScheduler.cpp
         src/app/StftTilePipeline.cpp
         src/app/StftPrefetch.cpp
+        src/app/SpectrogramPrototype.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp

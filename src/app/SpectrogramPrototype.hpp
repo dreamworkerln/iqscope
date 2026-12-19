@@ -1,0 +1,31 @@
+#pragma once
+
+#include "StftPrefetch.hpp"
+
+#include <QWidget>
+
+namespace iqscope::app {
+
+class SpectrogramCanvas;
+
+class SpectrogramPrototype final : public QWidget {
+  public:
+    explicit SpectrogramPrototype(QWidget* parent);
+    void beginShutdown();
+    [[nodiscard]] bool shutdownComplete();
+
+    struct Snapshot {
+        std::optional<SchedulerSnapshot> scheduler;
+        std::optional<StftPrefetchSnapshot> prefetch;
+        std::optional<qint64> firstPreviewNs;
+        std::optional<qint64> firstExactNs;
+        qint64 observedFrames{};
+        qint64 availableFrames{};
+    };
+    [[nodiscard]] Snapshot snapshot();
+
+  private:
+    SpectrogramCanvas* canvas_;
+};
+
+} // namespace iqscope::app

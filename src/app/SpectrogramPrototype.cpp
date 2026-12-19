@@ -1,0 +1,521 @@
+#include "SpectrogramPrototype.hpp"
+
+#include "iqscope/io/IqSynthesizer.hpp"
+
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QImage>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QResizeEvent>
+#include <QSpinBox>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWheelEvent>
+#include <algorithm>
+#include <cmath>
+
+namespace iqscope::app {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+constexpr int binCount = 256;
+constexpr std::uint64_t hop = 128;
+constexpr double sampleRate = 48'000;
+constexpr int frameCount = 8192;
+constexpr int minimumVisibleFrames = 16;
+constexpr int rowsPerTile = 64;
+constexpr int tileBytes = rowsPerTile * binCount * sizeof(float);
+constexpr int imageFloorDb = -150;
+constexpr auto priority = TaskPriority::Visible;
+constexpr std::uint64_t group = 1;
+
+struct Runtime {
+    resources::ResourceBudget budget{64U * 1024U * 1024U};
+    StftTilePipeline pipeline{budget, SchedulerLimits{.workers = 2}, 32U * 1024U * 1024U};
+    StftPrefetch prefetch{pipeline, budget};
+    StftConsumer consumer;
+};
+
+struct Tile {
+    fft::StftTilePlan exact;
+    std::optional<fft::StftTilePlan> preview;
+    StftRequestHandle exactHandle{};
+    StftRequestHandle previewHandle{};
+    QImage image{};
+    bool approximate{};
+    bool failed{};
+    qint64 observed{};
+    qint64 available{};
+};
+
+QImage makeImage(const fft::StftBlock& tile) {
+    const auto bins = tile.realBins();
+    const auto columns = static_cast<int>(bins.size() / binCount);
+    QImage image(columns, binCount, QImage::Format_Indexed8);
+    image.fill(0);
+    for (int row = 0; row < binCount; ++row) {
+        auto* line = image.scanLine(row);
+        const auto bin = static_cast<std::size_t>(binCount - 1 - row);
+        for (int column = 0; column < columns; ++column) {
+            const auto power = bins[static_cast<std::size_t>(column) * binCount + bin];
+            if (std::isfinite(power) && power >= 0.0F) {
+                const auto db = power > 0.0F ? 10.0 * std::log10(static_cast<double>(power)) : imageFloorDb;
+                const auto normalized = std::clamp((db - imageFloorDb) / -imageFloorDb, 0.0, 1.0);
+                line[column] = static_cast<uchar>(1 + std::lround(254.0 * normalized));
+            }
+        }
+    }
+    return image;
+}
+
+QList<QRgb> colorTable(int floorDb, bool grayscale) {
+    QList<QRgb> colors(256);
+    colors[0] = qRgb(21, 28, 38);
+    for (int i = 1; i < 256; ++i) {
+        const auto db = imageFloorDb + (-imageFloorDb) * (i - 1) / 254.0;
+        const auto value = std::clamp((db - floorDb) / -floorDb, 0.0, 1.0);
+        const auto intensity = static_cast<int>(std::lround(value * 255));
+        colors[i] = grayscale ? qRgb(intensity, intensity, intensity)
+                              : QColor::fromHsv(static_cast<int>(std::lround((1.0 - value) * 259)), 230,
+                                                31 + static_cast<int>(std::lround(224 * value)))
+                                    .rgb();
+    }
+    return colors;
+}
+
+std::shared_ptr<const io::IqSynthesizer> demoSource(bool tone) {
+    io::IqSynthesisParameters settings{.sampleCount = binCount + (frameCount - 1) * hop,
+                                       .sampleRateHz = sampleRate,
+                                       .amplitude = 0.8F,
+                                       .waveform = io::IqLinearChirp{-15'000, 15'000, 8}};
+    if (tone) {
+        settings.waveform = io::IqTone{6000};
+    }
+    return std::make_shared<const io::IqSynthesizer>(io::SourceId{tone ? "viewer-tone" : "viewer-chirp"},
+                                                     settings);
+}
+
+} // namespace
+
+class SpectrogramCanvas final : public QWidget {
+  public:
+    explicit SpectrogramCanvas(QWidget* parent) : QWidget(parent) {
+        setMinimumSize(320, 220);
+        timer_.setInterval(25);
+        connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
+        setSource(false);
+        timer_.start();
+    }
+
+    void setSource(bool tone) {
+        if (!runtime_) {
+            return;
+        }
+        if (source_) {
+            runtime_->prefetch.clear();
+            tiles_.clear();
+            runtime_->pipeline.removeSource(source_->snapshot().id);
+        }
+        source_ = demoSource(tone);
+        const auto changed = runtime_->pipeline.advanceRevision(source_->snapshot().id, revision_);
+        Q_ASSERT(changed);
+        (void)changed;
+        start_ = 0;
+        count_ = frameCount;
+        level_.reset();
+        invalidateView();
+    }
+
+    void setColors(int floorDb, bool grayscale) {
+        colors_ = colorTable(floorDb, grayscale);
+        for (auto& tile : tiles_) {
+            if (!tile.image.isNull()) {
+                tile.image.setColorTable(colors_);
+            }
+        }
+        update();
+    }
+
+    void reset() { setRange(0, frameCount); }
+
+    void zoom(double factor, double anchor) {
+        const auto newCount =
+            std::clamp(static_cast<int>(std::lround(count_ * factor)), minimumVisibleFrames, frameCount);
+        const auto newStart = start_ + static_cast<int>(std::lround((count_ - newCount) * anchor));
+        setRange(newStart, newCount);
+    }
+
+    [[nodiscard]] SpectrogramPrototype::Snapshot snapshot() {
+        auto result = stats_;
+        if (runtime_) {
+            result.scheduler = runtime_->pipeline.scheduler().snapshot();
+            result.prefetch = runtime_->prefetch.snapshot();
+        }
+        return result;
+    }
+
+    void beginShutdown() {
+        if (!runtime_) {
+            return;
+        }
+        timer_.stop();
+        tiles_.clear();
+        runtime_->prefetch.clear();
+        // Pipeline teardown joins its coordinator and workers. Keep those waits off the GUI thread.
+        drain_ =
+            std::async(std::launch::async, [runtime = std::move(runtime_)]() mutable { runtime.reset(); });
+        setEnabled(false);
+    }
+
+    [[nodiscard]] bool shutdownComplete() {
+        return !drain_.valid() || drain_.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
+    }
+
+  protected:
+    void resizeEvent(QResizeEvent* event) override {
+        QWidget::resizeEvent(event);
+        dirty_ = true;
+    }
+
+    void wheelEvent(QWheelEvent* event) override {
+        if (!plot().contains(event->position().toPoint()) || event->angleDelta().y() == 0) {
+            QWidget::wheelEvent(event);
+            return;
+        }
+        const auto anchor = (event->position().x() - plot().left()) / plot().width();
+        zoom(std::pow(0.8, event->angleDelta().y() / 120.0), anchor);
+        event->accept();
+    }
+
+    void mousePressEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && plot().contains(event->position().toPoint())) {
+            dragOrigin_ = event->position().x();
+            dragStart_ = start_;
+            setCursor(Qt::ClosedHandCursor);
+            event->accept();
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override {
+        if (dragOrigin_) {
+            const auto offset = (*dragOrigin_ - event->position().x()) * count_ / plot().width();
+            setRange(dragStart_ + static_cast<int>(std::lround(offset)), count_);
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && dragOrigin_) {
+            dragOrigin_.reset();
+            unsetCursor();
+            direction_ = StftPan::Still;
+            dirty_ = true;
+        }
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), palette().window());
+        const auto area = plot();
+        painter.fillRect(area, QColor(21, 28, 38));
+        const auto scale = static_cast<double>(area.width()) / count_;
+        bool preview = false;
+        int missing = 0;
+        bool failed = false;
+        painter.save();
+        painter.setClipRect(area);
+        for (const auto& tile : tiles_) {
+            if (tile.image.isNull()) {
+                ++missing;
+                failed = failed || tile.failed;
+                continue;
+            }
+            preview = preview || tile.approximate;
+            const auto frames = tile.exact.request().frames;
+            const auto x = area.left() + (static_cast<double>(frames.first) - start_) * scale;
+            painter.drawImage(
+                QRectF(x, area.top(), static_cast<double>(frames.count()) * scale, area.height()),
+                tile.image);
+        }
+        painter.setPen(QColor(160, 176, 195, 55));
+        for (int i = 1; i < 4; ++i) {
+            const auto x = area.left() + i * area.width() / 4;
+            const auto y = area.top() + i * area.height() / 4;
+            painter.drawLine(x, area.top(), x, area.bottom());
+            painter.drawLine(area.left(), y, area.right(), y);
+        }
+        QString status;
+        if (failed) {
+            status = QStringLiteral("Some tiles could not be calculated");
+        } else if (preview) {
+            status = QStringLiteral("Sparse Preview · refining");
+        } else if (missing > 0 || tiles_.empty()) {
+            status = QStringLiteral("Calculating…");
+        }
+        if (!status.isEmpty()) {
+            const auto tag = painter.fontMetrics().boundingRect(status).adjusted(-8, -4, 8, 4);
+            const QRect badge(area.topLeft() + QPoint(8, 8), tag.size());
+            painter.fillRect(badge, QColor(21, 28, 38, 225));
+            painter.setPen(Qt::white);
+            painter.drawText(badge, Qt::AlignCenter, status);
+        }
+        painter.restore();
+        drawAxes(painter, area);
+    }
+
+  private:
+    QRect plot() const { return rect().adjusted(76, 12, -38, -46); }
+
+    void drawAxes(QPainter& painter, const QRect& area) const {
+        painter.setPen(palette().text().color());
+        painter.drawRect(area);
+        for (int i = 0; i <= 4; ++i) {
+            const auto x = area.left() + i * area.width() / 4;
+            const auto y = area.top() + i * area.height() / 4;
+            const auto seconds = (start_ + count_ * i / 4.0) * hop / sampleRate + binCount / (2 * sampleRate);
+            painter.drawText(QRect(x - 34, area.bottom() + 4, 68, 18), Qt::AlignCenter,
+                             QString::number(seconds, 'f', count_ < 256 ? 3 : 2));
+            painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter,
+                             QString::number(24 - 12 * i) + QStringLiteral(" kHz"));
+        }
+        painter.drawText(QRect(area.left(), area.bottom() + 22, area.width(), 18), Qt::AlignCenter,
+                         QStringLiteral("Time (s)"));
+    }
+
+    void invalidateView() {
+        since_ = Clock::now();
+        stats_ = {};
+        dirty_ = true;
+    }
+
+    void setRange(int start, int count) {
+        if (!runtime_) {
+            return;
+        }
+        start = std::clamp(start, 0, frameCount - count);
+        if (start == start_ && count == count_) {
+            return;
+        }
+        direction_ = start > start_ ? StftPan::Forward : start < start_ ? StftPan::Backward : StftPan::Still;
+        start_ = start;
+        count_ = count;
+        invalidateView();
+        update();
+    }
+
+    void planView() {
+        dirty_ = false;
+        const auto source = source_->snapshot();
+        const auto segment = source.segments.front().id;
+        const auto pixels = static_cast<std::size_t>(std::clamp(plot().width(), 1, 1024));
+        const auto level = chooseStftLod(static_cast<std::uint64_t>(count_), pixels, level_);
+        if (level != level_) {
+            since_ = Clock::now();
+            stats_ = {};
+            level_ = level;
+        }
+        fft::StftTileSettings settings{binCount,
+                                       hop,
+                                       fft::WindowType::Hann,
+                                       fft::SpectrumQuantity::TonePower,
+                                       tileBytes,
+                                       {.level = level_.value_or(0)}};
+        auto sparse = settings;
+        sparse.lod.mode = fft::StftLodMode::Sparse;
+        sparse.lod.previewSamples = 2;
+        const auto origin = fft::planStftTile(source, segment, revision_, settings, 0);
+        if (!origin) {
+            return;
+        }
+        const auto stride = origin->key().framesPerTile;
+        const auto first = static_cast<std::uint64_t>(start_) / stride;
+        const auto end = 1 + (static_cast<std::uint64_t>(start_ + count_) - 1) / stride;
+        std::vector<Tile> next;
+        next.reserve(static_cast<std::size_t>(end - first));
+        for (auto index = first; index < end; ++index) {
+            auto exact = fft::planStftTile(source, segment, revision_, settings, index);
+            if (!exact) {
+                continue;
+            }
+            const auto existing = std::ranges::find_if(
+                tiles_, [&](const auto& tile) { return !tile.failed && tile.exact.key() == exact->key(); });
+            if (existing != tiles_.end()) {
+                next.push_back(std::move(*existing));
+                continue;
+            }
+            std::optional<fft::StftTilePlan> preview;
+            if (settings.lod.level >= 2 && !runtime_->pipeline.contains(*exact)) {
+                preview = fft::planStftTile(source, segment, revision_, sparse, index);
+            }
+            next.push_back({std::move(*exact), std::move(preview)});
+        }
+        tiles_ = std::move(next); // obsolete subscriptions cancel here
+        for (auto& tile : tiles_) {
+            if (tile.preview && tile.image.isNull() && !tile.previewHandle && !tile.exactHandle &&
+                !runtime_->pipeline.contains(tile.exact)) {
+                tile.previewHandle = submit(*tile.preview);
+            }
+        }
+        for (auto& tile : tiles_) {
+            if ((tile.image.isNull() || tile.approximate) && !tile.exactHandle) {
+                tile.exactHandle = submit(tile.exact);
+                tile.failed = !tile.exactHandle;
+            }
+        }
+        runtime_->prefetch.update(source_, {segment, revision_, settings, first, end, direction_}, group);
+    }
+
+    StftRequestHandle submit(const fft::StftTilePlan& plan) {
+        return runtime_->pipeline.submit(source_, plan, runtime_->consumer, priority, group).request;
+    }
+
+    bool acceptImage(Tile& tile) {
+        if (!tile.image.isNull() && !tile.approximate) {
+            return false;
+        }
+        auto lease = tile.exactHandle.acquire();
+        const bool approximate = !lease;
+        if (!lease && tile.image.isNull()) {
+            lease = tile.previewHandle.acquire();
+        }
+        if (!lease) {
+            if (tile.exactHandle) {
+                const auto done = tile.exactHandle.completion();
+                if (done.wait_for(std::chrono::seconds::zero()) == std::future_status::ready) {
+                    const auto outcome = done.get();
+                    tile.failed = outcome != TaskOutcome::Completed;
+                    if (!tile.failed) {
+                        tile.exactHandle = submit(tile.exact);
+                        tile.failed = !tile.exactHandle;
+                    }
+                }
+            }
+            return tile.failed;
+        }
+        tile.image = makeImage(*lease);
+        tile.image.setColorTable(colors_);
+        tile.approximate = approximate;
+        tile.observed = 0;
+        tile.available = 0;
+        if (approximate) {
+            for (const auto& row : lease->metadata().coverage) {
+                tile.observed += static_cast<qint64>(row.observedFrames);
+                tile.available += static_cast<qint64>(row.availableFrames);
+            }
+        } else {
+            runtime_->prefetch.markUsed(tile.exact);
+            tile.previewHandle = {};
+        }
+        return true;
+    }
+
+    void tick() {
+        if (dirty_) {
+            planView();
+        }
+        bool redraw = false;
+        int ready = 0;
+        for (auto& tile : tiles_) {
+            if (!tile.failed && acceptImage(tile)) {
+                redraw = true;
+                if (++ready == 4) {
+                    break;
+                }
+            }
+        }
+        // Collect on every tick so short previews remain measurable after refinement.
+        qint64 observed = 0;
+        qint64 available = 0;
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since_).count();
+        for (const auto& tile : tiles_) {
+            if (tile.image.isNull()) {
+                continue;
+            }
+            if (tile.approximate) {
+                if (!stats_.firstPreviewNs) {
+                    stats_.firstPreviewNs = elapsed;
+                }
+                observed += tile.observed;
+                available += tile.available;
+            } else if (!stats_.firstExactNs) {
+                stats_.firstExactNs = elapsed;
+            }
+        }
+        if (available > 0) {
+            stats_.observedFrames = observed;
+            stats_.availableFrames = available;
+        }
+        if (redraw) {
+            update();
+        }
+    }
+
+    std::unique_ptr<Runtime> runtime_ = std::make_unique<Runtime>();
+    std::future<void> drain_;
+    std::shared_ptr<const io::IqSynthesizer> source_;
+    std::vector<Tile> tiles_;
+    QTimer timer_;
+    QList<QRgb> colors_ = colorTable(-90, false);
+    std::optional<std::uint8_t> level_;
+    SpectrogramPrototype::Snapshot stats_;
+    Clock::time_point since_{};
+    std::optional<double> dragOrigin_;
+    int dragStart_{};
+    int start_{};
+    int count_ = frameCount;
+    const std::uint64_t revision_ = 1;
+    StftPan direction_ = StftPan::Still;
+    bool dirty_ = true;
+};
+
+SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
+    : QWidget(parent), canvas_(new SpectrogramCanvas(this)) {
+    auto* layout = new QVBoxLayout(this);
+    auto* controls = new QHBoxLayout;
+    layout->addLayout(controls);
+    auto* signal = new QComboBox(this);
+    signal->addItems({QStringLiteral("Repeating chirp"), QStringLiteral("6 kHz tone")});
+    auto* palette = new QComboBox(this);
+    palette->addItems({QStringLiteral("Color"), QStringLiteral("Grayscale")});
+    auto* floor = new QSpinBox(this);
+    floor->setRange(-140, -10);
+    floor->setValue(-90);
+    floor->setSuffix(QStringLiteral(" dBFS"));
+    auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
+    auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
+    auto* reset = new QPushButton(QStringLiteral("Fit time"), this);
+    controls->addWidget(signal);
+    controls->addWidget(palette);
+    controls->addWidget(new QLabel(QStringLiteral("Floor"), this));
+    controls->addWidget(floor);
+    controls->addStretch();
+    controls->addWidget(zoomIn);
+    controls->addWidget(zoomOut);
+    controls->addWidget(reset);
+    layout->addWidget(canvas_, 1);
+
+    connect(signal, &QComboBox::currentIndexChanged, canvas_,
+            [this](int index) { canvas_->setSource(index == 1); });
+    const auto recolor = [this, floor, palette] {
+        canvas_->setColors(floor->value(), palette->currentIndex() == 1);
+    };
+    connect(palette, &QComboBox::currentIndexChanged, canvas_, recolor);
+    connect(floor, &QSpinBox::valueChanged, canvas_, recolor);
+    connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
+    connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
+    connect(reset, &QPushButton::clicked, canvas_, [this] { canvas_->reset(); });
+}
+
+void SpectrogramPrototype::beginShutdown() {
+    setEnabled(false);
+    canvas_->beginShutdown();
+}
+
+bool SpectrogramPrototype::shutdownComplete() { return canvas_->shutdownComplete(); }
+
+SpectrogramPrototype::Snapshot SpectrogramPrototype::snapshot() { return canvas_->snapshot(); }
+
+} // namespace iqscope::app

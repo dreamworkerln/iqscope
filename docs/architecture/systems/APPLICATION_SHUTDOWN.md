@@ -14,8 +14,8 @@
 
 ### Owner and boundaries
 
-Главное окно координирует закрытие. Benchmark и Performance Monitor
-владеют своими пулами, запросами остановки и результатами.
+Главное окно координирует закрытие. Benchmark, Performance Monitor и
+спектрограмма владеют собственными фоновыми задачами.
 
 ### Interfaces
 
@@ -31,8 +31,9 @@
 ### Implementation scope
 
 Проверяются доставка финальных Qt-событий и остановка обоих пулов
-через QThreadPool::waitForDone(0). Главный event loop работает до
-выполнения этих условий. Подключение Viewer, экспортов и GPU предстоит.
+через QThreadPool::waitForDone(0). Спектрограмма снимает подписки и
+завершает STFT pipeline вне GUI-потока. Главный event loop работает до
+выполнения этих условий. Подключение экспорта и GPU предстоит.
 
 ### Architecture references
 

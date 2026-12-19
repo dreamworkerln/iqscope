@@ -274,7 +274,7 @@ GUI-событий добавляются вместе с потребителя
 ## L2 viewer-presentation
 
 - Design: Accepted
-- Implementation: Planned
+- Implementation: Partial
 - Verification: Not tested
 - Scope: Тайловый спектр, waveform/LOD, viewport и измерения первой очереди.
 
@@ -296,13 +296,22 @@ GUI-событий добавляются вместе с потребителя
 
 [Будущее проектирование компоновки и связей приборов](../../../todos/TODO_007_VIEWER_WORKSPACE/TODO.md).
 
+### Implementation scope
+
+Первый прибор отображает спектрограмму синтетического тона или ЛЧМ.
+Прокрутка и масштабирование времени меняют набор видимых STFT-тайлов.
+Готовые Exact вытесняют Sparse Preview при отображении. Qt-растр
+использует сохранённые спектральные значения и меняет палитру
+и порог dBFS без повторного FFT. GPU renderer, открытие записей
+и рабочее пространство приборов остаются следующими инкрементами.
+
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Контракт Viewer](#l3-viewer-presentation) |
-| Source | None: реализация в данном scope ещё не начата |
-| Tests | None: отдельные тесты этого компонента ещё не добавлены |
+| Source | [Прототип спектрограммы](../../../src/app/SpectrogramPrototype.cpp) |
+| Tests | [Viewer.Startup](../../../CMakeLists.txt) |
 | Evidence | None: отдельная проверка этого scope ещё не выполнялась |
 | ADR | [Измерения и LOD](../../adr/ADR-042-measurement-lod.md) |
 

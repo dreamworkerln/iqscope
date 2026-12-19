@@ -1,10 +1,12 @@
 #include "PerformanceMonitorDock.hpp"
 
 #include "BenchmarkRunner.hpp"
+#include "SpectrogramPrototype.hpp"
 
 #include "iqscope/resources/ProcessMemoryStats.hpp"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLocale>
@@ -84,13 +86,20 @@ QString formatMemory(std::optional<std::uint64_t> bytes) {
 
 } // namespace
 
-PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics)
-    : QDockWidget(QStringLiteral("Performance Monitor"), parent), diagnostics_(diagnostics) {
+PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics,
+                                               SpectrogramPrototype& viewer)
+    : QDockWidget(QStringLiteral("Performance Monitor"), parent), diagnostics_(diagnostics), viewer_(viewer) {
     setAllowedAreas(Qt::RightDockWidgetArea);
     setFeatures(DockWidgetClosable | DockWidgetMovable | DockWidgetFloatable);
 
     auto* content = new QWidget(this);
     auto* layout = new QVBoxLayout(content);
+    source_ = new QComboBox(content);
+    source_->setAccessibleName(QStringLiteral("STFT metrics source"));
+    source_->addItems({QStringLiteral("Spectrogram"), QStringLiteral("Quick Benchmark")});
+    source_->hide();
+    layout->addWidget(source_);
+    connect(source_, &QComboBox::currentIndexChanged, this, [this] { refreshDiagnostics(); });
     auto* tabs = new QTabWidget(content);
     tabs->setObjectName(QStringLiteral("performanceMonitorTabs"));
     tabs->setUsesScrollButtons(true);
@@ -114,6 +123,10 @@ PerformanceMonitorDock::PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnos
                                               "Evicted before use"},
                                    prefetchValues_),
                  QStringLiteral("Prefetch / LOD"));
+    connect(tabs, &QTabWidget::currentChanged, source_, [this, tabs](int index) {
+        const auto name = tabs->tabText(index);
+        source_->setVisible(name == QStringLiteral("Scheduler") || name == QStringLiteral("Prefetch / LOD"));
+    });
     refreshDiagnostics();
 
     for (const auto& group : otherGroups) {
@@ -242,8 +255,23 @@ void PerformanceMonitorDock::refreshDiagnostics() {
         available = diagnostics_.availableFrames;
     }
 
+    const auto viewerSource = source_->currentIndex() == 0;
+    if (viewerSource) {
+        const auto live = viewer_.snapshot();
+        scheduler = live.scheduler;
+        prefetch = live.prefetch;
+        exact = live.firstExactNs ? std::optional<BenchmarkBatch>{{1, *live.firstExactNs}} : std::nullopt;
+        preview =
+            live.firstPreviewNs ? std::optional<BenchmarkBatch>{{1, *live.firstPreviewNs}} : std::nullopt;
+        observed = live.observedFrames;
+        available = live.availableFrames;
+    }
+
     const auto unavailable = QStringLiteral("—");
     const auto source = [&](bool hasSample, const QString& scenario) {
+        if (viewerSource) {
+            return QStringLiteral("Spectrogram · current view");
+        }
         if (hasSample) {
             return running ? QStringLiteral("Quick Benchmark · running")
                            : QStringLiteral("Last Quick Benchmark sample");

@@ -5,6 +5,7 @@
 #include "LoggingSettings.hpp"
 #include "PerformanceMonitorDock.hpp"
 #include "QtLogBridge.hpp"
+#include "SpectrogramPrototype.hpp"
 #include "SystemInfoDialog.hpp"
 
 #include <QAction>
@@ -33,12 +34,15 @@ namespace {
 class MainWindow final : public QMainWindow {
   public:
     MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
-        : monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics)),
+        : spectrogram(new iqscope::app::SpectrogramPrototype(this)),
+          monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics, *spectrogram)),
           benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
+        setCentralWidget(spectrogram);
         shutdownPoll_.setInterval(50);
         connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });
     }
 
+    iqscope::app::SpectrogramPrototype* const spectrogram;
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
 
@@ -51,11 +55,13 @@ class MainWindow final : public QMainWindow {
             menuBar()->setEnabled(false);
             benchmark->beginShutdown();
             monitor->beginShutdown();
+            spectrogram->beginShutdown();
         }
         const bool benchmarkStopped = benchmark->shutdownComplete();
         const bool monitorStopped = monitor->shutdownComplete();
         const auto elapsed = shutdownElapsed_.elapsed();
-        if (benchmarkStopped && monitorStopped) {
+        const bool viewerStopped = spectrogram->shutdownComplete();
+        if (benchmarkStopped && monitorStopped && viewerStopped) {
             shutdownPoll_.stop();
             logger_.log(Category::App, Level::Info,
                         "Background tasks stopped in " + std::to_string(elapsed) + " ms");
@@ -68,9 +74,17 @@ class MainWindow final : public QMainWindow {
         if (!shutdownPoll_.isActive()) {
             shutdownPoll_.start();
         }
-        const auto waiting = benchmarkStopped ? QStringLiteral("memory sampler")
-                             : monitorStopped ? QStringLiteral("Benchmark")
-                                              : QStringLiteral("Benchmark and memory sampler");
+        QStringList pending;
+        if (!viewerStopped) {
+            pending << QStringLiteral("spectrogram");
+        }
+        if (!benchmarkStopped) {
+            pending << QStringLiteral("Benchmark");
+        }
+        if (!monitorStopped) {
+            pending << QStringLiteral("memory sampler");
+        }
+        const auto waiting = pending.join(QStringLiteral(", "));
         if (elapsed >= 1000) {
             statusBar()->showMessage(QStringLiteral("Closing IQScope · waiting for %1 (%2 s)")
                                          .arg(waiting, QString::number(elapsed / 1000)));
@@ -140,19 +154,21 @@ void showAbout(QMainWindow& window) {
     dialog->show();
 }
 
-bool waitForMemorySample(const QLabel& rss) {
+template <class IsReady> bool waitForSample(IsReady ready) {
+    if (ready()) {
+        return true;
+    }
     QEventLoop loop;
     QTimer poll;
-    const auto waiting = QStringLiteral("Waiting for sample");
     QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
-        if (rss.text() != waiting) {
+        if (ready()) {
             loop.quit();
         }
     });
     poll.start(20);
     QTimer::singleShot(3000, &loop, &QEventLoop::quit);
     loop.exec();
-    return rss.text() != waiting && rss.text() != QStringLiteral("Unavailable");
+    return ready();
 }
 
 bool checkFloatingMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor,
@@ -198,7 +214,10 @@ bool checkMonitorTabsAndMemory(const iqscope::app::PerformanceMonitorDock& monit
         return false;
     }
     tabs->setCurrentIndex(0);
-    return waitForMemorySample(*rss);
+    return waitForSample([rss] {
+        return rss->text() != QStringLiteral("Waiting for sample") &&
+               rss->text() != QStringLiteral("Unavailable");
+    });
 }
 
 bool checkPerformanceMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor) {
@@ -253,15 +272,17 @@ int main(int argc, char* argv[]) {
     });
     auto* about = help->addAction(QStringLiteral("&About IQScope"));
     QObject::connect(about, &QAction::triggered, &window, [&window] { showAbout(window); });
-    auto* label = new QLabel(QStringLiteral("IQScope — Viewer development skeleton"), &window);
-    label->setAlignment(Qt::AlignCenter);
-    window.setCentralWidget(label);
     window.resize(960, 600);
     window.showMaximized();
     if (app.arguments().contains(QStringLiteral("--smoke-test"))) {
         if (!checkPerformanceMonitor(window, *monitor)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Performance Monitor smoke test failed");
+            return EXIT_FAILURE;
+        }
+        if (!waitForSample([&window] { return window.spectrogram->snapshot().firstExactNs.has_value(); })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Spectrogram did not present an exact STFT tile");
             return EXIT_FAILURE;
         }
         about->trigger();

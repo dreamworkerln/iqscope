@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <array>
 
+class QComboBox;
 class QHideEvent;
 class QLabel;
 class QShowEvent;
@@ -13,10 +14,12 @@ class QShowEvent;
 namespace iqscope::app {
 
 struct BenchmarkDiagnostics;
+class SpectrogramPrototype;
 
 class PerformanceMonitorDock final : public QDockWidget {
   public:
-    explicit PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics);
+    explicit PerformanceMonitorDock(QWidget* parent, BenchmarkDiagnostics& diagnostics,
+                                    SpectrogramPrototype& viewer);
     ~PerformanceMonitorDock() override;
 
     void beginShutdown();
@@ -32,6 +35,8 @@ class PerformanceMonitorDock final : public QDockWidget {
     void refreshDiagnostics();
 
     BenchmarkDiagnostics& diagnostics_;
+    SpectrogramPrototype& viewer_;
+    QComboBox* source_{};
     std::array<QLabel*, 8> schedulerValues_{};
     std::array<QLabel*, 8> prefetchValues_{};
 
