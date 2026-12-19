@@ -314,9 +314,10 @@ struct TaskScheduler::Impl {
         return {std::move(admitted), WaitReason::Ready, false};
     }
 
-    Admission admit(const TaskRequest& request) {
+    Admission admit(const TaskRequest& request, bool allowReclaim) {
         auto admission = tryAdmission(request);
-        if (!admission.resources && !admission.impossible && admission.wait == WaitReason::Memory) {
+        if (allowReclaim && !admission.resources && !admission.impossible &&
+            admission.wait == WaitReason::Memory) {
             const auto needed = requiredMemory(request);
             const auto available = budget.snapshot().availableBytes;
             const auto shortage = needed - std::min(available, needed);
@@ -444,12 +445,14 @@ struct TaskScheduler::Impl {
     void schedule(std::uint64_t pass) {
         while (true) {
             JobPtr job;
+            bool allowReclaim = false;
             {
                 const std::scoped_lock lock(mutex);
                 if (closing || running.size() >= static_cast<std::size_t>(limits.workers)) {
                     return;
                 }
                 job = choose(pass);
+                allowReclaim = job && job->request.priority != TaskPriority::Prefetch;
             }
             if (!job) {
                 return;
@@ -457,7 +460,7 @@ struct TaskScheduler::Impl {
             Admission admission;
             bool failed = false;
             try {
-                admission = admit(job->request);
+                admission = admit(job->request, allowReclaim);
             } catch (...) {
                 failed = true;
             }

@@ -22,7 +22,10 @@ enum class CoreOperation {
     IqRandom,
     GuiRoundTrip,
     ScheduledStftTiles,
-    StftDeduplication
+    StftDeduplication,
+    StftPrefetch,
+    StftExactLod,
+    StftSparseLod
 };
 
 struct BenchmarkSelection {
@@ -34,6 +37,7 @@ struct BenchmarkSelection {
     bool gui;
     bool scheduledTiles;
     bool stftDeduplication;
+    bool stftPrefetchLod;
 };
 
 struct BenchmarkBatch {
@@ -71,6 +75,9 @@ struct BenchmarkCoreCase {
     int consumers = 0;
     qint64 physicalJobs = 0;
     qint64 joined = 0;
+    qint64 observedFrames = 0;
+    qint64 availableFrames = 0;
+    qint64 prefetchedUsed = 0;
 };
 
 using BenchmarkRoundTrip = std::function<std::optional<qint64>(std::stop_token)>;
@@ -146,6 +153,10 @@ inline constexpr int quickScheduledBatches = 4;
 inline constexpr int quickScheduledBudgetBytes = 16 * 1024 * 1024;
 inline constexpr std::array quickDedupConsumers{1, 8, 32};
 inline constexpr int quickDedupBatches = 4;
+inline constexpr int quickLodLevel = 3;
+inline constexpr int quickLodRowsPerTile = 4;
+inline constexpr int quickLodPreviewSamples = 2;
+inline constexpr int quickPrefetchDepth = 2;
 
 using BenchmarkProgress = std::function<void(int)>;
 

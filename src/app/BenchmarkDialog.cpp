@@ -84,6 +84,15 @@ QString formatCoreResult(const BenchmarkCoreCase& core) {
     if (core.operation == CoreOperation::IqSequential || core.operation == CoreOperation::IqRandom) {
         return QStringLiteral("%1 · %2 MiB/s").arg(name, locale.toString(rate / (1024.0 * 1024.0), 'f', 1));
     }
+    if (core.operation == CoreOperation::StftPrefetch) {
+        return QStringLiteral("%1 · %2 tiles/s · %3 used")
+            .arg(name, locale.toString(rate, 'f', 1), locale.toString(core.prefetchedUsed));
+    }
+    if (core.operation == CoreOperation::StftExactLod || core.operation == CoreOperation::StftSparseLod) {
+        return QStringLiteral("%1 · %2 rows/s · %3/%4 input frames")
+            .arg(name, locale.toString(rate, 'f', 1), locale.toString(core.observedFrames),
+                 locale.toString(core.availableFrames));
+    }
     return QStringLiteral("%1 · %2 operations/s").arg(name, locale.toString(rate, 'f', 1));
 }
 
@@ -168,6 +177,7 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent)
     gui_ = addScenario(scenarios_, QStringLiteral("Qt Event Loop"));
     scheduledTiles_ = addScenario(scenarios_, QStringLiteral("Scheduled STFT Tiles"));
     stftDeduplication_ = addScenario(scenarios_, QStringLiteral("STFT Deduplication"));
+    stftPrefetchLod_ = addScenario(scenarios_, QStringLiteral("STFT Prefetch & LOD"));
     layout->addWidget(scenarios_);
 
     auto* selection = new QHBoxLayout;
@@ -225,7 +235,7 @@ BenchmarkDialog::~BenchmarkDialog() {
 void BenchmarkDialog::updateControls() {
     const auto supported = profile_->currentIndex() == quickProfile;
     for (auto* suite : {spectral_, resourceBudget_, contention_, cache_, iqIo_, gui_, scheduledTiles_,
-                        stftDeduplication_}) {
+                        stftDeduplication_, stftPrefetchLod_}) {
         suite->setDisabled(!supported);
         suite->setText(1, supported ? QStringLiteral("Available") : QStringLiteral("Not supported"));
     }
@@ -282,6 +292,7 @@ void BenchmarkDialog::startRun() {
         .gui = gui_->checkState(0) == Qt::Checked,
         .scheduledTiles = scheduledTiles_->checkState(0) == Qt::Checked,
         .stftDeduplication = stftDeduplication_->checkState(0) == Qt::Checked,
+        .stftPrefetchLod = stftPrefetchLod_->checkState(0) == Qt::Checked,
     };
     worker_.start([this, selected, stop = stop_.get_token(), platform = QGuiApplication::platformName(),
                    root = reportRoot()] {

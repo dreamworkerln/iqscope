@@ -339,8 +339,10 @@ GCC/Clang 51/52 (один skip), core ASan/UBSan и TSan 26/26, анализат
 - [ ] Реализовать InFlightRegistry/RequestHandle, лимит 4096 подписок,
   независимую отмену, общий приоритет, преемник после stop, generation/
   revision checks и bounded delivery (вопрос 8).
-- [ ] Реализовать направленный prefetch и временной LOD 2^L, линейные
-  Max/Mean, Exact/Sparse с coverage и общими бюджетами (вопрос 9).
+- [x] Базовый путь направленного prefetch и временного LOD 2^L, линейные
+  Max/Mean и Exact/Sparse с coverage и общими бюджетами.
+  [TODO_014](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md) уточняет границы
+  интеграции и проверок для вопроса 9.
 - [x] Базовый Qt-free ResourceBudget и move-only RAII MemoryReservation:
   checked arithmetic, типизированный допуск, категории/estimated charge,
   reclassify/shrink/rollback, горячие лимиты, lifetime, bounded diagnostics и

@@ -295,12 +295,41 @@ QJsonObject coreScenario(const BenchmarkCoreCase& core) {
                         QStringLiteral("Independent requests for one real STFT computation; first read gated "
                                        "until all requests arrive"));
         break;
+    case CoreOperation::StftPrefetch:
+        unit = QStringLiteral("tile");
+        workload.insert(QStringLiteral("depth_each_side"), quickPrefetchDepth);
+        workload.insert(QStringLiteral("fft_size"), quickScheduledFftSize);
+        workload.insert(QStringLiteral("hop_samples"), quickScheduledHop);
+        workload.insert(QStringLiteral("frames_per_tile"), quickLodRowsPerTile);
+        workload.insert(
+            QStringLiteral("measurement"),
+            QStringLiteral("Directional prefetch completion, sampled at 1 ms; one tile then used"));
+        break;
+    case CoreOperation::StftExactLod:
+    case CoreOperation::StftSparseLod:
+        unit = QStringLiteral("row");
+        workload.insert(QStringLiteral("level"), quickLodLevel);
+        workload.insert(QStringLiteral("rows_per_tile"), quickLodRowsPerTile);
+        workload.insert(QStringLiteral("fft_size"), quickScheduledFftSize);
+        workload.insert(QStringLiteral("hop_samples"), quickScheduledHop);
+        workload.insert(QStringLiteral("reduction"), QStringLiteral("max_tone_power"));
+        if (core.operation == CoreOperation::StftSparseLod) {
+            workload.insert(QStringLiteral("preview_samples_per_row"), quickLodPreviewSamples);
+        }
+        break;
     }
     const auto countKey = unit + u's';
     auto result = resultsJson(core.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
     if (core.operation == CoreOperation::StftDeduplication) {
         result.insert(QStringLiteral("physical_jobs"), core.physicalJobs);
         result.insert(QStringLiteral("joined_requests"), core.joined);
+    }
+    if (core.operation == CoreOperation::StftPrefetch) {
+        result.insert(QStringLiteral("subsequently_used"), core.prefetchedUsed);
+    }
+    if (core.operation == CoreOperation::StftExactLod || core.operation == CoreOperation::StftSparseLod) {
+        result.insert(QStringLiteral("observed_frames"), core.observedFrames);
+        result.insert(QStringLiteral("available_frames"), core.availableFrames);
     }
     if (unit == QStringLiteral("byte") && core.measurements.operations > 0) {
         result.insert(QStringLiteral("sum_iq_power"), core.sampleSum);

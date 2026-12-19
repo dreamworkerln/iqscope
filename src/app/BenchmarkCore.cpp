@@ -1,5 +1,5 @@
 #include "BenchmarkRunner.hpp"
-#include "StftTilePipeline.hpp"
+#include "StftPrefetch.hpp"
 
 #include "iqscope/cache/TypedCache.hpp"
 #include "iqscope/io/IqSynthesizer.hpp"
@@ -13,6 +13,7 @@
 #include <chrono>
 #include <semaphore>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 namespace iqscope::app {
@@ -379,6 +380,109 @@ void measureDedup(BenchmarkCoreCase& result, std::stop_token stop, const Benchma
     }
 }
 
+BenchmarkBatch measurePrefetchBatch(StftTilePipeline& pipeline, const resources::ResourceBudget& budget,
+                                    const std::shared_ptr<const io::IIqDataSource>& source,
+                                    const StftPrefetchViewport& view, BenchmarkCoreCase& result,
+                                    std::stop_token stop) {
+    using namespace std::chrono_literals;
+    StftPrefetch prefetch(pipeline, budget);
+    const auto started = Clock::now();
+    prefetch.update(source, view, 1, quickPrefetchDepth);
+    auto stats = prefetch.snapshot();
+    constexpr auto timeout = 5s;
+    while (stats.active > 0) {
+        if (stop.stop_requested()) {
+            return {0, 0};
+        }
+        if (Clock::now() - started > timeout) {
+            throw std::runtime_error("STFT prefetch benchmark timed out.");
+        }
+        std::this_thread::sleep_for(1ms);
+        stats = prefetch.snapshot();
+    }
+    const auto elapsed = elapsedNs(started);
+    const auto neighbor = fft::planStftTile(source->snapshot(), view.segment, view.revision, view.settings,
+                                            view.endVisibleTile);
+    if (stats.completed != 2 * quickPrefetchDepth || !neighbor || !pipeline.acquire(*neighbor)) {
+        throw std::runtime_error("STFT prefetch did not warm the expected neighbors.");
+    }
+    prefetch.markUsed(*neighbor);
+    result.prefetchedUsed += static_cast<qint64>(prefetch.snapshot().used);
+    return {static_cast<qint64>(stats.completed), elapsed};
+}
+
+BenchmarkBatch measureLodBatch(StftTilePipeline& pipeline,
+                               const std::shared_ptr<const io::IIqDataSource>& source,
+                               const StftPrefetchViewport& view, BenchmarkCoreCase& result,
+                               std::stop_token stop) {
+    const auto plan = fft::planStftTile(source->snapshot(), view.segment, view.revision, view.settings, 0);
+    if (!plan) {
+        throw std::runtime_error("Benchmark input does not cover the planned STFT LOD tile.");
+    }
+    StftConsumer consumer;
+    std::vector<StftRequestHandle> requests;
+    requests.reserve(1);
+    const auto started = Clock::now();
+    auto submission = pipeline.submit(source, *plan, consumer, TaskPriority::Visible, 1);
+    if (submission.status != TaskSubmitStatus::Accepted || !submission.request) {
+        throw std::runtime_error("Cannot submit the benchmark STFT LOD tile.");
+    }
+    requests.push_back(std::move(submission.request));
+    const auto completed = awaitTileRequests(requests, stop);
+    const auto elapsed = elapsedNs(started);
+    if (stop.stop_requested()) {
+        return {0, 0};
+    }
+    const auto tile = requests.front().acquire();
+    if (completed != 1 || !tile || tile->metadata().coverage.size() != quickLodRowsPerTile) {
+        throw std::runtime_error("Unexpected coverage in the STFT LOD benchmark.");
+    }
+    for (const auto& row : tile->metadata().coverage) {
+        result.observedFrames += static_cast<qint64>(row.observedFrames);
+        result.availableFrames += static_cast<qint64>(row.availableFrames);
+    }
+    return {static_cast<qint64>(tile->metadata().coverage.size()), elapsed};
+}
+
+void measurePrefetchLod(BenchmarkCoreCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+    constexpr auto frames = quickLodRowsPerTile * (1 << quickLodLevel);
+    constexpr auto samples = quickScheduledFftSize + (frames - 1) * quickScheduledHop;
+    const auto source = std::make_shared<const io::IqSynthesizer>(
+        io::SourceId{"stft-prefetch-lod-benchmark"},
+        io::IqSynthesisParameters{.sampleCount = samples,
+                                  .sampleRateHz = quickSampleRateHz,
+                                  .amplitude = quickSignalAmplitude,
+                                  .waveform = io::IqLinearChirp{quickStftStartHz, quickStftEndHz}});
+    const auto snapshot = source->snapshot();
+    const auto prefetch = result.operation == CoreOperation::StftPrefetch;
+    fft::StftTileSettings settings{quickScheduledFftSize, quickScheduledHop, fft::WindowType::Hann,
+                                   fft::SpectrumQuantity::TonePower,
+                                   quickLodRowsPerTile * quickScheduledFftSize * sizeof(float)};
+    if (!prefetch) {
+        settings.lod.level = quickLodLevel;
+        if (result.operation == CoreOperation::StftSparseLod) {
+            settings.lod.mode = fft::StftLodMode::Sparse;
+            settings.lod.previewSamples = quickLodPreviewSamples;
+        }
+    }
+    resources::ResourceBudget budget(quickScheduledBudgetBytes);
+    StftTilePipeline pipeline(budget, SchedulerLimits{.workers = quickScheduledWorkers});
+    for (int batch = 1; batch <= quickScheduledBatches && !stop.stop_requested(); ++batch) {
+        const auto revision = static_cast<std::uint64_t>(batch);
+        if (!pipeline.advanceRevision(snapshot.id, revision)) {
+            throw std::runtime_error("Cannot set the benchmark tile revision.");
+        }
+        const StftPrefetchViewport view{
+            snapshot.segments.front().id, revision, settings, 2, 3, StftPan::Forward};
+        const auto measured = prefetch ? measurePrefetchBatch(pipeline, budget, source, view, result, stop)
+                                       : measureLodBatch(pipeline, source, view, result, stop);
+        if (measured.operations != 0) {
+            result.measurements.add(measured);
+        }
+        progress(batch * 100 / quickScheduledBatches);
+    }
+}
+
 void measureGui(BenchmarkCoreCase& result, const BenchmarkRoundTrip& probe, std::stop_token stop,
                 const BenchmarkProgress& progress) {
     if (!probe) {
@@ -414,6 +518,12 @@ QString coreOperationName(CoreOperation operation) {
         return QStringLiteral("Scheduled STFT tiles");
     case CoreOperation::StftDeduplication:
         return QStringLiteral("STFT deduplication");
+    case CoreOperation::StftPrefetch:
+        return QStringLiteral("STFT prefetch");
+    case CoreOperation::StftExactLod:
+        return QStringLiteral("STFT Exact LOD");
+    case CoreOperation::StftSparseLod:
+        return QStringLiteral("STFT Sparse Preview");
     }
     return {};
 }
@@ -456,6 +566,11 @@ void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& in
             break;
         case CoreOperation::StftDeduplication:
             measureDedup(current, stop, caseProgress);
+            break;
+        case CoreOperation::StftPrefetch:
+        case CoreOperation::StftExactLod:
+        case CoreOperation::StftSparseLod:
+            measurePrefetchLod(current, stop, caseProgress);
             break;
         }
     }

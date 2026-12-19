@@ -38,6 +38,7 @@ class BenchmarkDialog final : public QDialog {
     QTreeWidgetItem* gui_;
     QTreeWidgetItem* scheduledTiles_;
     QTreeWidgetItem* stftDeduplication_;
+    QTreeWidgetItem* stftPrefetchLod_;
     QPushButton* selectAllButton_;
     QPushButton* clearSelectionButton_;
     QPushButton* runButton_;

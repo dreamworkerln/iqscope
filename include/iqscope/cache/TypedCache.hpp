@@ -151,16 +151,24 @@ class TypedCache {
         return CacheLease<Value>(std::shared_ptr<const Value>(item, item->value.get()));
     }
 
+    // Metadata-only observation without a lease, hit accounting or LRU promotion.
+    template <class Predicate> [[nodiscard]] bool contains(const Key& key, Predicate matches) const {
+        const std::scoped_lock lock(mutex_);
+        const auto found = index_.find(key);
+        return found != index_.end() && matches(*found->second->item->value);
+    }
+
     // Only Published consumes the producer's payload and original reservation.
-    [[nodiscard]] CachePublishResult publish(const Key& key, CachePayload<Value>& payload) {
-        return publishImpl(key, nullptr, payload);
+    [[nodiscard]] CachePublishResult publish(const Key& key, CachePayload<Value>& payload,
+                                             bool allowEviction = true) {
+        return publishImpl(key, nullptr, payload, allowEviction);
     }
 
     // Require the currently published version. Both reservations stay charged
     // while prior leases are alive. Competing replacements cannot overwrite it.
     [[nodiscard]] CachePublishResult replace(const Key& key, const CacheLease<Value>& expected,
-                                             CachePayload<Value>& payload) {
-        return publishImpl(key, &expected, payload);
+                                             CachePayload<Value>& payload, bool allowEviction = true) {
+        return publishImpl(key, &expected, payload, allowEviction);
     }
 
     [[nodiscard]] bool invalidate(const Key& key) {
@@ -289,7 +297,8 @@ class TypedCache {
         removed.splice(removed.end(), entries_, position);
     }
 
-    [[nodiscard]] std::optional<CachePublishResult> evictForPublication(std::size_t bytes, Nodes& removed) {
+    [[nodiscard]] std::optional<CachePublishResult> evictForPublication(std::size_t bytes, Nodes& removed,
+                                                                        bool allowEviction) {
         if (bytes > limitBytes_) {
             return CachePublishResult::TooLarge;
         }
@@ -299,7 +308,7 @@ class TypedCache {
         }
         const auto allowed = limitBytes_ - bytes - retired;
         const auto need = activeBytes_ - std::min(activeBytes_, allowed);
-        if (!canEvict(need)) {
+        if ((!allowEviction && need != 0) || !canEvict(need)) {
             return CachePublishResult::Deferred;
         }
         (void)evictUnlocked(need, removed);
@@ -307,7 +316,7 @@ class TypedCache {
     }
 
     [[nodiscard]] CachePublishResult publishImpl(const Key& key, const CacheLease<Value>* expected,
-                                                 CachePayload<Value>& payload) {
+                                                 CachePayload<Value>& payload, bool allowEviction) {
         if (!payload || !budget_.owns(payload.reservation_)) {
             return CachePublishResult::Invalid;
         }
@@ -327,7 +336,7 @@ class TypedCache {
             return CachePublishResult::Stale;
         }
         const auto bytes = payload.reservation_.bytes();
-        if (const auto failure = evictForPublication(bytes, removed)) {
+        if (const auto failure = evictForPublication(bytes, removed, allowEviction)) {
             return *failure;
         }
         if (expected == nullptr) {

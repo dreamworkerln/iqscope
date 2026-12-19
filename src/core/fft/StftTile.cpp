@@ -21,6 +21,38 @@ std::size_t tileMetadataBytes(const StftTileKey& key) {
     return overhead + *identities;
 }
 
+StftLodSettings normalizeLod(StftLodSettings lod, const SpectrumResult::Quantity& quantity) {
+    if (lod.level == 0) {
+        if (lod.mode != StftLodMode::Exact) {
+            throw std::invalid_argument("LOD0 requires exact STFT");
+        }
+        return {};
+    }
+    const auto exact = lod.mode == StftLodMode::Exact;
+    if (lod.mode > StftLodMode::Sparse || lod.reduction > StftLodReduction::Mean ||
+        lod.level > (exact ? maxExactStftLod : maxSparseStftLod) ||
+        std::holds_alternative<std::monostate>(quantity) || lod.previewSamples > maxSparseStftSamples) {
+        throw std::invalid_argument("Invalid STFT LOD settings");
+    }
+    lod.previewSamples = exact ? 0 : (lod.previewSamples ? lod.previewSamples : defaultSparseStftSamples);
+    return lod;
+}
+
+std::size_t checkedAdd(std::size_t left, std::size_t right) {
+    if (right > std::numeric_limits<std::size_t>::max() - left) {
+        throw std::length_error("STFT tile charge overflow");
+    }
+    return left + right;
+}
+
+std::size_t checkedMultiply(std::size_t left, std::size_t right) {
+    const auto result = resources::checkedByteSize(left, right);
+    if (!result) {
+        throw std::length_error("STFT tile charge overflow");
+    }
+    return *result;
+}
+
 void validateSettings(const StftTileSettings& settings) {
     if (settings.fftSize == 0 ||
         settings.fftSize > static_cast<std::size_t>(std::numeric_limits<int>::max()) || settings.hop == 0 ||
@@ -50,6 +82,10 @@ std::size_t StftTileKeyHash::operator()(const StftTileKey& key) const noexcept {
     mix(hash, key.quantity);
     mix(hash, key.framesPerTile);
     mix(hash, key.tileIndex);
+    mix(hash, key.lod.level);
+    mix(hash, static_cast<unsigned>(key.lod.mode));
+    mix(hash, static_cast<unsigned>(key.lod.reduction));
+    mix(hash, key.lod.previewSamples);
     return hash;
 }
 
@@ -57,6 +93,7 @@ std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot& source, io::S
                                          std::uint64_t revision, const StftTileSettings& settings,
                                          std::uint64_t tileIndex) {
     validateSettings(settings);
+    const auto lod = normalizeLod(settings.lod, settings.quantity);
     const auto found = std::find_if(source.segments.begin(), source.segments.end(),
                                     [segmentId](const auto& segment) { return segment.id == segmentId; });
     if (source.id.value.empty() || found == source.segments.end()) {
@@ -74,7 +111,16 @@ std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot& source, io::S
     if (!frameBytes) {
         throw std::length_error("STFT frame size overflow");
     }
-    const auto framesPerTile = std::max(std::size_t{1}, settings.targetBytes / *frameBytes);
+    const auto framesPerRow = stftFramesPerAggregate(lod.level);
+    auto rowsPerTile = std::max<std::uint64_t>(1, settings.targetBytes / *frameBytes);
+    if (lod.level != 0) {
+        // Matching Exact and Sparse plans cover the same interval for progressive display.
+        const auto maxRows = lod.level <= maxExactStftLod ? std::min(maxExactStftFramesPerTile / framesPerRow,
+                                                                     maxSparseStftRowsPerTile)
+                                                          : maxSparseStftRowsPerTile;
+        rowsPerTile = std::min(rowsPerTile, maxRows);
+    }
+    const auto framesPerTile = rowsPerTile * framesPerRow;
     if (tileIndex > std::numeric_limits<std::uint64_t>::max() / framesPerTile) {
         return std::nullopt;
     }
@@ -86,33 +132,35 @@ std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot& source, io::S
     }
     const auto count = std::min<std::uint64_t>(framesPerTile, complete.end - first);
     const auto end = first + count;
-    const auto payload = resources::checkedByteSize(static_cast<std::size_t>(count), *frameBytes);
-    const auto workspace =
-        resources::checkedByteSize(settings.fftSize, sizeof(float) + io::cf32LeSampleBytes);
-    StftTileKey key{source.id,
-                    segmentId,
-                    revision,
-                    segment.range.first.value,
-                    segment.metadata.sampleRateHz,
-                    segment.metadata.centerFrequencyHz,
-                    segment.relativeStartNs,
-                    settings.fftSize,
-                    settings.hop,
-                    settings.window,
-                    settings.quantity,
-                    framesPerTile,
-                    tileIndex};
-    const auto overhead = tileMetadataBytes(key);
-    if (!payload || !workspace || *payload > std::numeric_limits<std::size_t>::max() - overhead) {
-        throw std::length_error("STFT tile charge overflow");
+    const auto rows = static_cast<std::size_t>(1 + (count - 1) / framesPerRow);
+    const auto payload = checkedMultiply(rows, *frameBytes);
+    auto workspace = checkedMultiply(settings.fftSize, sizeof(float) + io::cf32LeSampleBytes);
+    const StftTileKey key{source.id,
+                          segmentId,
+                          revision,
+                          segment.range.first.value,
+                          segment.metadata.sampleRateHz,
+                          segment.metadata.centerFrequencyHz,
+                          segment.relativeStartNs,
+                          settings.fftSize,
+                          settings.hop,
+                          settings.window,
+                          settings.quantity,
+                          framesPerTile,
+                          tileIndex,
+                          lod};
+    auto charge = checkedAdd(payload, tileMetadataBytes(key));
+    if (lod.level != 0) {
+        charge = checkedAdd(charge, checkedMultiply(rows, sizeof(StftLodCoverage)));
+        workspace = checkedAdd(workspace, checkedMultiply(settings.fftSize, sizeof(float) + sizeof(double) +
+                                                                                sizeof(std::uint64_t)));
     }
 
     // Fix the stored grid's endpoint at the last complete frame of this tile,
     // preserving the segment origin and keeping full tiles stable on append.
     segment.range.end = grid.frameSamples(end - 1).end;
-    return StftTilePlan(std::move(key),
-                        {source.id, segment, settings.hop, {first, end}, settings.quantity, *payload},
-                        *payload + overhead, *workspace);
+    return StftTilePlan(key, {source.id, segment, settings.hop, {first, end}, settings.quantity, payload},
+                        charge, workspace);
 }
 
 bool StftTileCache::advanceRevision(const io::SourceId& source, std::uint64_t revision) {
@@ -153,16 +201,36 @@ cache::CacheLease<StftBlock> StftTileCache::acquire(const StftTilePlan& plan) {
     return lease;
 }
 
+bool StftTileCache::contains(const StftTilePlan& plan) const {
+    const std::scoped_lock lock(revisionsMutex_);
+    if (!hasRevision(plan.key())) {
+        return false;
+    }
+    return tiles_.contains(plan.key(), [&](const auto& value) {
+        return value.metadata().frames.end >= plan.request().frames.end;
+    });
+}
+
 cache::CachePublishResult StftTileCache::publish(const StftTilePlan& plan,
-                                                 cache::CachePayload<StftBlock>& payload) {
+                                                 cache::CachePayload<StftBlock>& payload,
+                                                 bool allowEviction) {
     using Result = cache::CachePublishResult;
     const auto* value = payload.get();
     const auto& key = plan.key();
+    if (value && key.lod.level > 0) {
+        const auto framesPerRow = stftFramesPerAggregate(key.lod.level);
+        const auto rows = 1 + (plan.request().frames.count() - 1) / framesPerRow;
+        const auto& coverage = value->metadata().coverage;
+        if (coverage.size() != rows || coverage.capacity() > rows) {
+            return Result::Invalid;
+        }
+    }
     if (!value || value->metadata().source != key.source || value->metadata().segment != key.segment ||
         value->metadata().frames != plan.request().frames || value->metadata().window != key.window ||
         value->metadata().grid.segment() != plan.request().segment.range ||
         value->metadata().grid.windowSize() != key.fftSize || value->metadata().grid.hopSize() != key.hop ||
-        value->quantity() != key.quantity || payload.reservedBytes() < plan.reservationBytes() ||
+        value->quantity() != key.quantity || value->metadata().lod != key.lod ||
+        payload.reservedBytes() < plan.reservationBytes() ||
         value->payloadCapacityBytes() > plan.request().payloadBudgetBytes) {
         return Result::Invalid;
     }
@@ -175,7 +243,8 @@ cache::CachePublishResult StftTileCache::publish(const StftTilePlan& plan,
     if (previous && previous->metadata().frames.end >= plan.request().frames.end) {
         return Result::Duplicate;
     }
-    return previous ? tiles_.replace(key, previous, payload) : tiles_.publish(key, payload);
+    return previous ? tiles_.replace(key, previous, payload, allowEviction)
+                    : tiles_.publish(key, payload, allowEviction);
 }
 
 } // namespace iqscope::fft

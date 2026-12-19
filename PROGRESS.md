@@ -60,10 +60,14 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 для STFT. Независимые подписки объединяются в физический расчёт.
 В Quick добавлен STFT Deduplication. Приложение, тесты и CI не запускались.
 
+[TODO_014 — STFT prefetch и LOD](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md)
+добавляет направленную предвыборку и Exact/Sparse, а также сценарий Quick.
+Интеграция Viewer и полная диагностика ожидают следующих инкрементов.
+
 ## Next Action
 
 Далее по [контракту Cache/Scheduler](docs/architecture/contracts/CACHE_SCHEDULER.md) —
-предвыборка и уровни детализации (LOD).
+интеграция, диагностика и проверка завершения фоновых задач.
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

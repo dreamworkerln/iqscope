@@ -16,7 +16,8 @@ Do not edit generated rows or infer permission from READY.
 [Typed Cache / LRU / CacheLease](todos/TODO_011_TYPED_CACHE/TODO.md) реализован.
 [STFT-тайлы, пул FFT и TaskScheduler](todos/TODO_012_STFT_TILE_SCHEDULING/TODO.md) реализованы.
 [InFlightRegistry и подписки STFT](todos/TODO_013_STFT_INFLIGHT/TODO.md) реализованы.
-Далее — prefetch и LOD.
+[STFT prefetch и LOD](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md) доступны в pipeline и Quick.
+Далее — интеграция, диагностика и завершение фоновых задач.
 
 ## Generated Task Inventory
 
@@ -36,4 +37,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_011](todos/TODO_011_TYPED_CACHE/TODO.md) | Typed Cache, LRU и CacheLease | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_012](todos/TODO_012_STFT_TILE_SCHEDULING/TODO.md) | STFT-тайлы, пул FFT и TaskScheduler | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_013](todos/TODO_013_STFT_INFLIGHT/TODO.md) | InFlightRegistry и подписки STFT | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_014](todos/TODO_014_STFT_PREFETCH_LOD/TODO.md) | STFT prefetch и прогрессивный LOD | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->

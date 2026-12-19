@@ -3,6 +3,7 @@
 #include "iqscope/fft/FftContext.hpp"
 #include "iqscope/fft/SpectrumResult.hpp"
 #include "iqscope/fft/StftGrid.hpp"
+#include "iqscope/fft/StftLodTypes.hpp"
 #include "iqscope/io/IIqDataSource.hpp"
 
 namespace iqscope::fft {
@@ -15,6 +16,8 @@ struct StftMetadata {
     FrequencyGrid frequency;
     WindowType window;
     WindowMetrics windowMetrics;
+    StftLodSettings lod{};
+    std::vector<StftLodCoverage> coverage{};
 };
 
 // Immutable owning frame-major payload. Row indices are local to the block;
@@ -29,6 +32,7 @@ class StftBlock {
 
   private:
     friend class StftEngine;
+    friend class StftLodEngine;
     StftBlock(StftMetadata metadata, SpectrumResult::Quantity quantity, std::size_t elements);
     void writeFrame(std::size_t offset, std::span<const std::complex<float>> native,
                     const SpectrumScale& scale);

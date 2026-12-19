@@ -125,6 +125,13 @@ BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInput
         }
     }
 
+    if (selected.stftPrefetchLod) {
+        for (const auto operation :
+             {CoreOperation::StftPrefetch, CoreOperation::StftExactLod, CoreOperation::StftSparseLod}) {
+            run.core.append(BenchmarkCoreCase{operation, {}, {}});
+        }
+    }
+
     auto lastUpdate = Clock::now() - std::chrono::milliseconds(100);
     const auto publishProgress = [&](int percent) {
         const auto now = Clock::now();

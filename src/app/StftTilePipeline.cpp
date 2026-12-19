@@ -1,5 +1,7 @@
 #include "StftTilePipeline.hpp"
 
+#include "iqscope/fft/StftLod.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -15,15 +17,17 @@ using Lease = cache::CacheLease<fft::StftBlock>;
 using Plan = fft::StftTilePlan;
 using Source = std::shared_ptr<const io::IIqDataSource>;
 
+template <class CanEvict>
 TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cache, const Plan& plan,
-                        TaskResources& resources, std::stop_token stop, bool& stalePublication) {
+                        TaskResources& resources, std::stop_token stop, bool& stalePublication,
+                        CanEvict canEvict) {
     if (cache.acquire(plan)) {
         return TaskOutcome::Completed;
     }
     auto& context = resources.fft.context();
     const auto& key = plan.key();
     const fft::Window window(key.window, key.fftSize, key.fftSize * sizeof(float));
-    auto result = fft::StftEngine::compute(source, plan.request(), context, window, stop);
+    auto result = fft::StftLodEngine::compute(source, plan, context, window, stop);
     auto* block = std::get_if<fft::StftBlock>(&result);
     if (!block) {
         return std::get<io::ReadError>(result) == io::ReadError::Cancelled ? TaskOutcome::Cancelled
@@ -34,7 +38,7 @@ TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cac
     }
     auto tile = std::make_unique<fft::StftBlock>(std::move(*block));
     cache::CachePayload<fft::StftBlock> payload(std::move(resources.result), std::move(tile));
-    switch (cache.publish(plan, payload)) {
+    switch (cache.publish(plan, payload, canEvict())) {
     case cache::CachePublishResult::Published:
     case cache::CachePublishResult::Duplicate:
         return TaskOutcome::Completed;
@@ -389,10 +393,17 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
     }
 
     TaskSubmission makeTask(const std::shared_ptr<Flight>& job, const LaunchTarget& target) {
-        auto work = [source = target.source, cache = cache, plan = target.plan,
-                     weak = weak_from_this()](TaskResources& resources, std::stop_token stop) {
+        auto work = [source = target.source, cache = cache, plan = target.plan, weak = weak_from_this(),
+                     job](TaskResources& resources, std::stop_token stop) {
+            const auto canEvict = [&] {
+                if (const auto state = weak.lock()) {
+                    const std::scoped_lock lock(state->mutex);
+                    return job->priority != TaskPriority::Prefetch && !job->stopped;
+                }
+                return false;
+            };
             bool stale = false;
-            const auto outcome = computeTile(*source, *cache, plan, resources, stop, stale);
+            const auto outcome = computeTile(*source, *cache, plan, resources, stop, stale, canEvict);
             if (stale) {
                 if (const auto state = weak.lock()) {
                     const std::scoped_lock lock(state->mutex);
@@ -633,6 +644,24 @@ StftTileSubmission StftTilePipeline::submit(Source source, Plan plan, const Stft
 }
 
 TaskScheduler& StftTilePipeline::scheduler() noexcept { return *state_->scheduler; }
+Lease StftTilePipeline::acquireProgressive(const Plan& exact, const Plan& preview) {
+    auto comparable = preview.key();
+    if (exact.key().lod.mode != fft::StftLodMode::Exact || comparable.lod.mode != fft::StftLodMode::Sparse) {
+        return {};
+    }
+    comparable.lod.mode = fft::StftLodMode::Exact;
+    comparable.lod.previewSamples = 0;
+    if (comparable != exact.key() || exact.request().frames != preview.request().frames) {
+        return {};
+    }
+    if (auto lease = acquire(exact)) {
+        return lease;
+    }
+    return acquire(preview);
+}
+
+bool StftTilePipeline::contains(const Plan& plan) const { return state_->cache->contains(plan); }
+
 cache::CacheSnapshot StftTilePipeline::cacheSnapshot() const { return state_->cache->snapshot(); }
 StftRequestSnapshot StftTilePipeline::requestSnapshot() const { return state_->snapshot(); }
 

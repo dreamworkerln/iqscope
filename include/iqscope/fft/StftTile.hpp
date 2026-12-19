@@ -11,6 +11,7 @@ struct StftTileSettings {
     WindowType window;
     SpectrumResult::Quantity quantity;
     std::size_t targetBytes = resources::defaultTilePayloadBytes;
+    StftLodSettings lod{};
 };
 
 struct StftTileKey {
@@ -27,6 +28,7 @@ struct StftTileKey {
     SpectrumResult::Quantity quantity;
     std::uint64_t framesPerTile;
     std::uint64_t tileIndex;
+    StftLodSettings lod{};
 
     bool operator==(const StftTileKey&) const = default;
 };
@@ -74,8 +76,9 @@ class StftTileCache {
     void removeSource(const io::SourceId& source);
 
     [[nodiscard]] cache::CacheLease<StftBlock> acquire(const StftTilePlan& plan);
-    [[nodiscard]] cache::CachePublishResult publish(const StftTilePlan& plan,
-                                                    cache::CachePayload<StftBlock>& payload);
+    [[nodiscard]] bool contains(const StftTilePlan& plan) const;
+    [[nodiscard]] cache::CachePublishResult
+    publish(const StftTilePlan& plan, cache::CachePayload<StftBlock>& payload, bool allowEviction = true);
 
     [[nodiscard]] std::size_t evictBytes(std::size_t bytes) { return tiles_.evictBytes(bytes); }
     [[nodiscard]] cache::CacheSnapshot snapshot() const { return tiles_.snapshot(); }
@@ -83,7 +86,7 @@ class StftTileCache {
   private:
     [[nodiscard]] bool hasRevision(const StftTileKey& key) const;
 
-    std::mutex revisionsMutex_;
+    mutable std::mutex revisionsMutex_;
     std::unordered_map<std::string, std::uint64_t> revisions_;
     cache::TypedCache<StftTileKey, StftBlock, StftTileKeyHash> tiles_;
 };

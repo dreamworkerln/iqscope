@@ -2,6 +2,7 @@
 
 - [ResourceBudget и ProcessMemoryStats](RESOURCE_BUDGET.md)
 - [FFT/STFT и спектральная сетка](SPECTRAL.md)
+- [Предвыборка и временной LOD STFT](STFT_PREFETCH_LOD.md)
 - [Координаты сигнала и физический ROI](COORDINATES.md)
 - [Диапазонное чтение I/Q](IQ_IO.md)
 - [Прототип I/Q-синтезатора](IQ_SYNTHESIZER.md)

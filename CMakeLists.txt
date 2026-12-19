@@ -40,6 +40,7 @@ add_library(iqscope_core STATIC
     src/core/fft/StftGrid.cpp
     src/core/fft/StftEngine.cpp
     src/core/fft/StftTile.cpp
+    src/core/fft/StftLod.cpp
     src/core/fft/SelectionFft.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
@@ -73,6 +74,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/SystemInfoDialog.cpp
         src/app/TaskScheduler.cpp
         src/app/StftTilePipeline.cpp
+        src/app/StftPrefetch.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
@@ -126,6 +128,7 @@ if(BUILD_TESTING)
         tests/unit/fft/StftGridTest.cpp
         tests/unit/fft/StftEngineTest.cpp
         tests/unit/fft/StftTileSchedulingTest.cpp
+        tests/unit/fft/StftLodTest.cpp
         tests/integration/FftStftIntegrationTest.cpp
         tests/unit/coordinates/SampleCoordinatesTest.cpp
         tests/unit/coordinates/TimeCoordinatesTest.cpp
@@ -153,6 +156,8 @@ if(BUILD_TESTING)
             tests/unit/app/TaskSchedulerTest.cpp
             src/app/StftTilePipeline.cpp
             tests/unit/app/StftInFlightTest.cpp
+            src/app/StftPrefetch.cpp
+            tests/unit/app/StftPrefetchTest.cpp
             src/app/SidecarCodec.cpp
             src/app/SidecarFile.cpp
             src/app/RecordingMetadataStore.cpp

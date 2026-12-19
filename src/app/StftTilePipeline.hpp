@@ -87,11 +87,15 @@ class StftTilePipeline {
     [[nodiscard]] bool advanceRevision(const io::SourceId& source, std::uint64_t revision);
     void removeSource(const io::SourceId& source);
     [[nodiscard]] cache::CacheLease<fft::StftBlock> acquire(const fft::StftTilePlan& plan);
+    // Check the exact tile before an optional preview of the same view range.
+    [[nodiscard]] cache::CacheLease<fft::StftBlock> acquireProgressive(const fft::StftTilePlan& exact,
+                                                                       const fft::StftTilePlan& preview);
     [[nodiscard]] StftTileSubmission submit(std::shared_ptr<const io::IIqDataSource> source,
                                             fft::StftTilePlan plan, const StftConsumer& consumer,
                                             TaskPriority priority, std::uint64_t group);
     [[nodiscard]] TaskScheduler& scheduler() noexcept;
     [[nodiscard]] cache::CacheSnapshot cacheSnapshot() const;
+    [[nodiscard]] bool contains(const fft::StftTilePlan& plan) const;
     [[nodiscard]] StftRequestSnapshot requestSnapshot() const;
 
   private:
