@@ -5,7 +5,7 @@
 #include <stop_token>
 
 class QComboBox;
-class QLabel;
+class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QTreeWidget;
@@ -47,8 +47,7 @@ class BenchmarkDialog final : public QDialog {
     QPushButton* cancelButton_;
     QPushButton* openFolderButton_;
     QProgressBar* progress_;
-    QLabel* status_;
-    QLabel* paths_;
+    QPlainTextEdit* results_;
     QString reportDirectory_;
     QThreadPool worker_;
     std::stop_source stop_;

@@ -10,12 +10,13 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QLabel>
 #include <QLocale>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStandardPaths>
+#include <QTextCursor>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -154,8 +155,8 @@ QString formatResult(const BenchmarkRun& run, const BenchmarkReportFiles& files)
 
 BenchmarkDialog::BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnostics)
     : QDialog(parent), diagnostics_(diagnostics), profile_(new QComboBox(this)),
-      scenarios_(new QTreeWidget(this)), progress_(new QProgressBar(this)), status_(new QLabel(this)),
-      paths_(new QLabel(this)) {
+      scenarios_(new QTreeWidget(this)), progress_(new QProgressBar(this)),
+      results_(new QPlainTextEdit(this)) {
     setWindowTitle(QStringLiteral("Benchmark"));
     resize(620, 370);
     worker_.setMaxThreadCount(1);
@@ -179,7 +180,7 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnost
     scheduledTiles_ = addScenario(scenarios_, QStringLiteral("Scheduled STFT Tiles"));
     stftDeduplication_ = addScenario(scenarios_, QStringLiteral("STFT Deduplication"));
     stftPrefetchLod_ = addScenario(scenarios_, QStringLiteral("STFT Prefetch & LOD"));
-    layout->addWidget(scenarios_);
+    layout->addWidget(scenarios_, 1);
 
     auto* selection = new QHBoxLayout;
     selectAllButton_ = new QPushButton(QStringLiteral("Select All"), this);
@@ -195,13 +196,12 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnost
     progress_->setRange(0, 100);
     progress_->hide();
     layout->addWidget(progress_);
-    for (auto* label : {status_, paths_}) {
-        label->setWordWrap(true);
-        label->setTextFormat(Qt::PlainText);
-        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        label->hide();
-        layout->addWidget(label);
-    }
+    results_->setReadOnly(true);
+    results_->setAccessibleName(QStringLiteral("Benchmark results"));
+    results_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    results_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    results_->hide();
+    layout->addWidget(results_, 2);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     runButton_ = buttons->addButton(QStringLiteral("Run"), QDialogButtonBox::ActionRole);
@@ -218,11 +218,11 @@ BenchmarkDialog::BenchmarkDialog(QWidget* parent, BenchmarkDiagnostics& diagnost
     connect(cancelButton_, &QPushButton::clicked, this, [this] {
         stop_.request_stop();
         cancelButton_->setEnabled(false);
-        status_->setText(QStringLiteral("Cancelling…"));
+        results_->setPlainText(QStringLiteral("Cancelling…"));
     });
     connect(openFolderButton_, &QPushButton::clicked, this, [this] {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(reportDirectory_))) {
-            status_->setText(status_->text() + QStringLiteral("\nCould not open the report folder."));
+            results_->appendPlainText(QStringLiteral("Could not open the report folder."));
         }
     });
     updateControls();
@@ -278,9 +278,8 @@ void BenchmarkDialog::startRun() {
     stop_ = std::stop_source{};
     updateControls();
     openFolderButton_->setEnabled(false);
-    paths_->hide();
-    status_->setText(QStringLiteral("Running Quick benchmark…"));
-    status_->show();
+    results_->setPlainText(QStringLiteral("Running Quick benchmark…"));
+    results_->show();
     progress_->setValue(0);
     progress_->show();
 
@@ -325,7 +324,7 @@ void BenchmarkDialog::startRun() {
             this,
             [this] {
                 cancelButton_->setEnabled(false);
-                status_->setText(QStringLiteral("Saving report…"));
+                results_->setPlainText(QStringLiteral("Saving report…"));
             },
             Qt::QueuedConnection);
 
@@ -343,17 +342,17 @@ void BenchmarkDialog::finishRun(const BenchmarkRun& run, const BenchmarkReportFi
     running_ = false;
     updateControls();
     progress_->hide();
-    status_->setText(formatResult(run, files));
+    auto text = formatResult(run, files);
     reportDirectory_ = files.directory;
     openFolderButton_->setEnabled(!reportDirectory_.isEmpty());
     if (!reportDirectory_.isEmpty()) {
-        auto pathText = QStringLiteral("Report folder: %1").arg(reportDirectory_);
+        text += QStringLiteral("\n\nReport folder: %1").arg(reportDirectory_);
         if (!files.archive.isEmpty()) {
-            pathText += QStringLiteral("\nZIP: %1").arg(files.archive);
+            text += QStringLiteral("\nZIP: %1").arg(files.archive);
         }
-        paths_->setText(pathText);
-        paths_->show();
     }
+    results_->setPlainText(text);
+    results_->moveCursor(QTextCursor::Start);
 }
 
 } // namespace iqscope::app
