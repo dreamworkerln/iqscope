@@ -1,15 +1,17 @@
 #include "SpectrogramPrototype.hpp"
 
-#include "iqscope/io/IqSynthesizer.hpp"
+#include "PrototypeSignal.hpp"
 
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QHideEvent>
 #include <QImage>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -21,10 +23,10 @@ namespace iqscope::app {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-constexpr int binCount = 256;
-constexpr std::uint64_t hop = 128;
-constexpr double sampleRate = 48'000;
-constexpr int frameCount = 8192;
+constexpr int binCount = demoSpectrogramFftSize;
+constexpr auto hop = demoSpectrogramHop;
+constexpr auto sampleRate = demoSampleRate;
+constexpr auto frameCount = demoSpectrogramFrames;
 constexpr int minimumVisibleFrames = 16;
 constexpr int rowsPerTile = 64;
 constexpr int tileBytes = rowsPerTile * binCount * sizeof(float);
@@ -86,18 +88,6 @@ QList<QRgb> colorTable(int floorDb, bool grayscale) {
     return colors;
 }
 
-std::shared_ptr<const io::IqSynthesizer> demoSource(bool tone) {
-    io::IqSynthesisParameters settings{.sampleCount = binCount + (frameCount - 1) * hop,
-                                       .sampleRateHz = sampleRate,
-                                       .amplitude = 0.8F,
-                                       .waveform = io::IqLinearChirp{-15'000, 15'000, 8}};
-    if (tone) {
-        settings.waveform = io::IqTone{6000};
-    }
-    return std::make_shared<const io::IqSynthesizer>(io::SourceId{tone ? "viewer-tone" : "viewer-chirp"},
-                                                     settings);
-}
-
 } // namespace
 
 class SpectrogramCanvas final : public QWidget {
@@ -106,11 +96,9 @@ class SpectrogramCanvas final : public QWidget {
         setMinimumSize(320, 220);
         timer_.setInterval(25);
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
-        setSource(false);
-        timer_.start();
     }
 
-    void setSource(bool tone) {
+    void setSource(std::shared_ptr<const io::IIqDataSource> source) {
         if (!runtime_) {
             return;
         }
@@ -119,7 +107,10 @@ class SpectrogramCanvas final : public QWidget {
             tiles_.clear();
             runtime_->pipeline.removeSource(source_->snapshot().id);
         }
-        source_ = demoSource(tone);
+        source_ = std::move(source);
+        if (!source_) {
+            return;
+        }
         const auto changed = runtime_->pipeline.advanceRevision(source_->snapshot().id, revision_);
         Q_ASSERT(changed);
         (void)changed;
@@ -175,6 +166,18 @@ class SpectrogramCanvas final : public QWidget {
     }
 
   protected:
+    void showEvent(QShowEvent* event) override {
+        QWidget::showEvent(event);
+        if (runtime_) {
+            timer_.start();
+        }
+    }
+
+    void hideEvent(QHideEvent* event) override {
+        timer_.stop();
+        QWidget::hideEvent(event);
+    }
+
     void resizeEvent(QResizeEvent* event) override {
         QWidget::resizeEvent(event);
         dirty_ = true;
@@ -412,6 +415,9 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void tick() {
+        if (!source_) {
+            return;
+        }
         if (dirty_) {
             planView();
         }
@@ -455,7 +461,7 @@ class SpectrogramCanvas final : public QWidget {
 
     std::unique_ptr<Runtime> runtime_ = std::make_unique<Runtime>();
     std::future<void> drain_;
-    std::shared_ptr<const io::IqSynthesizer> source_;
+    std::shared_ptr<const io::IIqDataSource> source_;
     std::vector<Tile> tiles_;
     QTimer timer_;
     QList<QRgb> colors_ = colorTable(-90, false);
@@ -476,8 +482,6 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     auto* controls = new QHBoxLayout;
     layout->addLayout(controls);
-    auto* signal = new QComboBox(this);
-    signal->addItems({QStringLiteral("Repeating chirp"), QStringLiteral("6 kHz tone")});
     auto* palette = new QComboBox(this);
     palette->addItems({QStringLiteral("Color"), QStringLiteral("Grayscale")});
     auto* floor = new QSpinBox(this);
@@ -487,7 +491,6 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* reset = new QPushButton(QStringLiteral("Fit time"), this);
-    controls->addWidget(signal);
     controls->addWidget(palette);
     controls->addWidget(new QLabel(QStringLiteral("Floor"), this));
     controls->addWidget(floor);
@@ -497,8 +500,6 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
     controls->addWidget(reset);
     layout->addWidget(canvas_, 1);
 
-    connect(signal, &QComboBox::currentIndexChanged, canvas_,
-            [this](int index) { canvas_->setSource(index == 1); });
     const auto recolor = [this, floor, palette] {
         canvas_->setColors(floor->value(), palette->currentIndex() == 1);
     };
@@ -507,6 +508,10 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
     connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
     connect(reset, &QPushButton::clicked, canvas_, [this] { canvas_->reset(); });
+}
+
+void SpectrogramPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source) {
+    canvas_->setSource(std::move(source));
 }
 
 void SpectrogramPrototype::beginShutdown() {

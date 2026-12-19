@@ -73,9 +73,12 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 [TODO_017 — спектрограмма Viewer](todos/TODO_017_SPECTROGRAM_PROTOTYPE/TODO.md)
 подключает Cache/Scheduler к первому прибору на синтетическом I/Q.
 
+[TODO_018 — Full Span](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md)
+добавляет обзорный спектр и временное переключение вкладками с общим I/Q.
+
 ## Next Action
 
-Проверка прототипа на синтетических сигналах. Компоновка и связь приборов
+Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов
 рассматриваются отдельно по [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).

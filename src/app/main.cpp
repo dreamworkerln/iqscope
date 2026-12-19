@@ -2,8 +2,10 @@
 
 #include "BenchmarkDialog.hpp"
 #include "BenchmarkRunner.hpp"
+#include "FullSpanPrototype.hpp"
 #include "LoggingSettings.hpp"
 #include "PerformanceMonitorDock.hpp"
+#include "PrototypeSignal.hpp"
 #include "QtLogBridge.hpp"
 #include "SpectrogramPrototype.hpp"
 #include "SystemInfoDialog.hpp"
@@ -12,6 +14,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QLabel>
@@ -26,6 +29,8 @@
 #include <QStringList>
 #include <QTabWidget>
 #include <QTimer>
+#include <QVBoxLayout>
+#include <cmath>
 #include <cstdlib>
 
 namespace {
@@ -35,14 +40,40 @@ class MainWindow final : public QMainWindow {
   public:
     MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
         : spectrogram(new iqscope::app::SpectrogramPrototype(this)),
+          fullSpan(new iqscope::app::FullSpanPrototype(this)),
           monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics, *spectrogram)),
           benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
-        setCentralWidget(spectrogram);
+        auto* workspace = new QWidget(this);
+        auto* layout = new QVBoxLayout(workspace);
+        auto* signalRow = new QHBoxLayout;
+        auto* signal = new QComboBox(workspace);
+        signal->setObjectName(QStringLiteral("prototypeSignal"));
+        signal->addItems({QStringLiteral("Repeating chirp"), QStringLiteral("6 kHz tone")});
+        auto* label = new QLabel(QStringLiteral("I/Q signal"), workspace);
+        label->setBuddy(signal);
+        signalRow->addWidget(label);
+        signalRow->addWidget(signal);
+        signalRow->addStretch();
+        layout->addLayout(signalRow);
+        auto* instruments = new QTabWidget(workspace);
+        instruments->setObjectName(QStringLiteral("viewerPrototypes"));
+        instruments->addTab(spectrogram, QStringLiteral("Spectrogram"));
+        instruments->addTab(fullSpan, QStringLiteral("Full Span"));
+        layout->addWidget(instruments, 1);
+        setCentralWidget(workspace);
+        const auto setSignal = [this](int index) {
+            auto source = iqscope::app::makePrototypeSignal(index == 1);
+            spectrogram->setSource(source);
+            fullSpan->setSource(std::move(source));
+        };
+        connect(signal, &QComboBox::currentIndexChanged, this, setSignal);
+        setSignal(signal->currentIndex());
         shutdownPoll_.setInterval(50);
         connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });
     }
 
     iqscope::app::SpectrogramPrototype* const spectrogram;
+    iqscope::app::FullSpanPrototype* const fullSpan;
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
 
@@ -56,12 +87,14 @@ class MainWindow final : public QMainWindow {
             benchmark->beginShutdown();
             monitor->beginShutdown();
             spectrogram->beginShutdown();
+            fullSpan->beginShutdown();
         }
         const bool benchmarkStopped = benchmark->shutdownComplete();
         const bool monitorStopped = monitor->shutdownComplete();
         const auto elapsed = shutdownElapsed_.elapsed();
         const bool viewerStopped = spectrogram->shutdownComplete();
-        if (benchmarkStopped && monitorStopped && viewerStopped) {
+        const bool fullSpanStopped = fullSpan->shutdownComplete();
+        if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped) {
             shutdownPoll_.stop();
             logger_.log(Category::App, Level::Info,
                         "Background tasks stopped in " + std::to_string(elapsed) + " ms");
@@ -77,6 +110,9 @@ class MainWindow final : public QMainWindow {
         QStringList pending;
         if (!viewerStopped) {
             pending << QStringLiteral("spectrogram");
+        }
+        if (!fullSpanStopped) {
+            pending << QStringLiteral("Full Span");
         }
         if (!benchmarkStopped) {
             pending << QStringLiteral("Benchmark");
@@ -283,6 +319,31 @@ int main(int argc, char* argv[]) {
         if (!waitForSample([&window] { return window.spectrogram->snapshot().firstExactNs.has_value(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Spectrogram did not present an exact STFT tile");
+            return EXIT_FAILURE;
+        }
+        auto* prototypes = window.findChild<QTabWidget*>(QStringLiteral("viewerPrototypes"));
+        auto* signal = window.findChild<QComboBox*>(QStringLiteral("prototypeSignal"));
+        if (!prototypes || !signal) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Viewer prototype tabs or shared IQ source selector are missing");
+            return EXIT_FAILURE;
+        }
+        prototypes->setCurrentWidget(window.fullSpan);
+        if (!waitForSample([&window] {
+                const auto peak = window.fullSpan->peakFrequencyHz();
+                return peak && std::abs(*peak) <= 16'000.0;
+            })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Full Span did not present the default chirp");
+            return EXIT_FAILURE;
+        }
+        signal->setCurrentIndex(1);
+        if (!waitForSample([&window] {
+                const auto peak = window.fullSpan->peakFrequencyHz();
+                return peak && std::abs(*peak - 6000.0) < 48.0;
+            })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Full Span did not present the 6 kHz tone after a source switch");
             return EXIT_FAILURE;
         }
         about->trigger();

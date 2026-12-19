@@ -41,6 +41,7 @@ add_library(iqscope_core STATIC
     src/core/fft/StftEngine.cpp
     src/core/fft/StftTile.cpp
     src/core/fft/StftLod.cpp
+    src/core/fft/FullSpanSpectrum.cpp
     src/core/fft/SelectionFft.cpp
     src/core/coordinates/SampleCoordinates.cpp
     src/core/coordinates/TimeCoordinates.cpp
@@ -76,6 +77,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/StftTilePipeline.cpp
         src/app/StftPrefetch.cpp
         src/app/SpectrogramPrototype.cpp
+        src/app/FullSpanPrototype.cpp
         src/app/QtLogBridge.cpp
         src/app/LoggingSettings.cpp
         src/app/SidecarCodec.cpp
