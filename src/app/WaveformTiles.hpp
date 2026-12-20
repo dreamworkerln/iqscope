@@ -16,6 +16,8 @@ class WaveformTiles {
 
     void setSource(std::shared_ptr<const io::IIqDataSource> source, io::SampleRange bounds);
     void setViewport(io::SampleRange visible, std::size_t columns);
+    void setAtomicUpdates(bool enabled);
+    void setPrefetchEnabled(bool enabled);
     [[nodiscard]] bool advance();
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
@@ -83,7 +85,6 @@ class WaveformTiles {
     std::vector<Job> jobs_;
     ViewportPresentation<std::vector<WaveformLease>> presentation_;
     std::vector<WaveformLease> partial_;
-    std::uint64_t visibleCount_{};
     std::set<std::uint64_t> unavailable_;
     std::set<std::uint64_t> attemptedPrefetch_;
     bool dirty_{};
@@ -91,6 +92,8 @@ class WaveformTiles {
     bool failed_{};
     bool closing_{};
     bool retryVisible_{};
+    bool atomicUpdates_ = true;
+    bool prefetchEnabled_ = true;
 };
 
 } // namespace iqscope::app

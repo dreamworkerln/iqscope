@@ -60,7 +60,6 @@ void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, i
     }
     bounds_ = bounds;
     view_ = {};
-    visibleCount_ = 0;
     dirty_ = false;
     ready_ = false;
     failed_ = false;
@@ -80,9 +79,6 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     const auto plan = planViewportTiles(start, end, bounds_.count(), span);
     const Selection selection{span, plan.visible.first, plan.visible.end, plan.corridor.first,
                               plan.corridor.end};
-    presentation_.requestDetail(visibleCount_ != 0 &&
-                                (visibleCount_ != visible.count() || view_.span != span));
-    visibleCount_ = visible.count();
     if (selection == view_) {
         if (ready_) {
             presentation_.confirm();
@@ -91,6 +87,7 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     }
     const bool visibleTilesChanged =
         selection.span != view_.span || selection.first != view_.first || selection.end != view_.end;
+    presentation_.requestAtomic(atomicUpdates_ && visibleTilesChanged);
     view_ = selection;
     updateInterests();
     attemptedPrefetch_.clear();
@@ -104,10 +101,29 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     compute_->scheduler->notifyResourcesChanged();
 }
 
+void WaveformTiles::setAtomicUpdates(bool enabled) {
+    atomicUpdates_ = enabled;
+    if (!enabled) {
+        presentation_.confirm();
+    } else {
+        presentation_.requestAtomic(!ready_);
+    }
+}
+
+void WaveformTiles::setPrefetchEnabled(bool enabled) {
+    prefetchEnabled_ = enabled;
+    attemptedPrefetch_.clear();
+    if (revision_) {
+        updateInterests();
+    }
+}
+
 void WaveformTiles::updateInterests() {
+    const auto first = prefetchEnabled_ ? view_.prefetchFirst : view_.first;
+    const auto end = prefetchEnabled_ ? view_.prefetchEnd : view_.end;
     for (auto& job : jobs_) {
         if (job.key.sourceRevision != revision_->number || job.key.span != view_.span ||
-            job.key.index < view_.prefetchFirst || job.key.index >= view_.prefetchEnd) {
+            job.key.index < first || job.key.index >= end) {
             cancel(job);
         } else if (!job.cancelled) {
             const auto visibleNow = wanted(job.key);
@@ -161,7 +177,7 @@ bool WaveformTiles::advance() {
                 submit(index, true);
             }
         }
-        if (ready_) {
+        if (ready_ && prefetchEnabled_) {
             prefetch();
         }
     }

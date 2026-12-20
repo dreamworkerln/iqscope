@@ -36,13 +36,15 @@ struct ViewportTilePlan {
 // keeps the same fallback until a complete target is published.
 template <class View> class ViewportPresentation {
   public:
-    void requestDetail(bool changed) { pending_ = pending_ || changed; }
+    void requestAtomic(bool changed) { pending_ = pending_ || changed; }
     void confirm() { pending_ = false; }
 
     void publish(View view) {
         complete_.emplace(std::move(view));
         confirm();
     }
+
+    [[nodiscard]] std::optional<View> takeComplete() { return std::exchange(complete_, std::nullopt); }
 
     void clear() {
         complete_.reset();

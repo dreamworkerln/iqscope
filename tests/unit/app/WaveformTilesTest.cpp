@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <gtest/gtest.h>
+#include <limits>
 #include <thread>
 
 namespace iqscope::app {
@@ -20,7 +21,7 @@ class CountingSource final : public io::IIqDataSource {
 
     [[nodiscard]] io::ReadResult acquireSamples(io::SampleRange range, std::stop_token stop) const override {
         ++reads;
-        while (gate.load() && !stop.stop_requested()) {
+        while ((gate.load() || blockedFirst == range.first.value) && !stop.stop_requested()) {
             std::this_thread::sleep_for(1ms);
         }
         return tone_.acquireSamples(range, stop);
@@ -28,6 +29,7 @@ class CountingSource final : public io::IIqDataSource {
 
     mutable std::atomic<int> reads{};
     std::atomic<bool> gate{};
+    std::atomic<std::uint64_t> blockedFirst{std::numeric_limits<std::uint64_t>::max()};
 
   private:
     io::IqSynthesizer tone_{{"waveform-tiles"},
@@ -93,6 +95,31 @@ TEST(WaveformTiles, HoldsTheCompleteViewUntilColdZoomFinishes) {
     tiles.setSource(std::make_shared<CountingSource>(), source->snapshot().available);
     EXPECT_TRUE(tiles.leases().empty());
     EXPECT_FALSE(tiles.showingPreview());
+}
+
+TEST(WaveformTiles, PublishesTheLeadingEdgeAfterItsLastTileAndSupportsLiveToggle) {
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
+    tiles.setPrefetchEnabled(false);
+    auto source = std::make_shared<CountingSource>();
+    tiles.setSource(source, source->snapshot().available);
+    tiles.setViewport({{1024}, {1536}}, 1024);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
+    ASSERT_EQ(source->reads.load(), 4);
+    source->blockedFirst = 1664;
+    tiles.setViewport({{1280}, {1792}}, 1024);
+    ASSERT_TRUE(waitFor(tiles, [&] { return compute->waveformCache->snapshot().publications == 5; }));
+    ASSERT_FALSE(tiles.ready());
+    ASSERT_TRUE(tiles.showingPreview());
+    ASSERT_FALSE(tiles.leases().empty());
+    EXPECT_EQ(tiles.leases().back()->back().end.value, 1536U);
+    tiles.setAtomicUpdates(false);
+    EXPECT_FALSE(tiles.showingPreview());
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.leases().back()->back().end.value == 1664; }));
+    tiles.setAtomicUpdates(true);
+    source->blockedFirst = std::numeric_limits<std::uint64_t>::max();
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    EXPECT_EQ(tiles.leases().back()->back().end.value, 1792U);
 }
 
 TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {

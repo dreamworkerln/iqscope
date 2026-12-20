@@ -3,6 +3,7 @@
 #include "ViewerTrace.hpp"
 #include "WaveformTiles.hpp"
 
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QKeyEvent>
@@ -28,7 +29,7 @@ constexpr int maxColumns = 2048;
 
 void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
                  std::span<const WaveformLease> tiles, io::WaveformExtrema io::WaveformPoint::*channel,
-                 QColor color) {
+                 QColor color, bool connectLines) {
     const auto scale = area.width() / static_cast<double>(visible.count());
     const auto xAt = [&](double sample) {
         return area.left() + (sample - static_cast<double>(visible.first.value)) * scale;
@@ -62,7 +63,7 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
                 line.gap();
                 const int column = qRound(x);
                 const QLine stroke(column, qRound(yAt(bounds.maximum)), column, qRound(yAt(bounds.minimum)));
-                if (previousWasBucket && previousEnd == point.first.value) {
+                if (connectLines && previousWasBucket && previousEnd == point.first.value) {
                     // Connect the closest points of the two extrema, including any overlap.
                     const int from = std::clamp(stroke.y1(), previousStroke.y1(), previousStroke.y2());
                     const int to = std::clamp(from, stroke.y1(), stroke.y2());
@@ -80,8 +81,10 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             }
             previousWasBucket = false;
             const QPointF value(x, yAt(bounds.minimum));
-            line.append(value, previousEnd == point.first.value);
-            if (scale >= 3.0) {
+            if (connectLines) {
+                line.append(value, previousEnd == point.first.value);
+            }
+            if (!connectLines || scale >= 3.0) {
                 dots.append(value);
             }
             previousEnd = point.end.value;
@@ -135,6 +138,23 @@ class WaveformCanvas final : public QWidget {
         sampleRate_ = snapshot.segments.empty() ? 0.0 : snapshot.segments.front().metadata.sampleRateHz;
         tiles_.setSource(source_, bounds_);
         requestView();
+    }
+
+    void setAtomicUpdates(bool enabled) {
+        tiles_.setAtomicUpdates(enabled);
+        update();
+    }
+
+    void setPrefetchEnabled(bool enabled) {
+        tiles_.setPrefetchEnabled(enabled);
+        if (!closing_ && isVisible()) {
+            poll_.start();
+        }
+    }
+
+    void setConnectedLines(bool enabled) {
+        connectedLines_ = enabled;
+        update();
     }
 
     void reset() { setView(bounds_.first.value, bounds_.count()); }
@@ -238,15 +258,17 @@ class WaveformCanvas final : public QWidget {
         }
         const auto points = tiles_.leases();
         if (visible_.count() != 0 && !points.empty()) {
-            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240));
-            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78));
+            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240),
+                        connectedLines_);
+            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78),
+                        connectedLines_);
         }
         if (!viewReady()) {
             auto status = QStringLiteral("Loading waveform…");
             if (tiles_.failed()) {
                 status = QStringLiteral("Waveform unavailable");
             } else if (tiles_.showingPreview()) {
-                status = QStringLiteral("Loading detail…");
+                status = QStringLiteral("Preparing view…");
             }
             painter.setPen(Qt::white);
             painter.drawText(iLane.adjusted(8, 8, -8, -8), Qt::AlignRight | Qt::AlignTop, status);
@@ -321,6 +343,7 @@ class WaveformCanvas final : public QWidget {
     std::optional<double> dragOrigin_;
     std::uint64_t dragStart_{};
     bool closing_{};
+    bool connectedLines_ = true;
 };
 
 WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
@@ -331,6 +354,19 @@ WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerComp
     zoomIn->setObjectName(QStringLiteral("waveformZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* fit = new QPushButton(QStringLiteral("Fit time"), this);
+    const auto option = [&](const QString& name, const QString& id, auto setter) {
+        auto* check = new QCheckBox(name, this);
+        check->setObjectName(id);
+        check->setChecked(true);
+        tools->addWidget(check);
+        connect(check, &QCheckBox::toggled, canvas_, setter);
+    };
+    option(QStringLiteral("Atomic updates"), QStringLiteral("waveformAtomicUpdates"),
+           &WaveformCanvas::setAtomicUpdates);
+    option(QStringLiteral("Prefetch ±50%"), QStringLiteral("waveformPrefetch"),
+           &WaveformCanvas::setPrefetchEnabled);
+    option(QStringLiteral("Connect lines"), QStringLiteral("waveformConnectLines"),
+           &WaveformCanvas::setConnectedLines);
     tools->addStretch();
     tools->addWidget(zoomIn);
     tools->addWidget(zoomOut);
