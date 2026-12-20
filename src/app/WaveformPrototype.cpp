@@ -44,26 +44,42 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
     bool connected = false;
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
-    QList<QLineF> extrema;
+    QList<QLine> extrema;
+    QPolygon extremaDots;
+    QLine previousStroke;
+    bool previousWasBucket = false;
     for (const auto& tile : tiles) {
         for (const auto& point : *tile) {
             const auto bounds = point.*channel;
             if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
                 point.first.value >= visible.end.value) {
                 connected = false;
+                previousWasBucket = false;
                 continue;
             }
             const auto size = point.end.value - point.first.value;
             const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
             if (size > 1) {
                 connected = false;
-                if (bounds.minimum == bounds.maximum) {
-                    dots.append(QPointF(x, yAt(bounds.minimum)));
-                } else {
-                    extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
+                const int column = qRound(x);
+                const QLine stroke(column, qRound(yAt(bounds.maximum)), column, qRound(yAt(bounds.minimum)));
+                if (previousWasBucket && previousEnd == point.first.value) {
+                    // Connect the closest points of the two extrema, including any overlap.
+                    const int from = std::clamp(stroke.y1(), previousStroke.y1(), previousStroke.y2());
+                    const int to = std::clamp(from, stroke.y1(), stroke.y2());
+                    extrema.append(QLine(previousStroke.x1(), from, column, to));
                 }
+                if (stroke.isNull()) {
+                    extremaDots.append(stroke.p1());
+                } else {
+                    extrema.append(stroke);
+                }
+                previousStroke = stroke;
+                previousWasBucket = true;
+                previousEnd = point.end.value;
                 continue;
             }
+            previousWasBucket = false;
             const QPointF value(x, yAt(bounds.minimum));
             if (connected && previousEnd == point.first.value) {
                 line.lineTo(value);
@@ -78,6 +94,7 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
         }
     }
     painter.drawLines(extrema);
+    painter.drawPoints(extremaDots);
     painter.drawPoints(dots);
     painter.drawPath(line);
     painter.restore();
