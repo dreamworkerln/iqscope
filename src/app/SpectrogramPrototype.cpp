@@ -191,6 +191,14 @@ class SpectrogramCanvas final : public QWidget {
 
     void hideEvent(QHideEvent* event) override {
         timer_.stop();
+        if (runtime_) {
+            tiles_.clear();
+            runtime_->prefetch.clear();
+            runtime_->consumer.advanceGeneration();
+            planned_.reset();
+            invalidateView();
+            runtime_->pipeline.scheduler().notifyResourcesChanged();
+        }
         QWidget::hideEvent(event);
     }
 
