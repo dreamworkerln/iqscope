@@ -1,5 +1,6 @@
 #include "WaveformPrototype.hpp"
 
+#include "ViewerTrace.hpp"
 #include "WaveformTiles.hpp"
 
 #include <QHBoxLayout>
@@ -7,7 +8,6 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QShowEvent>
@@ -40,8 +40,7 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
     painter.save();
     painter.setClipRect(area);
     painter.setPen(QPen(color, 0));
-    QPainterPath line;
-    bool connected = false;
+    ViewerTrace line;
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
     QList<QLine> extrema;
@@ -53,14 +52,14 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             const auto bounds = point.*channel;
             if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
                 point.first.value >= visible.end.value) {
-                connected = false;
+                line.gap();
                 previousWasBucket = false;
                 continue;
             }
             const auto size = point.end.value - point.first.value;
             const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
             if (size > 1) {
-                connected = false;
+                line.gap();
                 const int column = qRound(x);
                 const QLine stroke(column, qRound(yAt(bounds.maximum)), column, qRound(yAt(bounds.minimum)));
                 if (previousWasBucket && previousEnd == point.first.value) {
@@ -81,22 +80,17 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             }
             previousWasBucket = false;
             const QPointF value(x, yAt(bounds.minimum));
-            if (connected && previousEnd == point.first.value) {
-                line.lineTo(value);
-            } else {
-                line.moveTo(value);
-            }
+            line.append(value, previousEnd == point.first.value);
             if (scale >= 3.0) {
                 dots.append(value);
             }
-            connected = true;
             previousEnd = point.end.value;
         }
     }
     painter.drawLines(extrema);
     painter.drawPoints(extremaDots);
     painter.drawPoints(dots);
-    painter.drawPath(line);
+    painter.drawPath(line.path());
     painter.restore();
 }
 

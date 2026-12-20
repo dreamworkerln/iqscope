@@ -1,7 +1,7 @@
 #include "FullSpanPrototype.hpp"
+#include "ViewerTrace.hpp"
 
 #include <QPainter>
-#include <QPainterPath>
 #include <QShowEvent>
 #include <algorithm>
 #include <cmath>
@@ -26,27 +26,21 @@ fft::FullSpanReadResult scan(const io::IIqDataSource& source, std::stop_token st
 }
 
 void drawTrace(QPainter& painter, const QRectF& plot, std::span<const float> bins, QColor color) {
-    QPainterPath line;
+    ViewerTrace line;
     const auto step = plot.width() / static_cast<double>(bins.size());
-    bool previousValid = false;
     for (std::size_t i = 0; i < bins.size(); ++i) {
         const auto power = static_cast<double>(bins[i]);
         if (!std::isfinite(power) || power < 0.0) {
-            previousValid = false;
+            line.gap();
             continue;
         }
         const auto db = std::clamp(fft::powerToDb(power, 1.0), static_cast<double>(floorDb), 0.0);
         const QPointF point(plot.left() + static_cast<double>(i) * step,
                             plot.top() + plot.height() * db / floorDb);
-        if (previousValid) {
-            line.lineTo(point);
-        } else {
-            line.moveTo(point);
-        }
-        previousValid = true;
+        line.append(point);
     }
-    painter.setPen(QPen(color, 1.4));
-    painter.drawPath(line);
+    painter.setPen(QPen(color, 0));
+    painter.drawPath(line.path());
 }
 
 void drawLegend(QPainter& painter, const QPoint& origin, QColor color, const QString& name) {
@@ -186,7 +180,6 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     painter.drawText(QRect(plot.left() + 224, 8, plot.width() - 224, 26), Qt::AlignRight | Qt::AlignVCenter,
                      detail);
     painter.setClipRect(plot);
-    painter.setRenderHint(QPainter::Antialiasing);
     drawTrace(painter, plot, spectrum_->mean, meanColor);
     drawTrace(painter, plot, spectrum_->peak, peakColor);
 }
