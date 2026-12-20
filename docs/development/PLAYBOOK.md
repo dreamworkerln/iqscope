@@ -197,7 +197,8 @@ Handoff не расширяет ранее согласованные полно
 
 ### Trigger
 
-Разрешено проектирование нового механизма или изменение архитектуры.
+Разрешено проектирование нового механизма или изменение архитектуры по
+[Architecture change request](WORKFLOW.md#architecture-change-request).
 
 ### Required reading
 
@@ -213,7 +214,15 @@ Handoff не расширяет ранее согласованные полно
 
 ### Procedure
 
-Сравнить альтернативы и обосновать reuse/extend/new. Сохранить draft в соответствующих specs/contracts, значимое решение в ADR; обновить map, L2 и связанный TODO draft с типизированными related_adrs по TODO policy, не дублировать нормативный источник. По DOCUMENTATION разделить design/implementation/verification.
+Сравнить альтернативы и обосновать reuse/extend/new. Сохранить предложение
+в дизайне существующего TODO или открыть обычный TODO с design DRAFT.
+Черновик постоянного контракта связать с TODO, значимое решение описать в
+ADR. Актуализировать применимые L1–L3 и `related_adrs` по TODO policy,
+сохраняя каноническую ссылку на каждый норматив. По DOCUMENTATION разделить
+design/implementation/verification.
+
+На этом этапе не менять код и тесты. Перед реализацией выполнить WF-06
+и получить разрешение на согласованный scope по WF-07.
 
 ### Checkpoints
 
