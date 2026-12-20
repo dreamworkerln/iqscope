@@ -58,6 +58,8 @@ class MainWindow final : public QMainWindow {
         label->setBuddy(signal);
         signalRow->addWidget(label);
         signalRow->addWidget(signal);
+        signalRow->addWidget(
+            new QLabel(QStringLiteral("%1 kS/s").arg(iqscope::app::demoSampleRate / 1000.0), workspace));
         signalRow->addStretch();
         layout->addLayout(signalRow);
         auto* instruments = new QTabWidget(workspace);

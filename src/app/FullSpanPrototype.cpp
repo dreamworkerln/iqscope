@@ -9,7 +9,7 @@
 namespace iqscope::app {
 namespace {
 
-constexpr std::size_t fftSize = 1024;
+constexpr std::size_t fftSize = 4096;
 constexpr int floorDb = -100;
 const QColor peakColor(83, 207, 240);
 const QColor meanColor(244, 179, 78);

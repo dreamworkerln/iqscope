@@ -286,8 +286,9 @@ class SpectrogramCanvas final : public QWidget {
             const auto seconds = (start_ + count_ * i / 4.0) * hop / sampleRate + binCount / (2 * sampleRate);
             painter.drawText(QRect(x - 34, area.bottom() + 4, 68, 18), Qt::AlignCenter,
                              QString::number(seconds, 'f', count_ < 256 ? 3 : 2));
+            const auto khz = (0.5 - i / 4.0) * sampleRate / 1000.0;
             painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter,
-                             QString::number(24 - 12 * i) + QStringLiteral(" kHz"));
+                             QString::number(khz, 'g', 4) + QStringLiteral(" kHz"));
         }
         painter.drawText(QRect(area.left(), area.bottom() + 22, area.width(), 18), Qt::AlignCenter,
                          QStringLiteral("Time (s)"));

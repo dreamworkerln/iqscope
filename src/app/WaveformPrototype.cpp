@@ -244,7 +244,8 @@ class WaveformCanvas final : public QWidget {
             const auto time = (static_cast<double>(visible_.first.value) +
                                static_cast<double>(visible_.count()) * i / 4.0) /
                               sampleRate_;
-            const auto precision = visible_.count() >= 48'000 ? 2 : visible_.count() >= 480 ? 4 : 6;
+            const auto duration = static_cast<double>(visible_.count()) / sampleRate_;
+            const auto precision = duration >= 1.0 ? 2 : duration >= 0.01 ? 4 : 6;
             painter.drawText(QRect(x - 34, area.bottom() + 5, 68, 18), Qt::AlignCenter,
                              QString::number(time, 'f', precision));
         }
