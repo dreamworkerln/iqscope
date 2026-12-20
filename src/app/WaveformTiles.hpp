@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ViewerCompute.hpp"
+#include "ViewerViewport.hpp"
 
 #include <set>
 #include <span>
@@ -80,10 +81,9 @@ class WaveformTiles {
     io::SampleRange bounds_{};
     Selection view_{};
     std::vector<Job> jobs_;
-    std::vector<WaveformLease> complete_;
+    ViewportPresentation<std::vector<WaveformLease>> presentation_;
     std::vector<WaveformLease> partial_;
     std::uint64_t visibleCount_{};
-    bool holdPrevious_{};
     std::set<std::uint64_t> unavailable_;
     std::set<std::uint64_t> attemptedPrefetch_;
     bool dirty_{};

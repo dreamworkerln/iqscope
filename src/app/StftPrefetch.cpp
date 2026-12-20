@@ -16,7 +16,12 @@ std::vector<fft::StftTilePlan> neighbors(const io::SourceSnapshot& source, const
     const auto shift = (depth + 1) / 2;
     auto left = depth;
     auto right = depth;
-    if (view.direction == StftPan::Forward) {
+    if (view.corridor) {
+        const auto first = std::min(view.firstVisibleTile, view.corridor->first);
+        const auto end = std::max(view.endVisibleTile, view.corridor->end);
+        left = std::min<std::uint64_t>(view.firstVisibleTile - first, depth);
+        right = std::min<std::uint64_t>(end - view.endVisibleTile, depth);
+    } else if (view.direction == StftPan::Forward) {
         left -= shift;
         right += shift;
     } else if (view.direction == StftPan::Backward) {
@@ -115,7 +120,8 @@ void StftPrefetch::update(std::shared_ptr<const io::IIqDataSource> source, const
     }
 
     stats_.paused = false;
-    const auto desired = neighbors(source->snapshot(), view, std::min(depth, maxDepth));
+    const auto desired =
+        neighbors(source->snapshot(), view, view.corridor ? maxDepth : std::min(depth, maxDepth));
     std::erase_if(pending_, [&](Pending& entry) {
         const auto needed =
             std::ranges::any_of(desired, [&](const auto& plan) { return sameTile(entry.plan, plan); });

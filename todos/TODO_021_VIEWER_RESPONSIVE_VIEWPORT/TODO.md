@@ -6,9 +6,12 @@
 {
   "id": "TODO_021",
   "title": "Viewer: предвыборка, готовый вид и отрисовка линий",
-  "design": "DRAFT",
-  "execution": "OPEN",
-  "verification": "NOT_RUN",
+  "design": "ACCEPTED",
+  "execution": "IMPLEMENTED",
+  "verification": "PASS",
+  "validation_gates": [
+    {"id": "LOCAL_VIEWER", "required": true, "result": "PASS", "evidence": "#local-verification"}
+  ],
   "created": "2026-12-20",
   "updated": "2026-12-20",
   "architecture_coverage": {
@@ -20,7 +23,8 @@
       {"id": "resource-budget", "action": "REUSE"},
       {"id": "stft-prefetch-lod", "action": "AFFECTED"}
     ],
-    "result": "NOT_RUN"
+    "result": "PASS",
+    "assessment": "#architecture-coverage"
   }
 }
 ```
@@ -31,12 +35,12 @@
 
 ## Scope
 
-Черновик расширения [Viewer presentation](../../docs/architecture/systems/PLANNED.md#l3-viewer-presentation).
+Инкремент расширения [Viewer presentation](../../docs/architecture/systems/PLANNED.md#l3-viewer-presentation).
 Приборы сохраняют собственные физические координаты, LOD и рендереры.
 Размещение и связи между приборами рассматриваются в
 [TODO_007](../TODO_007_VIEWER_WORKSPACE/TODO.md). Порядок использования
 планировщика, кэшей и ресурсов задан [Cache/Scheduler](../../docs/architecture/contracts/CACHE_SCHEDULER.md).
-Предложение о переносе поведения на следующий прибор требует согласования.
+Владелец разрешил перенести подход на Spectrogram 2026-12-20.
 
 ## Исходное состояние
 
@@ -126,9 +130,43 @@ TypedCache, а ожидающая работа повышается до P1 че
   [методику Waveform](../../docs/history/WAVEFORM_RESPONSE_BASELINE.md)
   как исходный образец проверки.
 
-## Следующий кандидат
+## Реализация
 
-Spectrogram. Сначала снять отдельную базу холодного зума и сдвига, затем
-выбрать способ сохранить совместимое старое покрытие, соблюдая границы
-STFT Preview. Результаты эксперимента Waveform служат отправной точкой
-для дизайна.
+[Общая политика Viewer](../../src/app/ViewerViewport.hpp) используется
+Waveform и Spectrogram. Spectrogram хранит растр одного готового вида
+под резервом ResourceBudget. При холодном зуме предвыборка ждёт готовности
+точных тайлов, пока предыдущий вид уже отображается. При полном
+предварительном покрытии Sparse Preview пропускается. Если резерв
+предыдущего вида недоступен, действует прогрессивное отображение.
+Full Span и Waveform используют [общую сборку непрерывных линий](../../src/app/ViewerTrace.hpp).
+Full Span готовит результат обзора целиком перед показом.
+
+## Local verification
+
+В `iqscope-ci:2` прошли восемь адресных тестов Waveform и STFT.
+Offscreen-проверка с заблокированным чтением подтвердила удержание
+предыдущего вида, полную замену после разблокировки и сброс при смене
+источника.
+
+Сравнение с `616bd19` в одном контейнере, по восемь повторов на сценарий.
+Окно 1050 × 620, синтетический ЛЧМ 192 квыб/с. Зум с 2048 до 1024
+STFT-кадров. Сдвиг на 40% видимой ширины за 160 мс.
+В таблице медианы в миллисекундах, база → кандидат.
+
+| Сценарий | Первый кадр | Полный точный кадр | Максимальная длительность одного paint за жест |
+| --- | --- | --- | --- |
+| Холодный зум | 1.73 → 4.97 | 251.31 → 256.88 | 3.83 → 5.74 |
+| Быстрый сдвиг | 9.39 → 9.17 | 223.00 → 184.64 | 11.22 → 9.31 |
+
+На сдвиге медиана числа неполных кадров 19.00 → 17.50.
+Медиана максимального промежутка между кадрами сдвига
+14.52 → 12.88 мс. Прогрессивное обновление на сдвиге сохраняется.
+
+## Architecture Coverage
+
+Инкремент расширяет [Viewer presentation](../../docs/architecture/systems/PLANNED.md#l3-viewer-presentation).
+Расчёт коридора и состояние смены вида принадлежат прикладному слою Viewer.
+[STFT prefetch](../../docs/architecture/systems/STFT_PREFETCH_LOD.md) переиспользует
+существующий P2 с явно заданным коридором в прототипе. Переиспользуются
+[TaskScheduler, TypedCache и ResourceBudget](../../docs/architecture/contracts/CACHE_SCHEDULER.md).
+Поведение измеряется на первом тайловом растровом приборе.

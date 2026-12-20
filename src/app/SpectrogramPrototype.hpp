@@ -23,6 +23,8 @@ class SpectrogramPrototype final : public QWidget {
         std::optional<qint64> firstExactNs;
         qint64 observedFrames{};
         qint64 availableFrames{};
+        bool fullViewReady{};
+        bool showingPreviousView{};
     };
     [[nodiscard]] Snapshot snapshot();
     [[nodiscard]] fft::StftFrameRange visibleFrames() const;

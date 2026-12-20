@@ -29,7 +29,7 @@ void WaveformTiles::releaseSource() {
     for (auto& job : jobs_) {
         cancel(job);
     }
-    complete_.clear();
+    presentation_.clear();
     partial_.clear();
     if (revision_) {
         {
@@ -61,7 +61,6 @@ void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, i
     bounds_ = bounds;
     view_ = {};
     visibleCount_ = 0;
-    holdPrevious_ = false;
     dirty_ = false;
     ready_ = false;
     failed_ = false;
@@ -78,17 +77,15 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     const auto span = pointsPerTile * std::bit_ceil(std::min(samplesPerColumn, maxBucket));
     const auto start = visible.first.value - bounds_.first.value;
     const auto end = visible.end.value - bounds_.first.value;
-    const auto margin = visible.count() / 2 + visible.count() % 2;
-    const auto prefetchStart = start - std::min(start, margin);
-    const auto prefetchEnd = end + std::min(bounds_.count() - end, margin);
-    const Selection selection{span, start / span, 1 + (end - 1) / span, prefetchStart / span,
-                              1 + (prefetchEnd - 1) / span};
-    holdPrevious_ =
-        holdPrevious_ || (visibleCount_ != 0 && (visibleCount_ != visible.count() || view_.span != span));
+    const auto plan = planViewportTiles(start, end, bounds_.count(), span);
+    const Selection selection{span, plan.visible.first, plan.visible.end, plan.corridor.first,
+                              plan.corridor.end};
+    presentation_.requestDetail(visibleCount_ != 0 &&
+                                (visibleCount_ != visible.count() || view_.span != span));
     visibleCount_ = visible.count();
     if (selection == view_) {
         if (ready_) {
-            holdPrevious_ = false;
+            presentation_.confirm();
         }
         return;
     }
@@ -102,7 +99,7 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
         updateDisplay();
     }
     if (ready_) {
-        holdPrevious_ = false;
+        presentation_.confirm();
     }
     compute_->scheduler->notifyResourcesChanged();
 }
@@ -262,9 +259,8 @@ void WaveformTiles::updateDisplay() {
         }
     }
     if (ready_) {
-        complete_.swap(next);
+        presentation_.publish(std::move(next));
         partial_.clear();
-        holdPrevious_ = false;
     } else {
         partial_.swap(next);
     }
@@ -272,11 +268,12 @@ void WaveformTiles::updateDisplay() {
 }
 
 bool WaveformTiles::showingPreview() const noexcept {
-    return holdPrevious_ && !ready_ && !failed_ && !complete_.empty();
+    return !ready_ && presentation_.preview(failed_) != nullptr;
 }
 
 std::span<const WaveformLease> WaveformTiles::leases() const noexcept {
-    return ready_ || showingPreview() ? complete_ : partial_;
+    const auto* complete = ready_ ? presentation_.complete() : presentation_.preview(failed_);
+    return complete ? std::span<const WaveformLease>(*complete) : std::span<const WaveformLease>(partial_);
 }
 
 void WaveformTiles::beginShutdown() {

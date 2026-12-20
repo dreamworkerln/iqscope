@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StftTilePipeline.hpp"
+#include "ViewerViewport.hpp"
 
 #include <vector>
 
@@ -19,6 +20,7 @@ struct StftPrefetchViewport {
     std::uint64_t firstVisibleTile;
     std::uint64_t endVisibleTile;
     StftPan direction = StftPan::Still;
+    std::optional<TileInterval> corridor = {};
 };
 
 struct StftPrefetchSnapshot {
