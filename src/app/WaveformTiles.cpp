@@ -173,9 +173,10 @@ void WaveformTiles::submit(std::uint64_t index, bool visible) {
     auto interest = std::make_shared<std::atomic<bool>>(visible);
     const auto resultBytes =
         sizeof(WaveformTile) + std::min(pointsPerTile, range.count()) * sizeof(io::WaveformPoint);
-    auto submission = compute_->scheduler->submit({priority(visible), revision_->number, resultBytes,
-                                                   io::waveformWorkspaceBytes(range), 0, std::move(work),
-                                                   resources::MemoryAccuracy::Estimated});
+    auto submission = compute_->scheduler->submit(
+        {priority(visible), revision_->number, resultBytes, io::waveformWorkspaceBytes(range), 0,
+         TileWork{source_, range, key, compute_->waveformCache, revision_, interest},
+         resources::MemoryAccuracy::Estimated});
     if (submission.status == TaskSubmitStatus::Accepted) {
         jobs_.push_back({key, submission.id, std::move(interest), 0, std::move(submission.completion)});
     } else if (visible && submission.status != TaskSubmitStatus::Closed) {
