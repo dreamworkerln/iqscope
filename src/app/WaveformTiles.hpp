@@ -39,6 +39,17 @@ class WaveformTiles {
         bool retired{};
     };
 
+    struct TileWork {
+        std::shared_ptr<const io::IIqDataSource> source;
+        io::SampleRange range;
+        WaveformTileKey key;
+        std::shared_ptr<WaveformCache> cache;
+        std::shared_ptr<Revision> revision;
+        std::shared_ptr<std::atomic<bool>> visible;
+
+        [[nodiscard]] TaskOutcome operator()(TaskResources& resources, std::stop_token stop) const;
+    };
+
     struct Job {
         WaveformTileKey key;
         std::uint64_t id;
@@ -51,6 +62,7 @@ class WaveformTiles {
     [[nodiscard]] io::SampleRange tileRange(std::uint64_t index) const;
     [[nodiscard]] WaveformTileKey tileKey(std::uint64_t index) const;
     [[nodiscard]] bool wanted(const WaveformTileKey& key) const;
+    void updateInterests();
     void cancel(Job& job);
     void releaseSource();
     void submit(std::uint64_t index, bool visible);

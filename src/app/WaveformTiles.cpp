@@ -79,6 +79,14 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
         return;
     }
     view_ = selection;
+    updateInterests();
+    unavailable_.clear();
+    attemptedPrefetch_.clear();
+    updateDisplay();
+    compute_->scheduler->notifyResourcesChanged();
+}
+
+void WaveformTiles::updateInterests() {
     const auto before = view_.first == 0 ? 0 : view_.first - 1;
     for (auto& job : jobs_) {
         if (job.key.sourceRevision != revision_->number || job.key.span != view_.span ||
@@ -92,10 +100,6 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
             }
         }
     }
-    unavailable_.clear();
-    attemptedPrefetch_.clear();
-    updateDisplay();
-    compute_->scheduler->notifyResourcesChanged();
 }
 
 io::SampleRange WaveformTiles::tileRange(std::uint64_t index) const {
@@ -167,29 +171,6 @@ void WaveformTiles::submit(std::uint64_t index, bool visible) {
     }
     const auto range = tileRange(index);
     auto interest = std::make_shared<std::atomic<bool>>(visible);
-    auto work = [source = source_, range, key, cache = compute_->waveformCache, revision = revision_,
-                 interest](TaskResources& resources, std::stop_token stop) {
-        auto result = io::readWaveform(*source, range, pointsPerTile, stop);
-        auto* points = std::get_if<WaveformTile>(&result);
-        if (!points || stop.stop_requested()) {
-            return stop.stop_requested() ? TaskOutcome::Cancelled : TaskOutcome::Failed;
-        }
-        cache::CachePayload<WaveformTile> payload(std::move(resources.result),
-                                                  std::make_unique<WaveformTile>(std::move(*points)));
-        const std::scoped_lock lock(revision->mutex);
-        if (revision->retired || stop.stop_requested()) {
-            return TaskOutcome::Cancelled;
-        }
-        switch (cache->publish(key, payload, interest->load())) {
-        case cache::CachePublishResult::Published:
-        case cache::CachePublishResult::Duplicate:
-            return TaskOutcome::Completed;
-        case cache::CachePublishResult::Deferred:
-            return TaskOutcome::Deferred;
-        default:
-            return TaskOutcome::Failed;
-        }
-    };
     const auto resultBytes =
         sizeof(WaveformTile) + std::min(pointsPerTile, range.count()) * sizeof(io::WaveformPoint);
     auto submission = compute_->scheduler->submit({priority(visible), revision_->number, resultBytes,
@@ -199,6 +180,29 @@ void WaveformTiles::submit(std::uint64_t index, bool visible) {
         jobs_.push_back({key, submission.id, std::move(interest), 0, std::move(submission.completion)});
     } else if (visible && submission.status != TaskSubmitStatus::Closed) {
         retryVisible_ = true;
+    }
+}
+
+TaskOutcome WaveformTiles::TileWork::operator()(TaskResources& resources, std::stop_token stop) const {
+    auto result = io::readWaveform(*source, range, pointsPerTile, stop);
+    auto* points = std::get_if<WaveformTile>(&result);
+    if (!points || stop.stop_requested()) {
+        return stop.stop_requested() ? TaskOutcome::Cancelled : TaskOutcome::Failed;
+    }
+    cache::CachePayload<WaveformTile> payload(std::move(resources.result),
+                                              std::make_unique<WaveformTile>(std::move(*points)));
+    const std::scoped_lock lock(revision->mutex);
+    if (revision->retired || stop.stop_requested()) {
+        return TaskOutcome::Cancelled;
+    }
+    switch (cache->publish(key, payload, visible->load())) {
+    case cache::CachePublishResult::Published:
+    case cache::CachePublishResult::Duplicate:
+        return TaskOutcome::Completed;
+    case cache::CachePublishResult::Deferred:
+        return TaskOutcome::Deferred;
+    default:
+        return TaskOutcome::Failed;
     }
 }
 
