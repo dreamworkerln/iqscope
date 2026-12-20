@@ -29,13 +29,13 @@ class WaveformTiles {
 
   private:
     struct Key {
-        std::uint64_t span;
+        std::uint64_t samplesPerPoint;
         std::uint64_t index;
         auto operator<=>(const Key&) const = default;
     };
 
     struct Selection {
-        std::uint64_t span{};
+        std::uint64_t samplesPerPoint{};
         std::uint64_t first{};
         std::uint64_t end{};
         bool operator==(const Selection&) const = default;

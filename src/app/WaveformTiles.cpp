@@ -8,9 +8,15 @@
 namespace iqscope::app {
 namespace {
 
-constexpr std::uint64_t pointsPerTile = 128;
+constexpr std::uint64_t extremaPerTile = 128;
+constexpr std::uint64_t samplesPerRawTile = 512;
+constexpr std::uint64_t rawSamplesPerColumn = 4;
 constexpr std::size_t maxCacheTiles = 192;
-constexpr auto maxBucket = std::bit_floor(std::numeric_limits<std::uint64_t>::max() / pointsPerTile);
+constexpr auto maxBucket = std::bit_floor(std::numeric_limits<std::uint64_t>::max() / extremaPerTile);
+
+std::uint64_t pointCount(std::uint64_t samplesPerPoint) {
+    return samplesPerPoint == 1 ? samplesPerRawTile : extremaPerTile;
+}
 
 } // namespace
 
@@ -40,8 +46,12 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
         return;
     }
     const auto samplesPerColumn = 1 + (visible.count() - 1) / columns;
-    const auto span = pointsPerTile * std::bit_ceil(std::min(samplesPerColumn, maxBucket));
-    const Selection selection{span, (visible.first.value - bounds_.first.value) / span,
+    // At a few samples per pixel, the original polyline still retains useful
+    // shape. Min/max rectangles at this scale can look like broken lines.
+    const auto bucket =
+        samplesPerColumn <= rawSamplesPerColumn ? 1U : std::bit_ceil(std::min(samplesPerColumn, maxBucket));
+    const auto span = pointCount(bucket) * bucket;
+    const Selection selection{bucket, (visible.first.value - bounds_.first.value) / span,
                               1 + (visible.end.value - 1 - bounds_.first.value) / span};
     if (selection == view_) {
         return;
@@ -56,11 +66,11 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
 }
 
 bool WaveformTiles::wanted(Key key) const {
-    return key.span == view_.span && key.index >= view_.first && key.index < view_.end;
+    return key.samplesPerPoint == view_.samplesPerPoint && key.index >= view_.first && key.index < view_.end;
 }
 
 bool WaveformTiles::keepJob(const Job& job) const {
-    if (job.source != source_ || job.key.span != view_.span) {
+    if (job.source != source_ || job.key.samplesPerPoint != view_.samplesPerPoint) {
         return false;
     }
     const auto index = job.key.index;
@@ -80,16 +90,17 @@ bool WaveformTiles::advance() {
         return true;
     });
 
-    if (!closing_ && view_.span != 0) {
+    if (!closing_ && view_.samplesPerPoint != 0) {
         // The visible tiles get the available slots before neighboring tiles.
         for (auto index = view_.first; index < view_.end; ++index) {
-            submit({view_.span, index});
+            submit({view_.samplesPerPoint, index});
         }
         if (view_.first > 0) {
-            submit({view_.span, view_.first - 1});
+            submit({view_.samplesPerPoint, view_.first - 1});
         }
-        if (view_.end <= (bounds_.count() - 1) / view_.span) {
-            submit({view_.span, view_.end});
+        const auto span = pointCount(view_.samplesPerPoint) * view_.samplesPerPoint;
+        if (view_.end <= (bounds_.count() - 1) / span) {
+            submit({view_.samplesPerPoint, view_.end});
         }
     }
 
@@ -105,13 +116,15 @@ void WaveformTiles::submit(Key key) {
         std::ranges::any_of(jobs_, [&](const Job& job) { return job.key == key && job.source == source_; })) {
         return;
     }
-    const auto start = bounds_.first.value + key.index * key.span;
-    const auto length = std::min(key.span, bounds_.end.value - start);
+    const auto points = pointCount(key.samplesPerPoint);
+    const auto span = points * key.samplesPerPoint;
+    const auto start = bounds_.first.value + key.index * span;
+    const auto length = std::min(span, bounds_.end.value - start);
     const io::SampleRange range{{start}, {start + length}};
     Job job{key, source_, {}, {}};
     auto task = std::make_shared<std::packaged_task<io::WaveformReadResult()>>(
-        [source = source_, range, stop = job.stop.get_token()] {
-            return io::readWaveform(*source, range, pointsPerTile, stop);
+        [source = source_, range, points, stop = job.stop.get_token()] {
+            return io::readWaveform(*source, range, static_cast<std::size_t>(points), stop);
         });
     job.result = task->get_future();
     jobs_.push_back(std::move(job));
@@ -149,10 +162,10 @@ void WaveformTiles::collect(Job& job) {
 
 void WaveformTiles::updateDisplay() {
     display_.clear();
-    ready_ = view_.span != 0;
+    ready_ = view_.samplesPerPoint != 0;
     failed_ = false;
     for (auto index = view_.first; index < view_.end; ++index) {
-        const auto tile = cache_.find({view_.span, index});
+        const auto tile = cache_.find({view_.samplesPerPoint, index});
         if (tile == cache_.end()) {
             ready_ = false;
             continue;

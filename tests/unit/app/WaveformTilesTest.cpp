@@ -54,15 +54,30 @@ TEST(WaveformTiles, ReusesPreparedTilesForOverlappingPan) {
     const auto reads = source->reads.load();
     EXPECT_GT(reads, 0);
 
-    tiles.setViewport({{1152}, {2176}}, 1024);
+    tiles.setViewport({{1536}, {2560}}, 1024);
     EXPECT_TRUE(tiles.ready()); // The newly visible tile was prefetched.
     ASSERT_FALSE(tiles.points().empty());
-    EXPECT_EQ(tiles.points().front().first.value, 1152U);
+    EXPECT_EQ(tiles.points().front().first.value, 1536U);
     EXPECT_EQ(source->reads.load(), reads);
 
     tiles.setViewport({{1024}, {2048}}, 1024);
     EXPECT_TRUE(tiles.ready());
     EXPECT_EQ(source->reads.load(), reads);
+}
+
+TEST(WaveformTiles, PreservesIndividualSamplesAtIntermediateZoom) {
+    WaveformTiles tiles;
+    auto source = std::make_shared<CountingSource>();
+    tiles.setSource(source, source->snapshot().available);
+    tiles.setViewport({{0}, {240}}, 100);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    ASSERT_FALSE(tiles.points().empty());
+    EXPECT_EQ(tiles.points().front().end.value - tiles.points().front().first.value, 1U);
+
+    tiles.setViewport({{0}, {800}}, 100);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    ASSERT_FALSE(tiles.points().empty());
+    EXPECT_EQ(tiles.points().front().end.value - tiles.points().front().first.value, 8U);
 }
 
 TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {

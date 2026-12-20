@@ -44,7 +44,7 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
     bool connected = false;
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
-    QList<QRectF> extrema;
+    QList<QRect> extrema;
     for (const auto& point : points) {
         const auto bounds = point.*channel;
         if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
@@ -58,10 +58,14 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             const auto end = xAt(static_cast<double>(point.end.value));
             const auto top = yAt(bounds.maximum);
             const auto bottom = yAt(bounds.minimum);
-            const auto height = std::max(1.0, bottom - top);
-            // Use the entire time interval. A one-pixel stroke at its center
-            // leaves blank columns whenever a bucket is wider than a pixel.
-            extrema.append(QRectF(start, (top + bottom - height) / 2, end - start, height));
+            // Snap common interval edges to the same raster coordinates.
+            // Integer, opaque rectangles use Qt's fast raster path.
+            const auto left = qRound(start);
+            const auto width = qRound(end) - left;
+            if (width > 0) {
+                const auto y = qRound(top);
+                extrema.append(QRect(left, y, width, std::max(1, qRound(bottom) - y)));
+            }
             continue;
         }
         const QPointF value(start, yAt(bounds.minimum));
