@@ -2,7 +2,6 @@
 
 #include "WaveformTiles.hpp"
 
-#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QKeyEvent>
@@ -29,7 +28,7 @@ constexpr int maxColumns = 2048;
 
 void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
                  std::span<const io::WaveformPoint> points, io::WaveformExtrema io::WaveformPoint::*channel,
-                 QColor color, bool antialiasing) {
+                 QColor color) {
     const auto scale = area.width() / static_cast<double>(visible.count());
     const auto xAt = [&](double sample) {
         return area.left() + (sample - static_cast<double>(visible.first.value)) * scale;
@@ -40,11 +39,12 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
 
     painter.save();
     painter.setClipRect(area);
+    painter.setPen(QPen(color, 0));
     QPainterPath line;
     bool connected = false;
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
-    QList<QRect> extrema;
+    QList<QLineF> extrema;
     for (const auto& point : points) {
         const auto bounds = point.*channel;
         if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
@@ -52,23 +52,18 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             connected = false;
             continue;
         }
-        const auto start = xAt(static_cast<double>(point.first.value));
-        if (point.end.value - point.first.value > 1) {
+        const auto size = point.end.value - point.first.value;
+        const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
+        if (size > 1) {
             connected = false;
-            const auto end = xAt(static_cast<double>(point.end.value));
-            const auto top = yAt(bounds.maximum);
-            const auto bottom = yAt(bounds.minimum);
-            // Snap common interval edges to the same raster coordinates.
-            // Integer, opaque rectangles use Qt's fast raster path.
-            const auto left = qRound(start);
-            const auto width = qRound(end) - left;
-            if (width > 0) {
-                const auto y = qRound(top);
-                extrema.append(QRect(left, y, width, std::max(1, qRound(bottom) - y)));
+            if (bounds.minimum == bounds.maximum) {
+                dots.append(QPointF(x, yAt(bounds.minimum)));
+            } else {
+                extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
             }
             continue;
         }
-        const QPointF value(start, yAt(bounds.minimum));
+        const QPointF value(x, yAt(bounds.minimum));
         if (connected && previousEnd == point.first.value) {
             line.lineTo(value);
         } else {
@@ -80,13 +75,8 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
         connected = true;
         previousEnd = point.end.value;
     }
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
-    painter.drawRects(extrema);
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(color, 0));
+    painter.drawLines(extrema);
     painter.drawPoints(dots);
-    painter.setRenderHint(QPainter::Antialiasing, antialiasing);
     painter.drawPath(line);
     painter.restore();
 }
@@ -146,11 +136,6 @@ class WaveformCanvas final : public QWidget {
         setView(bounded(static_cast<long double>(visible_.first.value) + delta * anchor, bounds_.first.value,
                         bounds_.end.value - count),
                 count);
-    }
-
-    void setAntialiasing(bool enabled) {
-        antialiasing_ = enabled;
-        update();
     }
 
     void beginShutdown() {
@@ -239,10 +224,8 @@ class WaveformCanvas final : public QWidget {
         }
         const auto points = tiles_.points();
         if (visible_.count() != 0 && !points.empty()) {
-            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240),
-                        antialiasing_);
-            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78),
-                        antialiasing_);
+            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240));
+            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78));
         }
         if (!viewReady()) {
             const auto status = tiles_.failed() ? QStringLiteral("Waveform unavailable")
@@ -319,21 +302,16 @@ class WaveformCanvas final : public QWidget {
     QTimer poll_;
     std::optional<double> dragOrigin_;
     std::uint64_t dragStart_{};
-    bool antialiasing_{};
     bool closing_{};
 };
 
 WaveformPrototype::WaveformPrototype(QWidget* parent) : QWidget(parent), canvas_(new WaveformCanvas(this)) {
     auto* layout = new QVBoxLayout(this);
     auto* tools = new QHBoxLayout;
-    auto* antialiasing = new QCheckBox(QStringLiteral("Antialiasing"), this);
-    antialiasing->setObjectName(QStringLiteral("waveformAntialiasing"));
-    antialiasing->setToolTip(QStringLiteral("Smooth line edges when individual samples are visible"));
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
     zoomIn->setObjectName(QStringLiteral("waveformZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* fit = new QPushButton(QStringLiteral("Fit time"), this);
-    tools->addWidget(antialiasing);
     tools->addStretch();
     tools->addWidget(zoomIn);
     tools->addWidget(zoomOut);
@@ -341,7 +319,6 @@ WaveformPrototype::WaveformPrototype(QWidget* parent) : QWidget(parent), canvas_
     layout->addLayout(tools);
     layout->addWidget(canvas_, 1);
 
-    connect(antialiasing, &QCheckBox::toggled, canvas_, &WaveformCanvas::setAntialiasing);
     connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
     connect(fit, &QPushButton::clicked, canvas_, [this] { canvas_->reset(); });

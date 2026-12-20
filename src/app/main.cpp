@@ -18,7 +18,6 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMainWindow>
@@ -252,27 +251,6 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
            waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); });
 }
 
-bool checkWaveformAntialiasing(iqscope::app::WaveformPrototype& waveform, QWidget& plot,
-                               QPushButton& zoomIn) {
-    auto* toggle = waveform.findChild<QCheckBox*>(QStringLiteral("waveformAntialiasing"));
-    if (!toggle || toggle->isChecked()) {
-        return false;
-    }
-    while (waveform.visibleRange().count() > 128) {
-        zoomIn.click();
-    }
-    if (!waitForSample([&] { return waveform.viewReady(); })) {
-        return false;
-    }
-    const auto visible = waveform.visibleRange();
-    const auto original = plot.grab().toImage();
-    toggle->click();
-    const auto smoothed = plot.grab().toImage();
-    toggle->click();
-    return original != smoothed && original == plot.grab().toImage() && waveform.viewReady() &&
-           waveform.visibleRange() == visible;
-}
-
 bool checkFloatingMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor,
                           QCheckBox& pin) {
     monitor.setFloating(true);
@@ -443,11 +421,6 @@ int main(int argc, char* argv[]) {
             !waitForSample([&window] { return window.waveform->viewReady(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "I/Q Waveform did not update after panning");
-            return EXIT_FAILURE;
-        }
-        if (!checkWaveformAntialiasing(*window.waveform, *waveformPlot, *zoomIn)) {
-            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
-                       "I/Q Waveform antialiasing did not redraw the same samples");
             return EXIT_FAILURE;
         }
         about->trigger();
