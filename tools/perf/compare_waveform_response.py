@@ -18,10 +18,21 @@ METRICS = (
 )
 
 
+FAST_METRICS = (
+    ("drag frames", "drag_paint_count", statistics.median),
+    ("max drag gap", "drag_max_gap_ms", statistics.median),
+    ("incomplete drag %", "drag_incomplete_percent", statistics.median),
+    ("settle after release", "settle_after_drag_ms", statistics.median),
+)
+
+
 def summarize(path):
     with open(path, newline="", encoding="utf-8") as stream:
         groups = defaultdict(list)
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        columns = reader.fieldnames or []
+        metrics = METRICS + FAST_METRICS if "drag_paint_count" in columns else METRICS
+        for row in reader:
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"Incomplete CSV row in {path}")
             groups[tuple(row[key] for key in KEYS)].append(row)
@@ -33,9 +44,9 @@ def summarize(path):
         if len(geometry) != 1:
             raise ValueError(f"Viewport changed between trials of {key} in {path}")
         values = tuple(summary([float(row[column]) for row in rows])
-                       for _, column, summary in METRICS)
+                       for _, column, summary in metrics)
         result[key] = (len(rows), values, geometry.pop())
-    return result
+    return metrics, result
 
 
 def main():
@@ -43,12 +54,14 @@ def main():
     parser.add_argument("baseline")
     parser.add_argument("candidate", nargs="?")
     args = parser.parse_args()
-    baseline = summarize(args.baseline)
-    candidate = summarize(args.candidate) if args.candidate else None
+    metrics, baseline = summarize(args.baseline)
+    candidate_metrics, candidate = summarize(args.candidate) if args.candidate else (None, None)
+    if candidate is not None and metrics != candidate_metrics:
+        parser.error("baseline and candidate use different measurement modes")
     if candidate is not None and baseline.keys() != candidate.keys():
         parser.error("baseline and candidate must cover the same scenarios")
 
-    fields = [name + (" ms" if name != "samples read" else "") for name, _, _ in METRICS]
+    fields = [name + (" ms" if column.endswith("_ms") else "") for name, column, _ in metrics]
     print("| Zoom steps | Gesture | Cache | Trials | " + " | ".join(fields) + " |")
     print("|" + "|".join("---" for _ in range(4 + len(fields))) + "|")
     for key in sorted(baseline, key=lambda k: (int(k[2]), k[0], k[1])):

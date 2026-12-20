@@ -4,6 +4,13 @@ set -euo pipefail
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 ref=$(git -C "$repo" rev-parse --verify "${1:-HEAD}^{commit}")
 repetitions=${2:-12}
+mode=()
+if (( $# == 3 )) && [[ $3 == --fast-drag ]]; then
+    mode=("$3")
+elif (( $# > 2 )); then
+    printf 'Usage: %s [ref] [repetitions] [--fast-drag]\n' "$0" >&2
+    exit 2
+fi
 scratch=$(mktemp -d)
 tag="iqscope-waveform-measure:$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -d '.')"
 cleanup() {
@@ -43,4 +50,4 @@ docker build --pull=false --platform linux/amd64 --tag "$tag" "$scratch" >&2
 printf 'Measured source revision: %s\n' "$ref" >&2
 docker run --rm --pull=never --network=none --user "$(id -u):$(id -g)" \
     -e HOME=/tmp -e QT_QPA_PLATFORM=offscreen -e QT_SCALE_FACTOR=1 -e LC_ALL=C \
-    "$tag" /work/waveform_response "$repetitions"
+    "$tag" /work/waveform_response "$repetitions" "${mode[@]}"
