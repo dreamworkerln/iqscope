@@ -17,15 +17,13 @@
    [WF-08](docs/development/PLAYBOOK.md#wf-08-validate-and-close) и
    [EVIDENCE_POLICY](docs/development/EVIDENCE_POLICY.md), включая диагностику
    отсутствующего локального mapping.
-3. Для нового компонента или функциональности, затрагивающей архитектуру,
+3. Для нового компонента или архитектурного изменения, включая прототип,
    применять [Architecture change request](docs/development/WORKFLOW.md#architecture-change-request).
-   Сначала сверить [SYSTEM_MAP](docs/architecture/SYSTEM_MAP.md), карточки, контракты,
-   ADR и фактический код по [WF-03](docs/development/PLAYBOOK.md#wf-03-architecture-discovery).
-   Подготовить документ по [WF-04](docs/development/PLAYBOOK.md#wf-04-design-system)
-   и согласовать решение до реализации. Это правило применяется и к прототипам.
-   Новый механизм зарегистрировать L1–L3 до кода по
+   Сверить [SYSTEM_MAP](docs/architecture/SYSTEM_MAP.md), карточки, контракты,
+   ADR и код по [WF-03](docs/development/PLAYBOOK.md#wf-03-architecture-discovery).
+   Согласовать дизайн по [WF-04](docs/development/PLAYBOOK.md#wf-04-design-system)
+   до реализации. Новый механизм зарегистрировать L1–L3 до кода по
    [DOCUMENTATION](docs/development/DOCUMENTATION.md).
-   Локальная правка в рамках действующего контракта проходит обычный маршрут.
 4. Для ИАР — [REVIEWER](docs/development/REVIEWER.md) и
    [review policy](docs/development/REVIEW_MANAGEMENT_POLICY.md).
    Архитектурная ревизия — [WF-21](docs/development/PLAYBOOK.md#wf-21-architecture-and-documentation-audit).
