@@ -79,6 +79,10 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 [TODO_019 — I/Q Waveform](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md)
 добавляет третью вкладку с I/Q осциллограммой и своим временным видом.
 
+[Базовый замер Waveform на 192 кГц](docs/history/WAVEFORM_RESPONSE_BASELINE.md)
+фиксирует отклик зума и сдвига для восстановленной версии `47e1970`.
+Измеритель запускается отдельно от приложения.
+
 ## Next Action
 
 Обсудить [TODO_020 — общий кэш и планировщик Waveform](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md).
