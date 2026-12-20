@@ -1,4 +1,5 @@
 #include "WaveformTiles.hpp"
+#include "StftTilePipeline.hpp"
 
 #include "iqscope/io/IqSynthesizer.hpp"
 
@@ -46,7 +47,8 @@ template <class Predicate> bool waitFor(WaveformTiles& tiles, Predicate ready) {
 }
 
 TEST(WaveformTiles, ReusesPreparedTilesForOverlappingPan) {
-    WaveformTiles tiles;
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
     auto source = std::make_shared<CountingSource>();
     tiles.setSource(source, source->snapshot().available);
     tiles.setViewport({{1024}, {2048}}, 1024);
@@ -56,8 +58,8 @@ TEST(WaveformTiles, ReusesPreparedTilesForOverlappingPan) {
 
     tiles.setViewport({{1152}, {2176}}, 1024);
     EXPECT_TRUE(tiles.ready()); // The newly visible tile was prefetched.
-    ASSERT_FALSE(tiles.points().empty());
-    EXPECT_EQ(tiles.points().front().first.value, 1152U);
+    ASSERT_FALSE(tiles.leases().empty());
+    EXPECT_EQ(tiles.leases().front()->front().first.value, 1152U);
     EXPECT_EQ(source->reads.load(), reads);
 
     tiles.setViewport({{1024}, {2048}}, 1024);
@@ -69,7 +71,8 @@ TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {
     if (QThread::idealThreadCount() < 2) {
         GTEST_SKIP() << "Requires at least two available threads";
     }
-    WaveformTiles tiles;
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
     auto source = std::make_shared<CountingSource>();
     source->gate = true;
     tiles.setSource(source, source->snapshot().available);
@@ -78,6 +81,47 @@ TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {
     source->gate = false;
     EXPECT_TRUE(concurrent);
     EXPECT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+}
+
+TEST(WaveformTiles, SourceReplacementRetiresLeasedPayloadAndReadsTheNewBinding) {
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
+    auto first = std::make_shared<CountingSource>();
+    tiles.setSource(first, first->snapshot().available);
+    const io::SampleRange view{{1024}, {1152}};
+    tiles.setViewport(view, 128);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
+    auto retained = tiles.leases().front();
+    EXPECT_GT(compute->waveformCache->snapshot().pinnedBytes, 0U);
+
+    auto second = std::make_shared<CountingSource>();
+    tiles.setSource(second, second->snapshot().available);
+    EXPECT_EQ(compute->waveformCache->snapshot().activeEntries, 0U);
+    EXPECT_GT(compute->waveformCache->snapshot().retiredBytes, 0U);
+    EXPECT_EQ(retained->front().first, view.first);
+    retained = {};
+    EXPECT_EQ(compute->waveformCache->snapshot().retiredBytes, 0U);
+
+    tiles.setViewport(view, 128);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    EXPECT_GT(second->reads.load(), 0);
+    tiles.beginShutdown();
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.shutdownComplete(); }));
+    EXPECT_EQ(compute->waveformCache->snapshot().activeBytes, 0U);
+}
+
+TEST(WaveformTiles, BorrowedStftPipelineDoesNotStopViewerScheduler) {
+    auto compute = std::make_shared<ViewerCompute>();
+    {
+        StftTilePipeline pipeline(compute->stftCache, compute->scheduler, compute->limits);
+        EXPECT_EQ(&pipeline.scheduler(), compute->scheduler.get());
+    }
+    WaveformTiles tiles(compute);
+    auto source = std::make_shared<CountingSource>();
+    tiles.setSource(source, source->snapshot().available);
+    tiles.setViewport({{1024}, {1152}}, 128);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    EXPECT_GT(compute->waveformCache->snapshot().activeBytes, 0U);
 }
 
 } // namespace

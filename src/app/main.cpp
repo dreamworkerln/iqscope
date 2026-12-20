@@ -9,6 +9,7 @@
 #include "QtLogBridge.hpp"
 #include "SpectrogramPrototype.hpp"
 #include "SystemInfoDialog.hpp"
+#include "ViewerCompute.hpp"
 #include "WaveformPrototype.hpp"
 
 #include <QAction>
@@ -41,11 +42,14 @@ namespace {
 
 // Keep the event loop alive until each current producer has stopped and its pool has drained.
 class MainWindow final : public QMainWindow {
+    const std::shared_ptr<iqscope::app::ViewerCompute> compute_ =
+        std::make_shared<iqscope::app::ViewerCompute>();
+
   public:
     MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
-        : spectrogram(new iqscope::app::SpectrogramPrototype(this)),
+        : spectrogram(new iqscope::app::SpectrogramPrototype(this, compute_)),
           fullSpan(new iqscope::app::FullSpanPrototype(this)),
-          waveform(new iqscope::app::WaveformPrototype(this)),
+          waveform(new iqscope::app::WaveformPrototype(this, compute_)),
           monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics, *spectrogram)),
           benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
         auto* workspace = new QWidget(this);
@@ -99,11 +103,12 @@ class MainWindow final : public QMainWindow {
             spectrogram->beginShutdown();
             fullSpan->beginShutdown();
             waveform->beginShutdown();
+            compute_->beginShutdown();
         }
         const bool benchmarkStopped = benchmark->shutdownComplete();
         const bool monitorStopped = monitor->shutdownComplete();
         const auto elapsed = shutdownElapsed_.elapsed();
-        const bool viewerStopped = spectrogram->shutdownComplete();
+        const bool viewerStopped = spectrogram->shutdownComplete() && compute_->shutdownComplete();
         const bool fullSpanStopped = fullSpan->shutdownComplete();
         const bool waveformStopped = waveform->shutdownComplete();
         if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped && waveformStopped) {
@@ -121,7 +126,7 @@ class MainWindow final : public QMainWindow {
         }
         QStringList pending;
         if (!viewerStopped) {
-            pending << QStringLiteral("spectrogram");
+            pending << QStringLiteral("Viewer compute");
         }
         if (!fullSpanStopped) {
             pending << QStringLiteral("Full Span");

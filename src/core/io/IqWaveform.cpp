@@ -24,6 +24,10 @@ void addSample(WaveformExtrema& extrema, float value) {
 
 } // namespace
 
+std::size_t waveformWorkspaceBytes(SampleRange range) noexcept {
+    return std::min(blockSamples, range.count()) * cf32LeSampleBytes;
+}
+
 WaveformReadResult readWaveform(const IIqDataSource& source, SampleRange range, std::size_t maxPoints,
                                 std::stop_token stop) {
     if (stop.stop_requested()) {

@@ -24,7 +24,7 @@
 | stft-prefetch-lod | StftPrefetch, StftLodEngine, Exact Aggregate, Sparse Preview | Qt application / интерес viewport, Qt-free core / агрегация | Partial | [Обзор](systems/STFT_PREFETCH_LOD.md#l2-stft-prefetch-lod) |
 | fft-context-pool | FftContextPool, workspace | Qt-free FFT / контексты | Implemented | [Обзор](systems/PLANNED.md#l2-fft-context-pool) |
 | application-shutdown | shutdown, drain, main window close | Qt application / завершение фоновой работы | Partial | [Обзор](systems/APPLICATION_SHUTDOWN.md#l2-application-shutdown) |
-| viewer-presentation | Viewer, spectrogram, waveform, viewport, measurements | Qt Viewer / представление; границы конкретных компонентов уточняются | Partial | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
+| viewer-presentation | Viewer, spectrogram, waveform, viewport, measurements | Qt Viewer / представление; владелец общих вычислительных ресурсов прототипов | Partial | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
 | roi-workflow | ROI collection, IqSourceView, time crop, DSP export | ROI-1–4 / границы коллекций, views и материализации | Planned | [Обзор](systems/PLANNED.md#l2-roi-workflow) |
 | sdr-live | SDR backends, live source, air history | SDR / получение и история живого сигнала | Planned | [Обзор](systems/PLANNED.md#l2-sdr-live) |
 | recording | Recording, raw formats, recovery | Прикладная запись / recovery | Planned | [Обзор](systems/PLANNED.md#l2-recording) |

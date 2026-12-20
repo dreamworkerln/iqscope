@@ -6,8 +6,8 @@
 {
   "id": "TODO_020",
   "title": "I/Q Waveform: TypedCache и общие ресурсы Viewer",
-  "design": "DRAFT",
-  "execution": "OPEN",
+  "design": "ACCEPTED",
+  "execution": "IN_PROGRESS",
   "verification": "NOT_RUN",
   "created": "2026-12-20",
   "updated": "2026-12-20",
@@ -21,7 +21,8 @@
       {"id": "inflight-registry", "action": "AFFECTED"},
       {"id": "application-shutdown", "action": "AFFECTED"}
     ],
-    "result": "NOT_RUN"
+    "result": "NOT_RUN",
+    "assessment": "#architecture-coverage"
   },
   "related_adrs": [
     {
@@ -44,7 +45,7 @@
 
 ## Scope
 
-Черновик для обсуждения. [ADR-018](../../docs/adr/ADR-018-waveform-lod.md)
+Объём реализации согласован владельцем 2026-12-20. [ADR-018](../../docs/adr/ADR-018-waveform-lod.md)
 задаёт ограниченный кэш агрегатов осциллограммы. Общие владение ресурсами,
 LRU и приоритеты закреплены в [Cache/Scheduler](../../docs/architecture/contracts/CACHE_SCHEDULER.md),
 вопросы 1, 2, 4, 5, 7 и 8, и [ADR-019](../../docs/adr/ADR-019-scheduler.md).
@@ -117,7 +118,18 @@ LRU и приоритеты закреплены в [Cache/Scheduler](../../docs
   вариант, поскольку он позволяет перенести хранение и допуск в
   существующие механизмы и сохранить разделение типов данных.
 
-## Вопросы для обсуждения
+## Решения для инкремента
+
+- Общий бюджет 64 МиБ, предел STFT 32 МиБ, предел Waveform 2 МиБ. При допуске
+  видимой задачи освобождаются незакреплённые тайлы Waveform, затем STFT,
+  в каждом кэше по LRU. P2 не вытесняет записи ради публикации.
+- Геометрия Waveform сохраняет 128 агрегатов на тайл и по одному соседу
+  с каждой стороны. Общий Scheduler использует до четырёх воркеров.
+- STFT сохраняет свой реестр подписок. У единственного Waveform-прототипа
+  интерес по физическому ключу хранится в его ограниченном списке работ.
+  Многопотребительский реестр для Waveform нужен при добавлении второго вида.
+
+## Вопросы исходного черновика
 
 - Как освобождать память между спектральным и волновым кэшами при
   конкуренции. Предлагается локальный лимит в байтах для Waveform внутри
@@ -154,5 +166,17 @@ LRU и приоритеты закреплены в [Cache/Scheduler](../../docs
 
 ## Progress
 
-Открыт черновик для согласования. Реализация и проверка не начаты.
+Пользователь разрешил реализацию, quick CI и сравнительные замеры GUI.
 Контракты и действующие ADR сохраняют текущий статус.
+
+## Architecture Coverage
+
+Сессия [Viewer](../../docs/architecture/systems/PLANNED.md#l2-viewer-presentation)
+владеет [ViewerCompute](../../src/app/ViewerCompute.cpp). Геометрия и актуальные
+lease остаются в [WaveformTiles](../../src/app/WaveformTiles.cpp).
+[TypedCache, ResourceBudget и TaskScheduler](../../docs/architecture/contracts/CACHE_SCHEDULER.md)
+переиспользуются с разделением типов результата. [STFT registry](../../src/app/StftTilePipeline.cpp)
+отменяет свои подписки, а [Главное окно](../../src/app/main.cpp) завершает
+общие вычисления по [порядку закрытия](../../docs/architecture/systems/APPLICATION_SHUTDOWN.md).
+[Тесты Waveform](../../tests/unit/app/WaveformTilesTest.cpp) проверяют повторное
+использование, параллельное чтение и lifetime.

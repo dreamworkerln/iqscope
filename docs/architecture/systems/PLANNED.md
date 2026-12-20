@@ -285,6 +285,8 @@ GUI-событий добавляются вместе с потребителя
 ### Owner and boundaries
 
 Отображение и экранные преобразования отделены от физических координат и DSP.
+Сессия Viewer владеет общими ResourceBudget и TaskScheduler для Spectrogram
+и I/Q Waveform. У каждого результата свой типизированный кэш.
 
 ### Interfaces
 
@@ -461,6 +463,10 @@ GUI-событий добавляются вместе с потребителя
 | ADR | [Фазовый анализ](../../adr/ADR-051-phase.md) |
 
 ## L3 viewer-presentation
+
+[TODO_020](../../../todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) задаёт
+ключи тайлов I/Q min/max, P1 для видимых тайлов, P2 для соседей и порядок
+освобождения вычислительных ресурсов. Видимые тайлы удерживаются CacheLease.
 
 Действующие ADR: [навигация](../../adr/ADR-009-navigation.md),
 [views и измерения](../../adr/ADR-010-views-measurements.md),

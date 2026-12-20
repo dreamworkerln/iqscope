@@ -21,7 +21,7 @@ trap cleanup EXIT
 
 git -C "$repo" archive "$ref" -- include src ci/Dockerfile.ubuntu-22.04-release | tar -x -C "$scratch"
 cp -- "$repo/tools/perf/waveform_response.cpp" "$scratch/"
-# Reuse the release image's toolchain and Qt. The probe links only waveform and IQ code.
+# Reuse the release image's toolchain and Qt for both archived Viewer implementations.
 sed '/^WORKDIR /,$d' "$scratch/ci/Dockerfile.ubuntu-22.04-release" > "$scratch/Dockerfile"
 cat > "$scratch/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.24)
@@ -36,6 +36,18 @@ set_source_files_properties(src/core/io/IqWaveform.cpp PROPERTIES
 target_compile_features(waveform_response PRIVATE cxx_std_20)
 target_include_directories(waveform_response PRIVATE include src/app)
 target_link_libraries(waveform_response PRIVATE Qt6::Widgets)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/ViewerCompute.cpp")
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(FFTW3F REQUIRED IMPORTED_TARGET fftw3f)
+    target_sources(waveform_response PRIVATE
+        src/app/ViewerCompute.cpp src/app/TaskScheduler.cpp
+        src/core/resources/ResourceBudget.cpp
+        src/core/fft/FftContext.cpp src/core/fft/FftContextPool.cpp
+        src/core/fft/StftTile.cpp src/core/fft/StftLod.cpp src/core/fft/StftEngine.cpp
+        src/core/fft/StftGrid.cpp src/core/fft/FrequencyGrid.cpp src/core/fft/Window.cpp src/core/fft/Spectrum.cpp)
+    target_compile_definitions(waveform_response PRIVATE IQSCOPE_SHARED_VIEWER)
+    target_link_libraries(waveform_response PRIVATE PkgConfig::FFTW3F)
+endif()
 CMAKE
 cat >> "$scratch/Dockerfile" <<'DOCKER'
 WORKDIR /probe

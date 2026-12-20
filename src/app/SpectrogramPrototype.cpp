@@ -1,4 +1,5 @@
 #include "SpectrogramPrototype.hpp"
+#include "ViewerCompute.hpp"
 
 #include "PrototypeSignal.hpp"
 
@@ -35,9 +36,13 @@ constexpr auto priority = TaskPriority::Visible;
 constexpr std::uint64_t group = 1;
 
 struct Runtime {
-    resources::ResourceBudget budget{64U * 1024U * 1024U};
-    StftTilePipeline pipeline{budget, SchedulerLimits{.workers = 2}, 32U * 1024U * 1024U};
-    StftPrefetch prefetch{pipeline, budget};
+    explicit Runtime(std::shared_ptr<ViewerCompute> owner)
+        : compute(std::move(owner)), pipeline(compute->stftCache, compute->scheduler, compute->limits),
+          prefetch(pipeline, compute->budget) {}
+
+    std::shared_ptr<ViewerCompute> compute;
+    StftTilePipeline pipeline;
+    StftPrefetch prefetch;
     StftConsumer consumer;
 };
 
@@ -92,7 +97,8 @@ QList<QRgb> colorTable(int floorDb, bool grayscale) {
 
 class SpectrogramCanvas final : public QWidget {
   public:
-    explicit SpectrogramCanvas(QWidget* parent) : QWidget(parent) {
+    SpectrogramCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
+        : QWidget(parent), runtime_(std::make_unique<Runtime>(std::move(compute))) {
         setMinimumSize(320, 220);
         setObjectName(QStringLiteral("spectrogramPlot"));
         timer_.setInterval(25);
@@ -161,9 +167,13 @@ class SpectrogramCanvas final : public QWidget {
         timer_.stop();
         tiles_.clear();
         runtime_->prefetch.clear();
-        // Pipeline teardown joins its coordinator and workers. Keep those waits off the GUI thread.
-        drain_ =
-            std::async(std::launch::async, [runtime = std::move(runtime_)]() mutable { runtime.reset(); });
+        const auto source = std::move(source_);
+        drain_ = std::async(std::launch::async, [runtime = std::move(runtime_), source]() mutable {
+            if (source) {
+                runtime->pipeline.removeSource(source->snapshot().id);
+            }
+            runtime.reset();
+        });
         setEnabled(false);
     }
 
@@ -476,7 +486,7 @@ class SpectrogramCanvas final : public QWidget {
         }
     }
 
-    std::unique_ptr<Runtime> runtime_ = std::make_unique<Runtime>();
+    std::unique_ptr<Runtime> runtime_;
     std::future<void> drain_;
     std::shared_ptr<const io::IIqDataSource> source_;
     std::vector<Tile> tiles_;
@@ -495,8 +505,8 @@ class SpectrogramCanvas final : public QWidget {
     bool dirty_ = true;
 };
 
-SpectrogramPrototype::SpectrogramPrototype(QWidget* parent)
-    : QWidget(parent), canvas_(new SpectrogramCanvas(this)) {
+SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
+    : QWidget(parent), canvas_(new SpectrogramCanvas(this, std::move(compute))) {
     auto* layout = new QVBoxLayout(this);
     auto* controls = new QHBoxLayout;
     layout->addLayout(controls);

@@ -6,11 +6,12 @@
 
 namespace iqscope::app {
 
+class ViewerCompute;
 class WaveformCanvas;
 
 class WaveformPrototype final : public QWidget {
   public:
-    explicit WaveformPrototype(QWidget* parent);
+    WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
     void setSource(std::shared_ptr<const io::IIqDataSource> source);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();

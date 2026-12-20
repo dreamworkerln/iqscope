@@ -85,8 +85,8 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 
 ## Next Action
 
-Обсудить [TODO_020 — общий кэш и планировщик Waveform](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md).
-Дизайн открыт. Реализация начинается после согласования и разрешения.
+Выполнить [TODO_020 — общий кэш и планировщик Waveform](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md)
+на ветке `dev_fix_rendering`, затем quick CI и сравнительный замер GUI.
 
 Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов
 рассматриваются отдельно по [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).

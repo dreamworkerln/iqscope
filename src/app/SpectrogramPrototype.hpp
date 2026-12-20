@@ -6,11 +6,12 @@
 
 namespace iqscope::app {
 
+class ViewerCompute;
 class SpectrogramCanvas;
 
 class SpectrogramPrototype final : public QWidget {
   public:
-    explicit SpectrogramPrototype(QWidget* parent);
+    SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
     void setSource(std::shared_ptr<const io::IIqDataSource> source);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();

@@ -1,7 +1,5 @@
 #include "WaveformTiles.hpp"
 
-#include <QThread>
-#include <algorithm>
 #include <bit>
 #include <limits>
 
@@ -9,33 +7,67 @@ namespace iqscope::app {
 namespace {
 
 constexpr std::uint64_t pointsPerTile = 128;
-constexpr std::size_t maxCacheTiles = 192;
+constexpr std::size_t maxOutstanding = 32;
 constexpr auto maxBucket = std::bit_floor(std::numeric_limits<std::uint64_t>::max() / pointsPerTile);
+
+TaskPriority priority(bool visible) { return visible ? TaskPriority::Visible : TaskPriority::Prefetch; }
 
 } // namespace
 
-WaveformTiles::WaveformTiles() { pool_.setMaxThreadCount(std::clamp(QThread::idealThreadCount(), 1, 4)); }
+WaveformTiles::WaveformTiles(std::shared_ptr<ViewerCompute> compute) : compute_(std::move(compute)) {}
 
-WaveformTiles::~WaveformTiles() {
-    beginShutdown();
-    pool_.waitForDone();
+WaveformTiles::~WaveformTiles() { beginShutdown(); }
+
+void WaveformTiles::cancel(Job& job) {
+    if (!job.cancelled) {
+        job.cancelled = true;
+        (void)compute_->scheduler->cancel(job.id);
+    }
+}
+
+void WaveformTiles::releaseSource() {
+    for (auto& job : jobs_) {
+        cancel(job);
+    }
+    display_.clear();
+    if (revision_) {
+        {
+            const std::scoped_lock lock(revision_->mutex);
+            revision_->retired = true;
+        }
+        compute_->waveformCache->invalidateIf(
+            [number = revision_->number](const auto& key) { return key.sourceRevision == number; });
+        compute_->scheduler->notifyResourcesChanged();
+        revision_.reset();
+    }
+    unavailable_.clear();
+    attemptedPrefetch_.clear();
+    source_.reset();
 }
 
 void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, io::SampleRange bounds) {
-    for (auto& job : jobs_) {
-        job.stop.request_stop();
+    if (closing_) {
+        return;
     }
+    releaseSource();
     source_ = std::move(source);
+    if (source_) {
+        revision_ = std::make_shared<Revision>(compute_->nextWaveformRevision());
+        segments_ = source_->snapshot().segments;
+    } else {
+        segments_.clear();
+    }
     bounds_ = bounds;
-    cache_.clear();
-    display_.clear();
     view_ = {};
     dirty_ = false;
     ready_ = false;
     failed_ = false;
+    retryVisible_ = false;
 }
 
 void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
+    visible.first.value = std::max(visible.first.value, bounds_.first.value);
+    visible.end.value = std::min(visible.end.value, bounds_.end.value);
     if (!source_ || visible.count() == 0 || columns == 0) {
         return;
     }
@@ -47,132 +79,168 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
         return;
     }
     view_ = selection;
+    const auto before = view_.first == 0 ? 0 : view_.first - 1;
     for (auto& job : jobs_) {
-        if (!keepJob(job)) {
-            job.stop.request_stop();
+        if (job.key.sourceRevision != revision_->number || job.key.span != view_.span ||
+            job.key.index < before || job.key.index > view_.end) {
+            cancel(job);
+        } else if (!job.cancelled) {
+            const auto visibleNow = wanted(job.key);
+            if (job.visible->exchange(visibleNow) != visibleNow) {
+                compute_->scheduler->reprioritize(job.id, priority(visibleNow), revision_->number,
+                                                  ++job.priorityVersion);
+            }
         }
     }
+    unavailable_.clear();
+    attemptedPrefetch_.clear();
     updateDisplay();
+    compute_->scheduler->notifyResourcesChanged();
 }
 
-bool WaveformTiles::wanted(Key key) const {
-    return key.span == view_.span && key.index >= view_.first && key.index < view_.end;
+io::SampleRange WaveformTiles::tileRange(std::uint64_t index) const {
+    const auto start = bounds_.first.value + index * view_.span;
+    const auto length = std::min(view_.span, bounds_.end.value - start);
+    return {{start}, {start + length}};
 }
 
-bool WaveformTiles::keepJob(const Job& job) const {
-    if (job.source != source_ || job.key.span != view_.span) {
-        return false;
-    }
-    const auto index = job.key.index;
-    const auto before = view_.first == 0 ? 0 : view_.first - 1;
-    return index >= before && index <= view_.end;
+WaveformTileKey WaveformTiles::tileKey(std::uint64_t index) const {
+    const auto range = tileRange(index);
+    const auto segment = std::ranges::find_if(segments_, [&](const auto& item) {
+        return item.range.first.value <= range.first.value && range.end.value <= item.range.end.value;
+    });
+    return {revision_->number, segment == segments_.end() ? io::SegmentId{} : segment->id,
+            segment == segments_.end() ? io::SampleFormat::Cf32Le : segment->metadata.format, view_.span,
+            index};
+}
+
+bool WaveformTiles::wanted(const WaveformTileKey& key) const {
+    return revision_ && key.sourceRevision == revision_->number && key.span == view_.span &&
+           key.index >= view_.first && key.index < view_.end;
 }
 
 bool WaveformTiles::advance() {
-    const auto finished = [](const Job& job) {
-        return job.result.wait_for(std::chrono::seconds::zero()) == std::future_status::ready;
-    };
     std::erase_if(jobs_, [&](Job& job) {
-        if (!finished(job)) {
+        if (job.result.wait_for(std::chrono::seconds::zero()) != std::future_status::ready) {
             return false;
         }
         collect(job);
         return true;
     });
 
+    const bool redraw = dirty_;
+    if (redraw) {
+        updateDisplay();
+    }
+    retryVisible_ = false;
     if (!closing_ && view_.span != 0) {
-        // The visible tiles get the available slots before neighboring tiles.
-        for (auto index = view_.first; index < view_.end; ++index) {
-            submit({view_.span, index});
+        if (!ready_) {
+            for (auto index = view_.first; index < view_.end; ++index) {
+                submit(index, true);
+            }
         }
-        if (view_.first > 0) {
-            submit({view_.span, view_.first - 1});
-        }
-        if (view_.end <= (bounds_.count() - 1) / view_.span) {
-            submit({view_.span, view_.end});
+        if (!retryVisible_) {
+            if (view_.first > 0) {
+                submit(view_.first - 1, false);
+            }
+            if (view_.end <= (bounds_.count() - 1) / view_.span) {
+                submit(view_.end, false);
+            }
         }
     }
-
-    if (!dirty_) {
-        return false;
-    }
-    updateDisplay();
-    return true;
+    return redraw;
 }
 
-void WaveformTiles::submit(Key key) {
-    if (jobs_.size() >= static_cast<std::size_t>(pool_.maxThreadCount()) || cache_.contains(key) ||
-        std::ranges::any_of(jobs_, [&](const Job& job) { return job.key == key && job.source == source_; })) {
+void WaveformTiles::submit(std::uint64_t index, bool visible) {
+    const auto key = tileKey(index);
+    if ((visible ? unavailable_.contains(index) : attemptedPrefetch_.contains(index)) ||
+        compute_->waveformCache->contains(key, [](const auto&) { return true; }) ||
+        std::ranges::any_of(jobs_, [&](const auto& job) { return job.key == key; })) {
         return;
     }
-    const auto start = bounds_.first.value + key.index * key.span;
-    const auto length = std::min(key.span, bounds_.end.value - start);
-    const io::SampleRange range{{start}, {start + length}};
-    Job job{key, source_, {}, {}};
-    auto task = std::make_shared<std::packaged_task<io::WaveformReadResult()>>(
-        [source = source_, range, stop = job.stop.get_token()] {
-            return io::readWaveform(*source, range, pointsPerTile, stop);
-        });
-    job.result = task->get_future();
-    jobs_.push_back(std::move(job));
-    pool_.start([task = std::move(task)] { (*task)(); });
+    if (jobs_.size() >= maxOutstanding) {
+        retryVisible_ = retryVisible_ || visible;
+        return;
+    }
+    if (!visible) {
+        attemptedPrefetch_.insert(index);
+    }
+    const auto range = tileRange(index);
+    auto interest = std::make_shared<std::atomic<bool>>(visible);
+    auto work = [source = source_, range, key, cache = compute_->waveformCache, revision = revision_,
+                 interest](TaskResources& resources, std::stop_token stop) {
+        auto result = io::readWaveform(*source, range, pointsPerTile, stop);
+        auto* points = std::get_if<WaveformTile>(&result);
+        if (!points || stop.stop_requested()) {
+            return stop.stop_requested() ? TaskOutcome::Cancelled : TaskOutcome::Failed;
+        }
+        cache::CachePayload<WaveformTile> payload(std::move(resources.result),
+                                                  std::make_unique<WaveformTile>(std::move(*points)));
+        const std::scoped_lock lock(revision->mutex);
+        if (revision->retired || stop.stop_requested()) {
+            return TaskOutcome::Cancelled;
+        }
+        switch (cache->publish(key, payload, interest->load())) {
+        case cache::CachePublishResult::Published:
+        case cache::CachePublishResult::Duplicate:
+            return TaskOutcome::Completed;
+        case cache::CachePublishResult::Deferred:
+            return TaskOutcome::Deferred;
+        default:
+            return TaskOutcome::Failed;
+        }
+    };
+    const auto resultBytes =
+        sizeof(WaveformTile) + std::min(pointsPerTile, range.count()) * sizeof(io::WaveformPoint);
+    auto submission = compute_->scheduler->submit({priority(visible), revision_->number, resultBytes,
+                                                   io::waveformWorkspaceBytes(range), 0, std::move(work),
+                                                   resources::MemoryAccuracy::Estimated});
+    if (submission.status == TaskSubmitStatus::Accepted) {
+        jobs_.push_back({key, submission.id, std::move(interest), 0, std::move(submission.completion)});
+    } else if (visible && submission.status != TaskSubmitStatus::Closed) {
+        retryVisible_ = true;
+    }
 }
 
 void WaveformTiles::collect(Job& job) {
-    if (closing_ || job.source != source_ || job.stop.stop_requested()) {
+    if (closing_ || job.cancelled || !wanted(job.key)) {
         return;
     }
-    Entry entry{{}, ++clock_};
-    try {
-        auto result = job.result.get();
-        if (auto* points = std::get_if<std::vector<io::WaveformPoint>>(&result)) {
-            entry.points = std::move(*points);
-        }
-    } catch (const std::exception&) {
-        // An empty tile is reported as unavailable by the panel.
+    const auto result = job.result.get();
+    if (result == TaskOutcome::Failed || result == TaskOutcome::Impossible) {
+        unavailable_.insert(job.key.index);
     }
-    cache_.insert_or_assign(job.key, std::move(entry));
-    dirty_ = dirty_ || wanted(job.key);
-    if (cache_.size() > maxCacheTiles) {
-        auto oldest = cache_.end();
-        for (auto it = cache_.begin(); it != cache_.end(); ++it) {
-            if (!wanted(it->first) &&
-                (oldest == cache_.end() || it->second.lastUse < oldest->second.lastUse)) {
-                oldest = it;
-            }
-        }
-        if (oldest != cache_.end()) {
-            cache_.erase(oldest);
-        }
-    }
+    dirty_ = dirty_ || result == TaskOutcome::Completed || unavailable_.contains(job.key.index);
 }
 
 void WaveformTiles::updateDisplay() {
-    display_.clear();
+    std::vector<WaveformLease> next;
+    next.reserve(view_.end - view_.first);
     ready_ = view_.span != 0;
-    failed_ = false;
+    failed_ = !unavailable_.empty();
     for (auto index = view_.first; index < view_.end; ++index) {
-        const auto tile = cache_.find({view_.span, index});
-        if (tile == cache_.end()) {
+        auto lease = compute_->waveformCache->acquire(tileKey(index));
+        if (!lease) {
             ready_ = false;
-            continue;
+        } else {
+            next.push_back(std::move(lease));
         }
-        tile->second.lastUse = ++clock_;
-        const auto& points = tile->second.points;
-        failed_ = failed_ || points.empty();
-        display_.insert(display_.end(), points.begin(), points.end());
     }
-    ready_ = ready_ && !failed_;
+    display_.swap(next);
     dirty_ = false;
 }
 
 void WaveformTiles::beginShutdown() {
-    closing_ = true;
-    for (auto& job : jobs_) {
-        job.stop.request_stop();
+    if (!closing_) {
+        closing_ = true;
+        releaseSource();
+        retryVisible_ = false;
     }
 }
 
-bool WaveformTiles::shutdownComplete() { return pool_.waitForDone(0); }
+bool WaveformTiles::shutdownComplete() {
+    (void)advance();
+    return jobs_.empty();
+}
 
 } // namespace iqscope::app

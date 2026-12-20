@@ -20,6 +20,8 @@ struct WaveformPoint {
 
 using WaveformReadResult = std::variant<std::vector<WaveformPoint>, ReadError>;
 
+[[nodiscard]] std::size_t waveformWorkspaceBytes(SampleRange range) noexcept;
+
 // Each point covers a consecutive interval of actual samples. One point per
 // sample at high zoom; otherwise preserve extrema independently for I and Q.
 // Keep one read block in memory. An unavailable interval fails the request.

@@ -80,6 +80,8 @@ class StftTilePipeline {
                               SchedulerLimits limits = defaultSchedulerLimits(),
                               std::size_t cacheBytes = resources::defaultCpuCacheBytes,
                               std::size_t subscriptionLimit = 4096);
+    StftTilePipeline(std::shared_ptr<fft::StftTileCache> cache, std::shared_ptr<TaskScheduler> scheduler,
+                     SchedulerLimits limits, std::size_t subscriptionLimit = 4096);
     ~StftTilePipeline();
     StftTilePipeline(const StftTilePipeline&) = delete;
     StftTilePipeline& operator=(const StftTilePipeline&) = delete;
@@ -101,6 +103,7 @@ class StftTilePipeline {
 
   private:
     std::shared_ptr<detail::StftInFlightState> state_;
+    bool ownsScheduler_ = true;
 };
 
 } // namespace iqscope::app

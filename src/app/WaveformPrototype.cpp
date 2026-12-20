@@ -27,7 +27,7 @@ constexpr std::uint64_t minVisibleSamples = 16;
 constexpr int maxColumns = 2048;
 
 void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
-                 std::span<const io::WaveformPoint> points, io::WaveformExtrema io::WaveformPoint::*channel,
+                 std::span<const WaveformLease> tiles, io::WaveformExtrema io::WaveformPoint::*channel,
                  QColor color) {
     const auto scale = area.width() / static_cast<double>(visible.count());
     const auto xAt = [&](double sample) {
@@ -45,35 +45,37 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
     QList<QLineF> extrema;
-    for (const auto& point : points) {
-        const auto bounds = point.*channel;
-        if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
-            point.first.value >= visible.end.value) {
-            connected = false;
-            continue;
-        }
-        const auto size = point.end.value - point.first.value;
-        const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
-        if (size > 1) {
-            connected = false;
-            if (bounds.minimum == bounds.maximum) {
-                dots.append(QPointF(x, yAt(bounds.minimum)));
-            } else {
-                extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
+    for (const auto& tile : tiles) {
+        for (const auto& point : *tile) {
+            const auto bounds = point.*channel;
+            if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
+                point.first.value >= visible.end.value) {
+                connected = false;
+                continue;
             }
-            continue;
+            const auto size = point.end.value - point.first.value;
+            const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
+            if (size > 1) {
+                connected = false;
+                if (bounds.minimum == bounds.maximum) {
+                    dots.append(QPointF(x, yAt(bounds.minimum)));
+                } else {
+                    extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
+                }
+                continue;
+            }
+            const QPointF value(x, yAt(bounds.minimum));
+            if (connected && previousEnd == point.first.value) {
+                line.lineTo(value);
+            } else {
+                line.moveTo(value);
+            }
+            if (scale >= 3.0) {
+                dots.append(value);
+            }
+            connected = true;
+            previousEnd = point.end.value;
         }
-        const QPointF value(x, yAt(bounds.minimum));
-        if (connected && previousEnd == point.first.value) {
-            line.lineTo(value);
-        } else {
-            line.moveTo(value);
-        }
-        if (scale >= 3.0) {
-            dots.append(value);
-        }
-        connected = true;
-        previousEnd = point.end.value;
     }
     painter.drawLines(extrema);
     painter.drawPoints(dots);
@@ -99,7 +101,8 @@ void drawLane(QPainter& painter, const QRect& lane, const QPalette& palette, con
 
 class WaveformCanvas final : public QWidget {
   public:
-    explicit WaveformCanvas(QWidget* parent) : QWidget(parent) {
+    WaveformCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
+        : QWidget(parent), tiles_(std::move(compute)) {
         setMinimumSize(320, 220);
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(QStringLiteral("I/Q waveform plot"));
@@ -222,7 +225,7 @@ class WaveformCanvas final : public QWidget {
         if (sampleRate_ > 0) {
             drawTimeAxis(painter, area);
         }
-        const auto points = tiles_.points();
+        const auto points = tiles_.leases();
         if (visible_.count() != 0 && !points.empty()) {
             drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240));
             drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78));
@@ -305,7 +308,8 @@ class WaveformCanvas final : public QWidget {
     bool closing_{};
 };
 
-WaveformPrototype::WaveformPrototype(QWidget* parent) : QWidget(parent), canvas_(new WaveformCanvas(this)) {
+WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
+    : QWidget(parent), canvas_(new WaveformCanvas(this, std::move(compute))) {
     auto* layout = new QVBoxLayout(this);
     auto* tools = new QHBoxLayout;
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);

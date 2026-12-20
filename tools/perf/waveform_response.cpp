@@ -1,5 +1,8 @@
 #include "PrototypeSignal.hpp"
 #include "WaveformPrototype.hpp"
+#ifdef IQSCOPE_SHARED_VIEWER
+#include "ViewerCompute.hpp"
+#endif
 #include "iqscope/io/IqWaveform.hpp"
 
 #include <QApplication>
@@ -245,7 +248,11 @@ struct Fixture {
         return target;
     }
 
+#ifdef IQSCOPE_SHARED_VIEWER
+    Waveform waveform{nullptr, std::make_shared<iqscope::app::ViewerCompute>()};
+#else
     Waveform waveform{nullptr};
+#endif
     std::shared_ptr<MeasuredSource> source;
     QWidget* plot{};
     QPushButton* zoomIn{};

@@ -133,9 +133,16 @@ struct AcceptedSubscription {
 struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
     StftInFlightState(resources::ResourceBudget& budget, SchedulerLimits limits, std::size_t cacheBytes,
                       std::size_t subscriptionLimit)
-        : cache(std::make_shared<fft::StftTileCache>(budget, cacheBytes)),
-          scheduler(std::make_shared<TaskScheduler>(
-              budget, limits, [cache = cache](std::size_t bytes) { return cache->evictBytes(bytes); })),
+        : StftInFlightState(std::make_shared<fft::StftTileCache>(budget, cacheBytes), {}, limits,
+                            subscriptionLimit) {
+        scheduler = std::make_shared<TaskScheduler>(
+            budget, limits, [cache = cache](std::size_t bytes) { return cache->evictBytes(bytes); });
+    }
+
+    StftInFlightState(std::shared_ptr<fft::StftTileCache> sharedCache,
+                      std::shared_ptr<TaskScheduler> sharedScheduler, SchedulerLimits limits,
+                      std::size_t subscriptionLimit)
+        : cache(std::move(sharedCache)), scheduler(std::move(sharedScheduler)),
           jobLimit(limits.totalWaiting +
                    std::min(static_cast<std::size_t>(limits.workers),
                             std::numeric_limits<std::size_t>::max() - limits.totalWaiting)) {
@@ -578,20 +585,27 @@ StftTilePipeline::StftTilePipeline(resources::ResourceBudget& budget, SchedulerL
                                    std::size_t cacheBytes, std::size_t subscriptionLimit)
     : state_(std::make_shared<detail::StftInFlightState>(budget, limits, cacheBytes, subscriptionLimit)) {}
 
+StftTilePipeline::StftTilePipeline(std::shared_ptr<fft::StftTileCache> cache,
+                                   std::shared_ptr<TaskScheduler> scheduler, SchedulerLimits limits,
+                                   std::size_t subscriptionLimit)
+    : state_(std::make_shared<detail::StftInFlightState>(std::move(cache), std::move(scheduler), limits,
+                                                         subscriptionLimit)),
+      ownsScheduler_(false) {}
+
 StftTilePipeline::~StftTilePipeline() {
+    std::vector<std::uint64_t> stopIds;
     {
         const std::scoped_lock lock(state_->mutex);
         state_->closed = true;
-        for (auto& [key, slot] : state_->flights) {
-            (void)key;
-            state_->cancelSubscribers(*slot.active);
-            if (slot.successor) {
-                state_->cancelSubscribers(*slot.successor);
-                slot.successor.reset();
-            }
+        state_->invalidateFlights([](const auto&) { return true; }, stopIds);
+    }
+    if (ownsScheduler_) {
+        state_->scheduler->shutdown();
+    } else {
+        for (const auto id : stopIds) {
+            (void)state_->scheduler->cancel(id);
         }
     }
-    state_->scheduler->shutdown();
 }
 
 bool StftTilePipeline::advanceRevision(const io::SourceId& source, std::uint64_t revision) {

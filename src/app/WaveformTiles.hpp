@@ -1,19 +1,16 @@
 #pragma once
 
-#include "iqscope/io/IqWaveform.hpp"
+#include "ViewerCompute.hpp"
 
-#include <QThreadPool>
-#include <compare>
-#include <future>
-#include <map>
+#include <set>
 #include <span>
 
 namespace iqscope::app {
 
-// GUI-owned cache and admission for the waveform. Jobs never access this object.
+// GUI-owned view and its interests. Workers only access sources and cache payloads.
 class WaveformTiles {
   public:
-    WaveformTiles();
+    explicit WaveformTiles(std::shared_ptr<ViewerCompute> compute);
     ~WaveformTiles();
 
     void setSource(std::shared_ptr<const io::IIqDataSource> source, io::SampleRange bounds);
@@ -24,16 +21,10 @@ class WaveformTiles {
 
     [[nodiscard]] bool ready() const noexcept { return ready_; }
     [[nodiscard]] bool failed() const noexcept { return failed_; }
-    [[nodiscard]] bool active() const noexcept { return !jobs_.empty(); }
-    [[nodiscard]] std::span<const io::WaveformPoint> points() const noexcept { return display_; }
+    [[nodiscard]] bool active() const noexcept { return retryVisible_ || !jobs_.empty(); }
+    [[nodiscard]] std::span<const WaveformLease> leases() const noexcept { return display_; }
 
   private:
-    struct Key {
-        std::uint64_t span;
-        std::uint64_t index;
-        auto operator<=>(const Key&) const = default;
-    };
-
     struct Selection {
         std::uint64_t span{};
         std::uint64_t first{};
@@ -41,37 +32,46 @@ class WaveformTiles {
         bool operator==(const Selection&) const = default;
     };
 
+    struct Revision {
+        explicit Revision(std::uint64_t revision) : number(revision) {}
+        const std::uint64_t number;
+        std::mutex mutex;
+        bool retired{};
+    };
+
     struct Job {
-        Key key;
-        std::shared_ptr<const io::IIqDataSource> source;
-        std::stop_source stop;
-        std::future<io::WaveformReadResult> result;
+        WaveformTileKey key;
+        std::uint64_t id;
+        std::shared_ptr<std::atomic<bool>> visible;
+        std::uint64_t priorityVersion{};
+        std::future<TaskOutcome> result;
+        bool cancelled{};
     };
 
-    struct Entry {
-        // Empty points indicate failure.
-        std::vector<io::WaveformPoint> points;
-        std::uint64_t lastUse;
-    };
-
-    [[nodiscard]] bool wanted(Key key) const;
-    [[nodiscard]] bool keepJob(const Job& job) const;
-    void submit(Key key);
+    [[nodiscard]] io::SampleRange tileRange(std::uint64_t index) const;
+    [[nodiscard]] WaveformTileKey tileKey(std::uint64_t index) const;
+    [[nodiscard]] bool wanted(const WaveformTileKey& key) const;
+    void cancel(Job& job);
+    void releaseSource();
+    void submit(std::uint64_t index, bool visible);
     void collect(Job& job);
     void updateDisplay();
 
+    std::shared_ptr<ViewerCompute> compute_;
     std::shared_ptr<const io::IIqDataSource> source_;
+    std::shared_ptr<Revision> revision_;
+    std::vector<io::SignalSegment> segments_;
     io::SampleRange bounds_{};
     Selection view_{};
-    QThreadPool pool_;
     std::vector<Job> jobs_;
-    std::map<Key, Entry> cache_;
-    std::vector<io::WaveformPoint> display_;
-    std::uint64_t clock_{};
+    std::vector<WaveformLease> display_;
+    std::set<std::uint64_t> unavailable_;
+    std::set<std::uint64_t> attemptedPrefetch_;
     bool dirty_{};
     bool ready_{};
     bool failed_{};
     bool closing_{};
+    bool retryVisible_{};
 };
 
 } // namespace iqscope::app
