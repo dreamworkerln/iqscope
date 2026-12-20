@@ -140,7 +140,7 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
     }
 
     StftInFlightState(std::shared_ptr<fft::StftTileCache> sharedCache,
-                      std::shared_ptr<TaskScheduler> sharedScheduler, SchedulerLimits limits,
+                      std::shared_ptr<TaskScheduler> sharedScheduler, const SchedulerLimits& limits,
                       std::size_t subscriptionLimit)
         : cache(std::move(sharedCache)), scheduler(std::move(sharedScheduler)),
           jobLimit(limits.totalWaiting +

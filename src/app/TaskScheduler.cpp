@@ -202,7 +202,7 @@ struct TaskScheduler::Impl {
         return result;
     }
 
-    Queue::iterator find(std::uint64_t id) {
+    static Queue::iterator findQueued(Queue& queue, std::uint64_t id) {
         return std::find_if(queue.begin(), queue.end(), [id](const auto& job) { return job->id == id; });
     }
 
@@ -418,7 +418,7 @@ struct TaskScheduler::Impl {
         const auto outcome = failed ? TaskOutcome::Failed : TaskOutcome::Impossible;
         {
             const std::scoped_lock lock(mutex);
-            const auto position = find(job->id);
+            const auto position = findQueued(queue, job->id);
             if (closing || position == queue.end()) {
                 return;
             }
@@ -552,7 +552,7 @@ bool TaskScheduler::cancel(std::uint64_t id) {
     bool pending = false;
     {
         const std::scoped_lock lock(impl_->mutex);
-        const auto position = impl_->find(id);
+        const auto position = Impl::findQueued(impl_->queue, id);
         if (position != impl_->queue.end()) {
             job = *position;
             impl_->queue.erase(position);
@@ -584,7 +584,7 @@ void TaskScheduler::reprioritize(std::uint64_t id, TaskPriority priority, std::u
         return;
     }
     const std::scoped_lock lock(impl_->mutex);
-    const auto position = impl_->find(id);
+    const auto position = Impl::findQueued(impl_->queue, id);
     if (position == impl_->queue.end() || (*position)->priorityVersion >= version) {
         return;
     }
