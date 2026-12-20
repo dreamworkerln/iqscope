@@ -49,5 +49,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_017](todos/TODO_017_SPECTROGRAM_PROTOTYPE/TODO.md) | Прототип спектрограммы Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_018](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md) | Прототип Full Span Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_019](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) | Прототип I/Q Waveform Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
-| [TODO_020](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) | I/Q Waveform: TypedCache и общие ресурсы Viewer | ACCEPTED | IN_PROGRESS | NOT_RUN | READY |
+| [TODO_020](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) | I/Q Waveform: TypedCache и общие ресурсы Viewer | ACCEPTED | IMPLEMENTED | FAIL | READY |
 <!-- END GENERATED TODO INVENTORY -->

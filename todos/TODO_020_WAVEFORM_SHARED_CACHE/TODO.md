@@ -7,8 +7,22 @@
   "id": "TODO_020",
   "title": "I/Q Waveform: TypedCache и общие ресурсы Viewer",
   "design": "ACCEPTED",
-  "execution": "IN_PROGRESS",
-  "verification": "NOT_RUN",
+  "execution": "IMPLEMENTED",
+  "verification": "FAIL",
+  "validation_gates": [
+    {
+      "id": "QUICK_CI",
+      "required": true,
+      "result": "FAIL",
+      "evidence": "../../docs/history/WAVEFORM_SHARED_CACHE.md#quick-ci"
+    },
+    {
+      "id": "GUI_RESPONSE",
+      "required": true,
+      "result": "PASS",
+      "evidence": "../../docs/history/WAVEFORM_SHARED_CACHE.md#gui-response-timing"
+    }
+  ],
   "created": "2026-12-20",
   "updated": "2026-12-20",
   "architecture_coverage": {
@@ -21,7 +35,7 @@
       {"id": "inflight-registry", "action": "AFFECTED"},
       {"id": "application-shutdown", "action": "AFFECTED"}
     ],
-    "result": "NOT_RUN",
+    "result": "PASS",
     "assessment": "#architecture-coverage"
   },
   "related_adrs": [
@@ -41,7 +55,7 @@
 
 ## Description
 
-Перевести тайлы осциллограммы на TypedCache и общий с Spectrogram ResourceBudget и TaskScheduler. Открытые вопросы и проект решения согласовать до реализации.
+Перевести тайлы осциллограммы на TypedCache и общий с Spectrogram ResourceBudget и TaskScheduler.
 
 ## Scope
 
@@ -53,7 +67,7 @@ LRU и приоритеты закреплены в [Cache/Scheduler](../../docs
 режимы Benchmark, связь приборов и выделение остаются отдельными задачами.
 Огибающая, RMS и полная пирамида ADR-018 не входят в этот инкремент.
 
-## Текущее состояние
+## Исходное состояние
 
 - [TODO_019](../TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) и
   [WaveformTiles](../../src/app/WaveformTiles.cpp) описывают текущий
@@ -145,8 +159,6 @@ LRU и приоритеты закреплены в [Cache/Scheduler](../../docs
 
 ## Acceptance Criteria
 
-Критерии предлагаются для согласования вместе с дизайном.
-
 - AC-01: Waveform использует TypedCache, CacheLease и учтённые резервы
   результата и рабочей памяти. Waveform и STFT используют один
   ResourceBudget и TaskScheduler в рамках Viewer.
@@ -166,8 +178,11 @@ LRU и приоритеты закреплены в [Cache/Scheduler](../../docs
 
 ## Progress
 
-Пользователь разрешил реализацию, quick CI и сравнительные замеры GUI.
-Контракты и действующие ADR сохраняют текущий статус.
+Тайлы Waveform переведены на TypedCache и общие вычислительные ресурсы
+Viewer. Spectrogram снимает запросы при скрытии своей вкладки и сохраняет
+готовые тайлы в кэше. GCC и Clang прошли все 190 тестов. Quick CI завершился
+на диагностике Cppcheck, которая воспроизводится на базовой ревизии.
+Сравнительные замеры завершены. [Результаты проверки](../../docs/history/WAVEFORM_SHARED_CACHE.md).
 
 ## Architecture Coverage
 

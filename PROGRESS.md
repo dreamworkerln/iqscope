@@ -83,10 +83,12 @@ Scheduled STFT Tiles. Тесты и CI не запускались.
 фиксирует отклик зума и сдвига для восстановленной версии `47e1970`.
 Измеритель запускается отдельно от приложения.
 
-## Next Action
+[TODO_020 — общий кэш и планировщик Waveform](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md)
+реализован на `dev_fix_rendering`. У GCC и Clang по 190 успешных тестов.
+Quick CI завершился на имеющихся диагностических сообщениях Cppcheck.
+[Сравнение GUI response timing](docs/history/WAVEFORM_SHARED_CACHE.md).
 
-Выполнить [TODO_020 — общий кэш и планировщик Waveform](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md)
-на ветке `dev_fix_rendering`, затем quick CI и сравнительный замер GUI.
+## Next Action
 
 Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов
 рассматриваются отдельно по [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).

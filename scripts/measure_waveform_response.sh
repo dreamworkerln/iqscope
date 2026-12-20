@@ -44,7 +44,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/ViewerCompute.cpp")
         src/core/resources/ResourceBudget.cpp
         src/core/fft/FftContext.cpp src/core/fft/FftContextPool.cpp
         src/core/fft/StftTile.cpp src/core/fft/StftLod.cpp src/core/fft/StftEngine.cpp
-        src/core/fft/StftGrid.cpp src/core/fft/FrequencyGrid.cpp src/core/fft/Window.cpp src/core/fft/Spectrum.cpp)
+        src/core/fft/StftGrid.cpp src/core/fft/FrequencyGrid.cpp src/core/fft/Window.cpp src/core/fft/Spectrum.cpp
+        src/core/coordinates/FrequencyCoordinates.cpp)
     target_compile_definitions(waveform_response PRIVATE IQSCOPE_SHARED_VIEWER)
     target_link_libraries(waveform_response PRIVATE PkgConfig::FFTW3F)
 endif()
