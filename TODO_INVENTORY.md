@@ -23,6 +23,8 @@ Do not edit generated rows or infer permission from READY.
 [Full Span](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md) доступен на соседней вкладке.
 [I/Q Waveform](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) доступен на третьей вкладке.
 
+Черновик [перевода Waveform на общие ресурсы Viewer](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) ожидает обсуждения.
+
 ## Generated Task Inventory
 
 <!-- BEGIN GENERATED TODO INVENTORY -->
@@ -47,4 +49,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_017](todos/TODO_017_SPECTROGRAM_PROTOTYPE/TODO.md) | Прототип спектрограммы Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_018](todos/TODO_018_FULL_SPAN_PROTOTYPE/TODO.md) | Прототип Full Span Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
 | [TODO_019](todos/TODO_019_IQ_WAVEFORM_PROTOTYPE/TODO.md) | Прототип I/Q Waveform Viewer | ACCEPTED | IMPLEMENTED | NOT_RUN | READY |
+| [TODO_020](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) | I/Q Waveform: TypedCache и общие ресурсы Viewer | DRAFT | OPEN | NOT_RUN | READY |
 <!-- END GENERATED TODO INVENTORY -->
