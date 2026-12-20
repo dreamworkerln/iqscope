@@ -39,12 +39,11 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
 
     painter.save();
     painter.setClipRect(area);
-    painter.setPen(QPen(color, 0));
     QPainterPath line;
     bool connected = false;
     std::uint64_t previousEnd = 0;
     QPolygonF dots;
-    QList<QLineF> extrema;
+    QList<QRectF> extrema;
     for (const auto& point : points) {
         const auto bounds = point.*channel;
         if (!std::isfinite(bounds.minimum) || point.end.value <= visible.first.value ||
@@ -52,18 +51,19 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
             connected = false;
             continue;
         }
-        const auto size = point.end.value - point.first.value;
-        const auto x = xAt(static_cast<double>(point.first.value) + static_cast<double>(size - 1) / 2);
-        if (size > 1) {
+        const auto start = xAt(static_cast<double>(point.first.value));
+        if (point.end.value - point.first.value > 1) {
             connected = false;
-            if (bounds.minimum == bounds.maximum) {
-                dots.append(QPointF(x, yAt(bounds.minimum)));
-            } else {
-                extrema.append(QLineF(x, yAt(bounds.minimum), x, yAt(bounds.maximum)));
-            }
+            const auto end = xAt(static_cast<double>(point.end.value));
+            const auto top = yAt(bounds.maximum);
+            const auto bottom = yAt(bounds.minimum);
+            const auto height = std::max(1.0, bottom - top);
+            // Use the entire time interval. A one-pixel stroke at its center
+            // leaves blank columns whenever a bucket is wider than a pixel.
+            extrema.append(QRectF(start, (top + bottom - height) / 2, end - start, height));
             continue;
         }
-        const QPointF value(x, yAt(bounds.minimum));
+        const QPointF value(start, yAt(bounds.minimum));
         if (connected && previousEnd == point.first.value) {
             line.lineTo(value);
         } else {
@@ -75,7 +75,11 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
         connected = true;
         previousEnd = point.end.value;
     }
-    painter.drawLines(extrema);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawRects(extrema.constData(), extrema.size());
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(color, 0));
     painter.drawPoints(dots);
     painter.drawPath(line);
     painter.restore();
