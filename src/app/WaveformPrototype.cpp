@@ -77,7 +77,7 @@ void drawChannel(QPainter& painter, const QRectF& area, io::SampleRange visible,
     }
     painter.setPen(Qt::NoPen);
     painter.setBrush(color);
-    painter.drawRects(extrema.constData(), extrema.size());
+    painter.drawRects(extrema);
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(color, 0));
     painter.drawPoints(dots);
