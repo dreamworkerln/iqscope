@@ -29,7 +29,8 @@ void WaveformTiles::releaseSource() {
     for (auto& job : jobs_) {
         cancel(job);
     }
-    display_.clear();
+    complete_.clear();
+    partial_.clear();
     if (revision_) {
         {
             const std::scoped_lock lock(revision_->mutex);
@@ -59,6 +60,8 @@ void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, i
     }
     bounds_ = bounds;
     view_ = {};
+    visibleCount_ = 0;
+    holdPrevious_ = false;
     dirty_ = false;
     ready_ = false;
     failed_ = false;
@@ -73,24 +76,41 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     }
     const auto samplesPerColumn = 1 + (visible.count() - 1) / columns;
     const auto span = pointsPerTile * std::bit_ceil(std::min(samplesPerColumn, maxBucket));
-    const Selection selection{span, (visible.first.value - bounds_.first.value) / span,
-                              1 + (visible.end.value - 1 - bounds_.first.value) / span};
+    const auto start = visible.first.value - bounds_.first.value;
+    const auto end = visible.end.value - bounds_.first.value;
+    const auto margin = visible.count() / 2 + visible.count() % 2;
+    const auto prefetchStart = start - std::min(start, margin);
+    const auto prefetchEnd = end + std::min(bounds_.count() - end, margin);
+    const Selection selection{span, start / span, 1 + (end - 1) / span, prefetchStart / span,
+                              1 + (prefetchEnd - 1) / span};
+    holdPrevious_ =
+        holdPrevious_ || (visibleCount_ != 0 && (visibleCount_ != visible.count() || view_.span != span));
+    visibleCount_ = visible.count();
     if (selection == view_) {
+        if (ready_) {
+            holdPrevious_ = false;
+        }
         return;
     }
+    const bool visibleTilesChanged =
+        selection.span != view_.span || selection.first != view_.first || selection.end != view_.end;
     view_ = selection;
     updateInterests();
-    unavailable_.clear();
     attemptedPrefetch_.clear();
-    updateDisplay();
+    if (visibleTilesChanged) {
+        unavailable_.clear();
+        updateDisplay();
+    }
+    if (ready_) {
+        holdPrevious_ = false;
+    }
     compute_->scheduler->notifyResourcesChanged();
 }
 
 void WaveformTiles::updateInterests() {
-    const auto before = view_.first == 0 ? 0 : view_.first - 1;
     for (auto& job : jobs_) {
         if (job.key.sourceRevision != revision_->number || job.key.span != view_.span ||
-            job.key.index < before || job.key.index > view_.end) {
+            job.key.index < view_.prefetchFirst || job.key.index >= view_.prefetchEnd) {
             cancel(job);
         } else if (!job.cancelled) {
             const auto visibleNow = wanted(job.key);
@@ -132,6 +152,7 @@ bool WaveformTiles::advance() {
         return true;
     });
 
+    const bool wasPreview = showingPreview();
     const bool redraw = dirty_;
     if (redraw) {
         updateDisplay();
@@ -143,16 +164,25 @@ bool WaveformTiles::advance() {
                 submit(index, true);
             }
         }
-        if (!retryVisible_) {
-            if (view_.first > 0) {
-                submit(view_.first - 1, false);
-            }
-            if (view_.end <= (bounds_.count() - 1) / view_.span) {
-                submit(view_.end, false);
-            }
+        if (ready_) {
+            prefetch();
         }
     }
-    return redraw;
+    return redraw && (!wasPreview || !showingPreview());
+}
+
+void WaveformTiles::prefetch() {
+    // Alternate nearest neighbors while moving away from the visible interval.
+    auto left = view_.first;
+    auto right = view_.end;
+    while (left > view_.prefetchFirst || right < view_.prefetchEnd) {
+        if (left > view_.prefetchFirst) {
+            submit(--left, false);
+        }
+        if (right < view_.prefetchEnd) {
+            submit(right++, false);
+        }
+    }
 }
 
 void WaveformTiles::submit(std::uint64_t index, bool visible) {
@@ -231,8 +261,22 @@ void WaveformTiles::updateDisplay() {
             next.push_back(std::move(lease));
         }
     }
-    display_.swap(next);
+    if (ready_) {
+        complete_.swap(next);
+        partial_.clear();
+        holdPrevious_ = false;
+    } else {
+        partial_.swap(next);
+    }
     dirty_ = false;
+}
+
+bool WaveformTiles::showingPreview() const noexcept {
+    return holdPrevious_ && !ready_ && !failed_ && !complete_.empty();
+}
+
+std::span<const WaveformLease> WaveformTiles::leases() const noexcept {
+    return ready_ || showingPreview() ? complete_ : partial_;
 }
 
 void WaveformTiles::beginShutdown() {

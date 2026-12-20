@@ -46,7 +46,7 @@ template <class Predicate> bool waitFor(WaveformTiles& tiles, Predicate ready) {
     return false;
 }
 
-TEST(WaveformTiles, ReusesPreparedTilesForOverlappingPan) {
+TEST(WaveformTiles, PrefetchesHalfAViewportOnBothSides) {
     auto compute = std::make_shared<ViewerCompute>();
     WaveformTiles tiles(compute);
     auto source = std::make_shared<CountingSource>();
@@ -54,17 +54,45 @@ TEST(WaveformTiles, ReusesPreparedTilesForOverlappingPan) {
     tiles.setViewport({{1024}, {2048}}, 1024);
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
     const auto reads = source->reads.load();
-    EXPECT_GT(reads, 0);
+    ASSERT_EQ(reads, 16); // Eight visible tiles and four on either side.
 
-    tiles.setViewport({{1152}, {2176}}, 1024);
-    EXPECT_TRUE(tiles.ready()); // The newly visible tile was prefetched.
+    tiles.setViewport({{512}, {1536}}, 1024);
+    ASSERT_TRUE(tiles.ready());
     ASSERT_FALSE(tiles.leases().empty());
-    EXPECT_EQ(tiles.leases().front()->front().first.value, 1152U);
-    EXPECT_EQ(source->reads.load(), reads);
+    EXPECT_EQ(tiles.leases().front()->front().first.value, 512U);
 
-    tiles.setViewport({{1024}, {2048}}, 1024);
-    EXPECT_TRUE(tiles.ready());
+    tiles.setViewport({{1536}, {2560}}, 1024);
+    ASSERT_TRUE(tiles.ready());
+    EXPECT_EQ(tiles.leases().back()->back().end.value, 2560U);
     EXPECT_EQ(source->reads.load(), reads);
+}
+
+TEST(WaveformTiles, HoldsTheCompleteViewUntilColdZoomFinishes) {
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
+    auto source = std::make_shared<CountingSource>();
+    tiles.setSource(source, source->snapshot().available);
+    tiles.setViewport({{1024}, {2048}}, 128);
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
+    ASSERT_FALSE(tiles.leases().empty());
+    const auto previous = tiles.leases().front();
+
+    source->gate = true;
+    tiles.setViewport({{1280}, {1792}}, 128);
+    EXPECT_FALSE(tiles.ready());
+    ASSERT_TRUE(tiles.showingPreview());
+    ASSERT_FALSE(tiles.leases().empty());
+    EXPECT_EQ(tiles.leases().front().get(), previous.get());
+    EXPECT_FALSE(tiles.advance());
+    source->gate = false;
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    EXPECT_FALSE(tiles.showingPreview());
+    ASSERT_FALSE(tiles.leases().empty());
+    EXPECT_NE(tiles.leases().front().get(), previous.get());
+
+    tiles.setSource(std::make_shared<CountingSource>(), source->snapshot().available);
+    EXPECT_TRUE(tiles.leases().empty());
+    EXPECT_FALSE(tiles.showingPreview());
 }
 
 TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {

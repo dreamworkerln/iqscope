@@ -231,8 +231,12 @@ class WaveformCanvas final : public QWidget {
             drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78));
         }
         if (!viewReady()) {
-            const auto status = tiles_.failed() ? QStringLiteral("Waveform unavailable")
-                                                : QStringLiteral("Loading waveform…");
+            auto status = QStringLiteral("Loading waveform…");
+            if (tiles_.failed()) {
+                status = QStringLiteral("Waveform unavailable");
+            } else if (tiles_.showingPreview()) {
+                status = QStringLiteral("Loading detail…");
+            }
             painter.setPen(Qt::white);
             painter.drawText(iLane.adjusted(8, 8, -8, -8), Qt::AlignRight | Qt::AlignTop, status);
         }

@@ -22,13 +22,16 @@ class WaveformTiles {
     [[nodiscard]] bool ready() const noexcept { return ready_; }
     [[nodiscard]] bool failed() const noexcept { return failed_; }
     [[nodiscard]] bool active() const noexcept { return retryVisible_ || !jobs_.empty(); }
-    [[nodiscard]] std::span<const WaveformLease> leases() const noexcept { return display_; }
+    [[nodiscard]] bool showingPreview() const noexcept;
+    [[nodiscard]] std::span<const WaveformLease> leases() const noexcept;
 
   private:
     struct Selection {
         std::uint64_t span{};
         std::uint64_t first{};
         std::uint64_t end{};
+        std::uint64_t prefetchFirst{};
+        std::uint64_t prefetchEnd{};
         bool operator==(const Selection&) const = default;
     };
 
@@ -68,6 +71,7 @@ class WaveformTiles {
     void submit(std::uint64_t index, bool visible);
     void collect(Job& job);
     void updateDisplay();
+    void prefetch();
 
     std::shared_ptr<ViewerCompute> compute_;
     std::shared_ptr<const io::IIqDataSource> source_;
@@ -76,7 +80,10 @@ class WaveformTiles {
     io::SampleRange bounds_{};
     Selection view_{};
     std::vector<Job> jobs_;
-    std::vector<WaveformLease> display_;
+    std::vector<WaveformLease> complete_;
+    std::vector<WaveformLease> partial_;
+    std::uint64_t visibleCount_{};
+    bool holdPrevious_{};
     std::set<std::uint64_t> unavailable_;
     std::set<std::uint64_t> attemptedPrefetch_;
     bool dirty_{};
