@@ -62,6 +62,7 @@ void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, i
     origin_ = bounds_.first.value;
     availabilityChanged_ = false;
     view_ = {};
+    viewport_ = {};
     dirty_ = false;
     ready_ = false;
     failed_ = false;
@@ -86,6 +87,7 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     if (!source_ || visible.count() == 0 || columns == 0) {
         return;
     }
+    viewport_ = visible;
     const auto samplesPerColumn = 1 + (visible.count() - 1) / columns;
     const auto span = pointsPerTile * std::bit_ceil(std::min(samplesPerColumn, maxBucket));
     const auto start = visible.first.value - origin_;
@@ -95,7 +97,8 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     const Selection selection{span, plan.visible.first, plan.visible.end, std::max(earliestTile, plan.corridor.first),
                               plan.corridor.end};
     if (selection == view_ && !availabilityChanged_) {
-        if (ready_) {
+        if (auto* frame = presentation_.complete(); ready_ && frame) {
+            frame->viewport = viewport_;
             presentation_.confirm();
         }
         return;
@@ -112,7 +115,8 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
         unavailable_.clear();
         updateDisplay();
     }
-    if (ready_) {
+    if (auto* frame = presentation_.complete(); ready_ && frame) {
+        frame->viewport = viewport_;
         presentation_.confirm();
     }
     compute_->scheduler->notifyResourcesChanged();
@@ -292,7 +296,7 @@ void WaveformTiles::updateDisplay() {
         }
     }
     if (ready_) {
-        presentation_.publish(std::move(next));
+        presentation_.publish({viewport_, std::move(next)});
         partial_.clear();
     } else {
         partial_.swap(next);
@@ -306,7 +310,7 @@ bool WaveformTiles::showingPreview() const noexcept {
 
 std::span<const WaveformLease> WaveformTiles::leases() const noexcept {
     const auto* complete = ready_ ? presentation_.complete() : presentation_.preview(failed_);
-    return complete ? std::span<const WaveformLease>(*complete) : std::span<const WaveformLease>(partial_);
+    return complete ? std::span<const WaveformLease>(complete->tiles) : std::span<const WaveformLease>(partial_);
 }
 
 void WaveformTiles::beginShutdown() {

@@ -145,6 +145,7 @@ class WaveformCanvas final : public QWidget {
         const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
         bounds_ = snapshot.available;
         live_ = live;
+        followingLive_ = live;
         historyExpired_ = false;
         liveSamples_ = defaultLiveSamples;
         visible_ = live_ ? io::SampleRange{} : bounds_;
@@ -158,6 +159,7 @@ class WaveformCanvas final : public QWidget {
         if (!live_ || !source_ || snapshot.segments.empty()) {
             return;
         }
+        followingLive_ = follow;
         bounds_ = snapshot.available;
         sampleRate_ = snapshot.segments.front().metadata.sampleRateHz;
         tiles_.updateAvailability(snapshot);
@@ -173,6 +175,7 @@ class WaveformCanvas final : public QWidget {
     }
 
     void setAtomicUpdates(bool enabled) {
+        atomicUpdates_ = enabled;
         tiles_.setAtomicUpdates(enabled);
         update();
     }
@@ -297,17 +300,23 @@ class WaveformCanvas final : public QWidget {
         const QRect qLane(area.x(), area.bottom() - half + 1, area.width(), half);
         drawLane(painter, iLane, palette(), QStringLiteral("I"));
         drawLane(painter, qLane, palette(), QStringLiteral("Q"));
+        const bool waitingForLiveFrame = atomicUpdates_ && followingLive_ && !viewReady();
+        const auto* held = waitingForLiveFrame ? tiles_.completeFrame() : nullptr;
+        const auto viewport = held ? held->viewport : visible_;
+        auto points = waitingForLiveFrame ? std::span<const WaveformLease>{} : tiles_.leases();
+        if (held) {
+            points = held->tiles;
+        }
         if (sampleRate_ > 0) {
-            drawTimeAxis(painter, area);
+            drawTimeAxis(painter, area, viewport);
         }
-        const auto points = tiles_.leases();
-        if (!historyExpired_ && visible_.count() != 0 && !points.empty()) {
-            drawChannel(painter, iLane, visible_, points, &io::WaveformPoint::i, QColor(83, 207, 240),
+        if (!historyExpired_ && viewport.count() != 0 && !points.empty()) {
+            drawChannel(painter, iLane, viewport, points, &io::WaveformPoint::i, QColor(83, 207, 240),
                         connectedLines_);
-            drawChannel(painter, qLane, visible_, points, &io::WaveformPoint::q, QColor(244, 179, 78),
+            drawChannel(painter, qLane, viewport, points, &io::WaveformPoint::q, QColor(244, 179, 78),
                         connectedLines_);
         }
-        if (!viewReady()) {
+        if (!viewReady() && (!held || tiles_.failed() || historyExpired_)) {
             auto status = QStringLiteral("Loading waveform…");
             if (historyExpired_) {
                 status = QStringLiteral("Selected history has expired");
@@ -324,13 +333,13 @@ class WaveformCanvas final : public QWidget {
   private:
     QRect plot() const { return rect().adjusted(73, 12, -38, -46); }
 
-    void drawTimeAxis(QPainter& painter, const QRect& area) const {
+    void drawTimeAxis(QPainter& painter, const QRect& area, io::SampleRange viewport) const {
         for (int i = 0; i <= 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
-            const auto time = (static_cast<double>(visible_.first.value) +
-                               static_cast<double>(visible_.count()) * i / 4.0) /
+            const auto time = (static_cast<double>(viewport.first.value) +
+                               static_cast<double>(viewport.count()) * i / 4.0) /
                               sampleRate_;
-            const auto duration = static_cast<double>(visible_.count()) / sampleRate_;
+            const auto duration = static_cast<double>(viewport.count()) / sampleRate_;
             const auto precision = duration >= 1.0 ? 2 : duration >= 0.01 ? 4 : 6;
             painter.drawText(QRect(x - 34, area.bottom() + 5, 68, 18), Qt::AlignCenter,
                              QString::number(time, 'f', precision));
@@ -393,6 +402,8 @@ class WaveformCanvas final : public QWidget {
     static constexpr std::uint64_t defaultLiveSamples = 65'536;
     std::uint64_t liveSamples_ = defaultLiveSamples;
     bool live_{};
+    bool followingLive_{};
+    bool atomicUpdates_ = true;
     bool historyExpired_{};
     double sampleRate_{};
     WaveformTiles tiles_;

@@ -29,6 +29,12 @@ class WaveformTiles {
     [[nodiscard]] bool showingPreview() const noexcept;
     [[nodiscard]] std::span<const WaveformLease> leases() const noexcept;
 
+    struct Frame {
+        io::SampleRange viewport;
+        std::vector<WaveformLease> tiles;
+    };
+    [[nodiscard]] const Frame* completeFrame() const noexcept { return presentation_.complete(); }
+
   private:
     struct Selection {
         std::uint64_t span{};
@@ -86,7 +92,8 @@ class WaveformTiles {
     bool availabilityChanged_{};
     Selection view_{};
     std::vector<Job> jobs_;
-    ViewportPresentation<std::vector<WaveformLease>> presentation_;
+    io::SampleRange viewport_{};
+    ViewportPresentation<Frame> presentation_;
     std::vector<WaveformLease> partial_;
     std::set<std::uint64_t> unavailable_;
     std::set<std::uint64_t> attemptedPrefetch_;

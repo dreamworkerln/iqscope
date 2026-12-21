@@ -94,9 +94,19 @@ TEST(WaveformTiles, UpdatesPublishedTileEdgesAndKeepsExistingLeasesValid) {
 
     ASSERT_TRUE(publish(64));
     const auto oldEdge = tiles.leases().back();
+    ASSERT_NE(tiles.completeFrame(), nullptr);
+    EXPECT_EQ(tiles.completeFrame()->viewport, (io::SampleRange{{0}, {64}}));
     EXPECT_EQ(oldEdge->back().end.value, 64U);
 
-    ASSERT_TRUE(publish(96));
+    elapsedMs = 96;
+    const auto snapshot = source->snapshot();
+    tiles.updateAvailability(snapshot);
+    tiles.setViewport(snapshot.available, 128);
+    ASSERT_FALSE(tiles.ready());
+    ASSERT_NE(tiles.completeFrame(), nullptr);
+    EXPECT_EQ(tiles.completeFrame()->viewport, (io::SampleRange{{0}, {64}}));
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
+    EXPECT_EQ(tiles.completeFrame()->viewport, snapshot.available);
     EXPECT_EQ(tiles.leases().back()->back().end.value, 96U);
     EXPECT_EQ(oldEdge->back().end.value, 64U);
 
