@@ -354,16 +354,11 @@ class SpectrogramCanvas final : public QWidget {
 
     void fitFrequency() { setFrequencyView(0.0, 1.0); }
 
-    [[nodiscard]] bool canCenterOnFc() const {
-        return sampleRate_ > 0.0 && frequencyForBandFraction(0.0) >= 0.0 &&
-               frequencyForBandFraction(1.0) <= 0.0;
-    }
+    [[nodiscard]] bool canCenterOnFc() const { return sampleRate_ > 0.0; }
 
     void centerOnFc() {
         if (canCenterOnFc()) {
-            const auto upper = frequencyForBandFraction(0.0);
-            const auto lower = frequencyForBandFraction(1.0);
-            setFrequencyView(upper / (upper - lower) - frequencySpan_ / 2.0, frequencySpan_, true);
+            setFrequencyView(topCenteredOnFc(frequencySpan_), frequencySpan_, FrequencyLimit::IncludeFc);
         }
     }
 
@@ -518,7 +513,7 @@ class SpectrogramCanvas final : public QWidget {
                 setRange(panDrag_->startFrame + std::llround(delta.x() * count_ / plot().width()), count_);
             } else if (panDrag_->axis == PanAxis::Frequency) {
                 setFrequencyView(panDrag_->frequencyTop + delta.y() * frequencySpan_ / plot().height(),
-                                 frequencySpan_, true);
+                                 frequencySpan_, frequencyPanLimit(panDrag_->frequencyTop));
             }
             return;
         }
@@ -602,10 +597,13 @@ class SpectrogramCanvas final : public QWidget {
         const bool awaitingPlan = atomicUpdates_ && changingDetail_ && dirty_ && !presentsExactViewport();
         painter.save();
         painter.setClipRect(area);
-        const auto bandTop = std::max(0.0, frequencyTop_);
-        const auto bandBottom = std::min(1.0, frequencyTop_ + frequencySpan_);
-        const auto dataTop = area.top() + area.height() * (bandTop - frequencyTop_) / frequencySpan_;
-        const auto dataBottom = area.top() + area.height() * (bandBottom - frequencyTop_) / frequencySpan_;
+        const auto bandTop = std::clamp(frequencyTop_, 0.0, 1.0);
+        const auto bandBottom = std::clamp(frequencyTop_ + frequencySpan_, 0.0, 1.0);
+        const auto displayY = [&](double bandPosition) {
+            return area.top() + area.height() * std::clamp((bandPosition - frequencyTop_) / frequencySpan_, 0.0, 1.0);
+        };
+        const auto dataTop = displayY(bandTop);
+        const auto dataBottom = displayY(bandBottom);
         const auto areaBottom = area.top() + area.height();
         const QColor blankFrequency(42, 48, 57);
         if (frequencyTop_ < 0.0) {
@@ -619,6 +617,9 @@ class SpectrogramCanvas final : public QWidget {
             (frequencyForBandFraction(bandTop) - frequencyForBandFraction(bandBottom)) / sampleRate_;
         const bool cropped = frequencyBand_ || frequencySpan_ < 1.0 || frequencyTop_ != 0.0;
         const auto paintTile = [&](fft::StftFrameRange frames, const QImage& image) {
+            if (dataTop >= dataBottom) {
+                return;
+            }
             const auto x = area.left() +
                            (static_cast<double>(frames.first) - static_cast<double>(viewport.first)) * scale;
             const QRectF target(x, dataTop, static_cast<double>(frames.count()) * scale, dataBottom - dataTop);
@@ -653,7 +654,6 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawLine(x, area.top(), x, area.bottom());
             painter.drawLine(area.left(), y, area.right(), y);
         }
-        drawDcMarker(painter, area);
         QString status;
         if (failed || (waitingForLiveFrame && !dirty_ && std::ranges::any_of(tiles_, &Tile::failed))) {
             status = QStringLiteral("Some tiles could not be calculated");
@@ -677,6 +677,7 @@ class SpectrogramCanvas final : public QWidget {
 
   private:
     enum class PanAxis { Time, Frequency };
+    enum class FrequencyLimit { Band, Margin, IncludeFc };
 
     struct PanDrag {
         QPointF origin;
@@ -770,9 +771,28 @@ class SpectrogramCanvas final : public QWidget {
         frequencyScroll_->setEnabled(frequencyScroll_->maximum() != 0);
     }
 
-    void setFrequencyView(double top, double span, bool allowMargin = false) {
-        const auto margin = allowMargin ? span / 2.0 : 0.0;
-        top = std::clamp(top, -margin, 1.0 - span + margin);
+    double topCenteredOnFc(double span) const {
+        const auto upper = frequencyForBandFraction(0.0);
+        const auto lower = frequencyForBandFraction(1.0);
+        return upper / (upper - lower) - span / 2.0;
+    }
+
+    FrequencyLimit frequencyPanLimit(double top) const {
+        const auto margin = frequencySpan_ / 2.0;
+        return top < -margin || top > 1.0 - frequencySpan_ + margin ? FrequencyLimit::IncludeFc
+                                                                     : FrequencyLimit::Margin;
+    }
+
+    void setFrequencyView(double top, double span, FrequencyLimit limit = FrequencyLimit::Band) {
+        const auto margin = limit == FrequencyLimit::Band ? 0.0 : span / 2.0;
+        auto first = -margin;
+        auto last = 1.0 - span + margin;
+        if (limit == FrequencyLimit::IncludeFc) {
+            const auto centered = topCenteredOnFc(span);
+            first = std::min(first, centered);
+            last = std::max(last, centered);
+        }
+        top = std::clamp(top, first, last);
         if (frequencyTop_ != top || frequencySpan_ != span) {
             frequencyTop_ = top;
             frequencySpan_ = span;
@@ -790,7 +810,8 @@ class SpectrogramCanvas final : public QWidget {
         const auto minimum = std::min(1.0, sampleRate_ / (binCount * bandWidth));
         const auto span = std::clamp(frequencySpan_ * factor, minimum, 1.0);
         const bool usingMargin = frequencyTop_ < 0.0 || frequencyTop_ > 1.0 - frequencySpan_;
-        setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span, usingMargin);
+        const auto limit = usingMargin ? frequencyPanLimit(frequencyTop_) : FrequencyLimit::Band;
+        setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span, limit);
     }
 
     [[nodiscard]] int maxWindow() const {
@@ -840,25 +861,6 @@ class SpectrogramCanvas final : public QWidget {
                                metrics.horizontalAdvance(frequencyLabel(frequencyBand_->end.hz)) + 10});
         }
         return rect().adjusted(margin, 12, -38, -46);
-    }
-
-    void drawDcMarker(QPainter& painter, const QRect& area) const {
-        const auto high = frequencyAt(0.0);
-        const auto low = frequencyAt(1.0);
-        if (low >= 0.0 || high <= 0.0) {
-            return;
-        }
-        const auto y = area.top() + area.height() * high / (high - low);
-        painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
-        painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
-        const auto label = QStringLiteral("DC");
-        const auto metrics = painter.fontMetrics();
-        const auto width = metrics.horizontalAdvance(label) + 10;
-        const auto labelY = std::max(area.top() + 2, qRound(y) - metrics.height() - 3);
-        const QRect badge(area.right() - width - 6, labelY, width, metrics.height() + 2);
-        painter.fillRect(badge, QColor(21, 28, 38, 225));
-        painter.setPen(QColor(190, 208, 222));
-        painter.drawText(badge, Qt::AlignCenter, label);
     }
 
     void drawAxes(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
@@ -1337,8 +1339,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     fitFrequency->setToolTip(QStringLiteral("Show the entire selected frequency band."));
     centerOnFcButton_ = new QPushButton(QStringLiteral("Center on Fc"), this);
     centerOnFcButton_->setObjectName(QStringLiteral("spectrogramCenterOnFc"));
-    centerOnFcButton_->setToolTip(QStringLiteral("Put the recording center frequency in the middle. "
-                                                "Available when the band includes that frequency."));
+    centerOnFcButton_->setToolTip(QStringLiteral("Center the view on the recording frequency while keeping zoom."));
     centerOnFcButton_->setEnabled(false);
     fullBandButton_ = new QPushButton(QStringLiteral("Full band"), this);
     fullBandButton_->setObjectName(QStringLiteral("spectrogramFullBand"));
@@ -1399,7 +1400,6 @@ void SpectrogramPrototype::setSource(std::shared_ptr<const io::IIqDataSource> so
 void SpectrogramPrototype::setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
     canvas_->setFrequencyBand(band);
     fullBandButton_->setEnabled(band.has_value());
-    centerOnFcButton_->setEnabled(canvas_->canCenterOnFc());
 }
 
 void SpectrogramPrototype::onFullBand(std::function<void()> handler) {
