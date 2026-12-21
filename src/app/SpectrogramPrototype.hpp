@@ -41,7 +41,9 @@ class SpectrogramPrototype final : public QWidget {
   private:
     SpectrogramCanvas* canvas_;
     QPushButton* fullBandButton_;
-    QPushButton* centerOnFcButton_;
+    QPushButton* centerFrequencyButton_;
+
+    void updateFrequencyBandControls(bool hasBand);
 };
 
 } // namespace iqscope::app
