@@ -1,5 +1,6 @@
 #include "WaveformPrototype.hpp"
 
+#include "ViewerTimeScroll.hpp"
 #include "ViewerTrace.hpp"
 #include "WaveformTiles.hpp"
 
@@ -116,11 +117,19 @@ void drawLane(QPainter& painter, const QRect& lane, const QPalette& palette, con
 class WaveformCanvas final : public QWidget {
   public:
     WaveformCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
-        : QWidget(parent), tiles_(std::move(compute)) {
+        : QWidget(parent), tiles_(std::move(compute)), timeScroll_(new QScrollBar(Qt::Horizontal, parent)) {
         setMinimumSize(320, 220);
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(QStringLiteral("I/Q waveform plot"));
         setObjectName(QStringLiteral("waveformPlot"));
+        timeScroll_->setObjectName(QStringLiteral("waveformTimeScroll"));
+        timeScroll_->setAccessibleName(QStringLiteral("I/Q waveform time scroll"));
+        connect(timeScroll_, &QScrollBar::valueChanged, this, [this](int value) {
+            const auto room = bounds_.count() - visible_.count();
+            const auto offset = timeScrollOffset(value, timeScroll_->maximum(), room);
+            setView(bounds_.first.value + offset, visible_.count());
+        });
+        syncTimeScroll();
         poll_.setInterval(16);
         connect(&poll_, &QTimer::timeout, this, [this] { tick(); });
     }
@@ -135,6 +144,7 @@ class WaveformCanvas final : public QWidget {
         const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
         bounds_ = snapshot.available;
         visible_ = bounds_;
+        syncTimeScroll();
         sampleRate_ = snapshot.segments.empty() ? 0.0 : snapshot.segments.front().metadata.sampleRateHz;
         tiles_.setSource(source_, bounds_);
         requestView();
@@ -156,6 +166,8 @@ class WaveformCanvas final : public QWidget {
         connectedLines_ = enabled;
         update();
     }
+
+    [[nodiscard]] QScrollBar* timeScroll() const { return timeScroll_; }
 
     void reset() { setView(bounds_.first.value, bounds_.count()); }
 
@@ -305,10 +317,15 @@ class WaveformCanvas final : public QWidget {
                 count);
     }
 
+    void syncTimeScroll() {
+        updateTimeScroll(*timeScroll_, bounds_.count(), visible_.first.value - bounds_.first.value, visible_.count());
+    }
+
     void setView(std::uint64_t start, std::uint64_t count) {
         const io::SampleRange next{{start}, {start + count}};
         if (next != visible_ && !closing_) {
             visible_ = next;
+            syncTimeScroll();
             requestView();
         }
     }
@@ -339,6 +356,7 @@ class WaveformCanvas final : public QWidget {
     io::SampleRange visible_{};
     double sampleRate_{};
     WaveformTiles tiles_;
+    QScrollBar* timeScroll_;
     QTimer poll_;
     std::optional<double> dragOrigin_;
     std::uint64_t dragStart_{};
@@ -373,6 +391,7 @@ WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerComp
     tools->addWidget(fit);
     layout->addLayout(tools);
     layout->addWidget(canvas_, 1);
+    layout->addWidget(canvas_->timeScroll());
 
     connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });

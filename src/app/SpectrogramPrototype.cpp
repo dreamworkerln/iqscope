@@ -1,5 +1,6 @@
 #include "SpectrogramPrototype.hpp"
 #include "ViewerCompute.hpp"
+#include "ViewerTimeScroll.hpp"
 #include "ViewerViewport.hpp"
 
 #include "PrototypeSignal.hpp"
@@ -142,9 +143,18 @@ QList<QRgb> colorTable(int floorDb, bool grayscale) {
 class SpectrogramCanvas final : public QWidget {
   public:
     SpectrogramCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
-        : QWidget(parent), runtime_(std::make_unique<Runtime>(std::move(compute))) {
+        : QWidget(parent), runtime_(std::make_unique<Runtime>(std::move(compute))),
+          timeScroll_(new QScrollBar(Qt::Horizontal, parent)) {
         setMinimumSize(320, 220);
         setObjectName(QStringLiteral("spectrogramPlot"));
+        timeScroll_->setObjectName(QStringLiteral("spectrogramTimeScroll"));
+        timeScroll_->setAccessibleName(QStringLiteral("Spectrogram time scroll"));
+        connect(timeScroll_, &QScrollBar::valueChanged, this, [this](int value) {
+            const auto room = frameCount_ - static_cast<std::uint64_t>(count_);
+            const auto start = timeScrollOffset(value, timeScroll_->maximum(), room);
+            setRange(static_cast<std::int64_t>(start), count_);
+        });
+        syncTimeScroll();
         timer_.setInterval(25);
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
     }
@@ -180,6 +190,7 @@ class SpectrogramCanvas final : public QWidget {
         }
         start_ = 0;
         count_ = maxWindow();
+        syncTimeScroll();
         dragOrigin_.reset();
         unsetCursor();
         level_.reset();
@@ -231,6 +242,8 @@ class SpectrogramCanvas final : public QWidget {
             updatePrefetch(*planned_);
         }
     }
+
+    [[nodiscard]] QScrollBar* timeScroll() const { return timeScroll_; }
 
     void reset() { setRange(start_, maxWindow()); }
 
@@ -428,6 +441,11 @@ class SpectrogramCanvas final : public QWidget {
     }
 
   private:
+    void syncTimeScroll() {
+        updateTimeScroll(*timeScroll_, frameCount_, static_cast<std::uint64_t>(start_),
+                         static_cast<std::uint64_t>(count_));
+    }
+
     [[nodiscard]] int maxWindow() const {
         return static_cast<int>(std::min(frameCount_, maxVisibleFrames));
     }
@@ -580,6 +598,7 @@ class SpectrogramCanvas final : public QWidget {
         changingDetail_ = changingDetail_ || zoom;
         start_ = start;
         count_ = count;
+        syncTimeScroll();
         invalidateView();
         if (!zoom && presentsExactViewport()) {
             presentation_.confirm();
@@ -803,6 +822,7 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     std::unique_ptr<Runtime> runtime_;
+    QScrollBar* timeScroll_;
     std::future<void> drain_;
     std::shared_ptr<const io::IIqDataSource> source_;
     std::vector<Tile> tiles_;
@@ -867,6 +887,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     controls->addWidget(reset);
     controls->addWidget(goTo);
     layout->addWidget(canvas_, 1);
+    layout->addWidget(canvas_->timeScroll());
 
     const auto recolor = [this, floor, palette] {
         canvas_->setColors(floor->value(), palette->currentIndex() == 1);
