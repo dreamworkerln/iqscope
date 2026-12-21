@@ -20,7 +20,8 @@ class SpectrogramPrototype final : public QWidget {
     void refreshLive(const io::SourceSnapshot& snapshot, bool follow);
     void setFrequencyBand(std::optional<coordinates::BasebandBand> band);
     void onFullBand(std::function<void()> handler);
-    void onTimeSelection(std::function<void()> started, std::function<void(io::SampleRange)> selected);
+    void onTimeSelection(std::function<void()> started, std::function<void(std::optional<io::SampleRange>)> selected);
+    void clearTimeSelection();
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
 

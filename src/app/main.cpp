@@ -98,7 +98,7 @@ class MainWindow final : public QMainWindow {
         fullSpan->onBandChanged([this](auto band) { spectrogram->setFrequencyBand(band); });
         spectrogram->onFullBand([this] { fullSpan->clearBand(); });
         spectrogram->onTimeSelection([this] { followLive_->setChecked(false); },
-                                     [this](iqscope::io::SampleRange range) { waveform->showTimeRange(range); });
+                                     [this](auto range) { waveform->setTimeSelection(range); });
         setCentralWidget(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
             if (index < fileSourceIndex) {
@@ -109,7 +109,12 @@ class MainWindow final : public QMainWindow {
         });
         livePoll_.setInterval(125);
         connect(&livePoll_, &QTimer::timeout, this, &MainWindow::refreshLive);
-        connect(followLive_, &QCheckBox::toggled, this, [this] { refreshLive(); });
+        connect(followLive_, &QCheckBox::toggled, this, [this](bool follow) {
+            if (follow) {
+                spectrogram->clearTimeSelection();
+            }
+            refreshLive();
+        });
         setViewerSource(iqscope::app::makePrototypeSignal(false));
         shutdownPoll_.setInterval(50);
         connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });

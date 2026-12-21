@@ -127,10 +127,10 @@ class WaveformCanvas final : public QWidget {
         timeScroll_->setObjectName(QStringLiteral("waveformTimeScroll"));
         timeScroll_->setAccessibleName(QStringLiteral("I/Q waveform time scroll"));
         connect(timeScroll_, &QScrollBar::valueChanged, this, [this](int value) {
-            const auto count = std::min(bounds_.count(), visible_.count());
-            const auto room = bounds_.count() - count;
-            const auto offset = timeScrollOffset(value, timeScroll_->maximum(), room);
-            setView(bounds_.first.value + offset, count);
+            const auto bounds = viewBounds();
+            const auto count = std::min(bounds.count(), visible_.count());
+            const auto offset = timeScrollOffset(value, timeScroll_->maximum(), bounds.count() - count);
+            setView(bounds.first.value + offset, count);
         });
         syncTimeScroll();
         poll_.setInterval(16);
@@ -146,6 +146,7 @@ class WaveformCanvas final : public QWidget {
         source_ = std::move(source);
         const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
         bounds_ = snapshot.available;
+        selection_.reset();
         live_ = live;
         displayedRange_ = {};
         cursorHint_.reset();
@@ -175,7 +176,14 @@ class WaveformCanvas final : public QWidget {
         bounds_ = snapshot.available;
         sampleRate_ = snapshot.segments.front().metadata.sampleRateHz;
         tiles_.updateAvailability(snapshot);
-        if (follow || visible_.count() == 0) {
+        if (selection_) {
+            if (viewBounds().count() == 0) {
+                historyExpired_ = true;
+                update();
+            } else if (visible_.first.value < bounds_.first.value || historyExpired_) {
+                setView(visible_.first.value, visible_.count());
+            }
+        } else if (follow || visible_.count() == 0) {
             const auto count = std::min(liveSamples_, bounds_.count());
             setView(bounds_.end.value - count, count);
         } else if (visible_.first.value < bounds_.first.value) {
@@ -186,12 +194,18 @@ class WaveformCanvas final : public QWidget {
         requestView();
     }
 
-    void showTimeRange(io::SampleRange range) {
-        const auto first = std::max(range.first.value, bounds_.first.value);
-        const auto end = std::min(range.end.value, bounds_.end.value);
-        if (first < end) {
-            setView(first, end - first);
+    void setTimeSelection(std::optional<io::SampleRange> range) {
+        selection_ = range;
+        const auto bounds = viewBounds();
+        if (selection_ && bounds.count() == 0) {
+            historyExpired_ = true;
+            update();
+        } else if (selection_) {
+            setView(bounds.first.value, bounds.count());
+        } else if (historyExpired_) {
+            setView(visible_.first.value, visible_.count());
         }
+        syncTimeScroll();
     }
 
     void setAtomicUpdates(bool enabled) {
@@ -215,7 +229,10 @@ class WaveformCanvas final : public QWidget {
     [[nodiscard]] QScrollBar* timeScroll() const { return timeScroll_; }
 
     void reset() {
-        if (live_) {
+        if (selection_) {
+            const auto bounds = viewBounds();
+            setView(bounds.first.value, bounds.count());
+        } else if (live_) {
             liveSamples_ = defaultLiveSamples;
             const auto count = std::min(liveSamples_, bounds_.count());
             setView(bounds_.end.value - count, count);
@@ -225,17 +242,19 @@ class WaveformCanvas final : public QWidget {
     }
 
     void zoom(double factor, double anchor) {
-        if (bounds_.count() == 0) {
+        const auto bounds = viewBounds();
+        if (bounds.count() == 0) {
             return;
         }
-        const auto maxCount = live_ ? std::min(bounds_.count(), std::uint64_t{262'144}) : bounds_.count();
+        const auto maxCount = live_ && !selection_ ? std::min(bounds.count(), std::uint64_t{262'144})
+                                                     : bounds.count();
         const auto minCount = std::min(minVisibleSamples, maxCount);
         const auto count = bounded(std::round(static_cast<long double>(visible_.count()) * factor), minCount,
                                    maxCount);
-        if (live_) liveSamples_ = count;
+        if (live_ && !selection_) liveSamples_ = count;
         const auto delta = static_cast<long double>(visible_.count()) - count;
-        setView(bounded(static_cast<long double>(visible_.first.value) + delta * anchor, bounds_.first.value,
-                        bounds_.end.value - count),
+        setView(bounded(static_cast<long double>(visible_.first.value) + delta * anchor, bounds.first.value,
+                        bounds.end.value - count),
                 count);
     }
 
@@ -396,19 +415,35 @@ class WaveformCanvas final : public QWidget {
             std::clamp(value, static_cast<long double>(first), static_cast<long double>(last)));
     }
 
+    io::SampleRange viewBounds() const {
+        if (!selection_) {
+            return bounds_;
+        }
+        const auto first = std::max(bounds_.first.value, selection_->first.value);
+        return {{first}, {std::max(first, std::min(bounds_.end.value, selection_->end.value))}};
+    }
+
     void pan(std::uint64_t start, long double offset) {
-        const auto count = std::min(visible_.count(), bounds_.count());
-        setView(bounded(static_cast<long double>(start) + std::round(offset), bounds_.first.value,
-                        bounds_.end.value - count),
+        const auto bounds = viewBounds();
+        const auto count = std::min(visible_.count(), bounds.count());
+        setView(bounded(static_cast<long double>(start) + std::round(offset), bounds.first.value,
+                        bounds.end.value - count),
                 count);
     }
 
     void syncTimeScroll() {
-        const auto first = std::max(visible_.first.value, bounds_.first.value);
-        updateTimeScroll(*timeScroll_, bounds_.count(), first - bounds_.first.value, visible_.count());
+        const auto bounds = viewBounds();
+        const auto first = std::max(visible_.first.value, bounds.first.value);
+        updateTimeScroll(*timeScroll_, bounds.count(), first - bounds.first.value, visible_.count());
     }
 
     void setView(std::uint64_t start, std::uint64_t count) {
+        const auto bounds = viewBounds();
+        count = std::min(count, bounds.count());
+        if (count == 0) {
+            return;
+        }
+        start = std::clamp(start, bounds.first.value, bounds.end.value - count);
         const io::SampleRange next{{start}, {start + count}};
         if ((next != visible_ || historyExpired_) && !closing_) {
             historyExpired_ = false;
@@ -441,6 +476,7 @@ class WaveformCanvas final : public QWidget {
 
     Source source_;
     io::SampleRange bounds_{};
+    std::optional<io::SampleRange> selection_;
     io::SampleRange visible_{};
     static constexpr std::uint64_t defaultLiveSamples = 65'536;
     std::uint64_t liveSamples_ = defaultLiveSamples;
@@ -500,7 +536,9 @@ void WaveformPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool fol
     canvas_->refreshLive(snapshot, follow);
 }
 
-void WaveformPrototype::showTimeRange(io::SampleRange range) { canvas_->showTimeRange(range); }
+void WaveformPrototype::setTimeSelection(std::optional<io::SampleRange> range) {
+    canvas_->setTimeSelection(range);
+}
 
 void WaveformPrototype::beginShutdown() {
     setEnabled(false);

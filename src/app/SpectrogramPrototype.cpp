@@ -267,9 +267,23 @@ class SpectrogramCanvas final : public QWidget {
         update();
     }
 
-    void onTimeSelection(std::function<void()> started, std::function<void(io::SampleRange)> selected) {
+    void onTimeSelection(std::function<void()> started, std::function<void(std::optional<io::SampleRange>)> selected) {
         timeSelectionStarted_ = std::move(started);
         timeSelected_ = std::move(selected);
+    }
+
+    void clearTimeSelection() {
+        if (timeDrag_) {
+            timeDrag_.reset();
+            unsetCursor();
+        }
+        if (timeSelection_) {
+            timeSelection_.reset();
+            if (timeSelected_) {
+                timeSelected_(std::nullopt);
+            }
+            update();
+        }
     }
 
     void setColors(int floorDb, bool grayscale) {
@@ -486,7 +500,7 @@ class SpectrogramCanvas final : public QWidget {
                     }
                 }
             } else if (!timeDrag_->selection.edge()) {
-                timeSelection_.reset();
+                clearTimeSelection();
             }
             timeDrag_.reset();
             unsetCursor();
@@ -498,8 +512,7 @@ class SpectrogramCanvas final : public QWidget {
         if (event->button() == Qt::LeftButton && dragOrigin_) {
             if (!panMoved_ && std::abs(*dragOrigin_ - event->position().x()) < selectionDragThreshold &&
                 plot().contains(event->position().toPoint())) {
-                timeSelection_.reset();
-                update();
+                clearTimeSelection();
             }
             dragOrigin_.reset();
             unsetCursor();
@@ -1163,7 +1176,7 @@ class SpectrogramCanvas final : public QWidget {
     std::optional<TimeDrag> timeDrag_;
     std::optional<io::SampleRange> timeSelection_;
     std::function<void()> timeSelectionStarted_;
-    std::function<void(io::SampleRange)> timeSelected_;
+    std::function<void(std::optional<io::SampleRange>)> timeSelected_;
     const std::uint64_t revision_ = 1;
     StftPan direction_ = StftPan::Still;
     bool dirty_ = true;
@@ -1243,13 +1256,15 @@ void SpectrogramPrototype::onFullBand(std::function<void()> handler) {
 }
 
 void SpectrogramPrototype::onTimeSelection(std::function<void()> started,
-                                           std::function<void(io::SampleRange)> selected) {
+                                           std::function<void(std::optional<io::SampleRange>)> selected) {
     canvas_->onTimeSelection(std::move(started), std::move(selected));
 }
 
 void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
     canvas_->refreshLive(snapshot, follow);
 }
+
+void SpectrogramPrototype::clearTimeSelection() { canvas_->clearTimeSelection(); }
 
 void SpectrogramPrototype::beginShutdown() {
     setEnabled(false);
