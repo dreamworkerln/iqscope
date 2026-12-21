@@ -505,7 +505,7 @@ class SpectrogramCanvas final : public QWidget {
                 setRange(panDrag_->startFrame + std::llround(delta.x() * count_ / plot().width()), count_);
             } else if (panDrag_->axis == PanAxis::Frequency) {
                 setFrequencyView(panDrag_->frequencyTop + delta.y() * frequencySpan_ / plot().height(),
-                                 frequencySpan_);
+                                 frequencySpan_, true);
             }
             return;
         }
@@ -589,14 +589,30 @@ class SpectrogramCanvas final : public QWidget {
         const bool awaitingPlan = atomicUpdates_ && changingDetail_ && dirty_ && !presentsExactViewport();
         painter.save();
         painter.setClipRect(area);
+        const auto bandTop = std::max(0.0, frequencyTop_);
+        const auto bandBottom = std::min(1.0, frequencyTop_ + frequencySpan_);
+        const auto dataTop = area.top() + area.height() * (bandTop - frequencyTop_) / frequencySpan_;
+        const auto dataBottom = area.top() + area.height() * (bandBottom - frequencyTop_) / frequencySpan_;
+        const auto areaBottom = area.top() + area.height();
+        const QColor blankFrequency(42, 48, 57);
+        if (frequencyTop_ < 0.0) {
+            painter.fillRect(QRectF(area.left(), area.top(), area.width(), dataTop - area.top()), blankFrequency);
+        }
+        if (frequencyTop_ + frequencySpan_ > 1.0) {
+            painter.fillRect(QRectF(area.left(), dataBottom, area.width(), areaBottom - dataBottom), blankFrequency);
+        }
+        const auto fractionTop = 0.5 - frequencyForBandFraction(bandTop) / sampleRate_;
+        const auto fractionHeight =
+            (frequencyForBandFraction(bandTop) - frequencyForBandFraction(bandBottom)) / sampleRate_;
+        const bool cropped = frequencyBand_ || frequencySpan_ < 1.0 || frequencyTop_ != 0.0;
         const auto paintTile = [&](fft::StftFrameRange frames, const QImage& image) {
             const auto x = area.left() +
                            (static_cast<double>(frames.first) - static_cast<double>(viewport.first)) * scale;
-            const QRectF target(x, area.top(), static_cast<double>(frames.count()) * scale, area.height());
-            if (frequencyBand_ || frequencySpan_ < 1.0) {
-                const auto top = (0.5 - frequencyAt(0.0) / sampleRate_) * image.height();
-                const auto height = (frequencyAt(0.0) - frequencyAt(1.0)) / sampleRate_ * image.height();
-                painter.drawImage(target, image, QRectF(0, top, image.width(), height));
+            const QRectF target(x, dataTop, static_cast<double>(frames.count()) * scale, dataBottom - dataTop);
+            if (cropped) {
+                const QRectF sourceRect(0, fractionTop * image.height(), image.width(),
+                                        fractionHeight * image.height());
+                painter.drawImage(target, image, sourceRect);
             } else {
                 painter.drawImage(target, image);
             }
@@ -741,8 +757,9 @@ class SpectrogramCanvas final : public QWidget {
         frequencyScroll_->setEnabled(frequencyScroll_->maximum() != 0);
     }
 
-    void setFrequencyView(double top, double span) {
-        top = std::clamp(top, 0.0, 1.0 - span);
+    void setFrequencyView(double top, double span, bool allowMargin = false) {
+        const auto margin = allowMargin ? span / 2.0 : 0.0;
+        top = std::clamp(top, -margin, 1.0 - span + margin);
         if (frequencyTop_ != top || frequencySpan_ != span) {
             frequencyTop_ = top;
             frequencySpan_ = span;
@@ -759,7 +776,8 @@ class SpectrogramCanvas final : public QWidget {
         // The narrowest view is one bin of the stored STFT.
         const auto minimum = std::min(1.0, sampleRate_ / (binCount * bandWidth));
         const auto span = std::clamp(frequencySpan_ * factor, minimum, 1.0);
-        setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span);
+        const bool usingMargin = frequencyTop_ < 0.0 || frequencyTop_ > 1.0 - frequencySpan_;
+        setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span, usingMargin);
     }
 
     [[nodiscard]] int maxWindow() const {
@@ -772,10 +790,13 @@ class SpectrogramCanvas final : public QWidget {
                                 : QString::number(baseband / 1000, 'g', 4) + QStringLiteral(" kHz");
     }
 
-    double frequencyAt(double verticalFraction) const {
-        const auto fraction = frequencyTop_ + frequencySpan_ * verticalFraction;
+    double frequencyForBandFraction(double fraction) const {
         return frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, fraction)
                               : (0.5 - fraction) * sampleRate_;
+    }
+
+    double frequencyAt(double verticalFraction) const {
+        return frequencyForBandFraction(frequencyTop_ + frequencySpan_ * verticalFraction);
     }
 
     static long double sampleAt(fft::StftFrameRange viewport, double horizontalFraction) {
