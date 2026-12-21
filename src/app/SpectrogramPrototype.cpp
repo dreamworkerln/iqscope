@@ -552,6 +552,13 @@ class SpectrogramCanvas final : public QWidget {
                 viewport = previous->viewport;
             }
         }
+        if (previous && !changingDetail_) {
+            const auto covered = previous->coverage();
+            if (covered.end <= viewport.first || viewport.end <= covered.first) {
+                // A jump with no overlap holds the last complete frame and its time axis.
+                viewport = previous->viewport;
+            }
+        }
         displayedFrames_ = viewport;
         const auto scale = static_cast<double>(area.width()) / static_cast<double>(viewport.count());
         const bool awaitingPlan = atomicUpdates_ && changingDetail_ && dirty_ && !presentsExactViewport();
@@ -788,15 +795,12 @@ class SpectrogramCanvas final : public QWidget {
     [[nodiscard]] const RasterView* previousView() const {
         const auto* previous = presentation_.preview(!dirty_ && std::ranges::any_of(tiles_, &Tile::failed));
         const auto visible = visibleFrames();
-        if (!previous || previous->covers(visible)) {
+        // At the same scale, keep the detailed overlap while the new edge is calculated.
+        // The coarser overview is useful only during a change of zoom or detail.
+        if (!previous || !changingDetail_ || previous->covers(visible)) {
             return previous;
         }
-        if (overview_ && overview_->covers(visible)) {
-            return &*overview_;
-        }
-        const auto covered = previous->coverage();
-        // Only a pan can show partial coverage from the previous view.
-        return !changingDetail_ && covered.first < visible.end && visible.first < covered.end ? previous : nullptr;
+        return overview_ && overview_->covers(visible) ? &*overview_ : nullptr;
     }
 
     [[nodiscard]] QImage retainedRaster(const fft::StftTilePlan& plan) const {
