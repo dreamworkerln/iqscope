@@ -191,6 +191,8 @@ class SpectrogramCanvas final : public QWidget {
         historyExpired_ = false;
         sampleRate_ = 0;
         displayedFrames_ = {};
+        timeDrag_.reset();
+        timeSelection_.reset();
         cursorHint_.reset();
         frequencyBand_.reset();
         centerFrequency_.reset();
@@ -262,6 +264,11 @@ class SpectrogramCanvas final : public QWidget {
         frequencyBand_ = band;
         cursorHint_.reset();
         update();
+    }
+
+    void onTimeSelection(std::function<void()> started, std::function<void(io::SampleRange)> selected) {
+        timeSelectionStarted_ = std::move(started);
+        timeSelected_ = std::move(selected);
     }
 
     void setColors(int floorDb, bool grayscale) {
@@ -392,6 +399,10 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void hideEvent(QHideEvent* event) override {
+        if (timeDrag_) {
+            timeDrag_.reset();
+            unsetCursor();
+        }
         timer_.stop();
         zoomPaintDelay_.stop();
         if (runtime_) {
@@ -424,6 +435,17 @@ class SpectrogramCanvas final : public QWidget {
 
     void mousePressEvent(QMouseEvent* event) override {
         if (event->button() == Qt::LeftButton && plot().contains(event->position().toPoint())) {
+            if (event->modifiers().testFlag(Qt::ShiftModifier) && displayedFrames_.count() != 0) {
+                const auto x = std::clamp(event->position().x(), static_cast<double>(plot().left()),
+                                          static_cast<double>(plot().right() + 1));
+                timeDrag_ = TimeDrag{displayedFrames_, x, x};
+                if (timeSelectionStarted_) {
+                    timeSelectionStarted_();
+                }
+                setCursor(Qt::CrossCursor);
+                event->accept();
+                return;
+            }
             dragOrigin_ = event->position().x();
             dragStart_ = start_;
             setCursor(Qt::ClosedHandCursor);
@@ -432,6 +454,12 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void mouseMoveEvent(QMouseEvent* event) override {
+        if (timeDrag_) {
+            timeDrag_->endX = event->position().x();
+            update();
+            event->accept();
+            return;
+        }
         if (dragOrigin_) {
             const auto offset = (*dragOrigin_ - event->position().x()) * count_ / plot().width();
             setRange(dragStart_ + std::llround(offset), count_);
@@ -439,6 +467,22 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void mouseReleaseEvent(QMouseEvent* event) override {
+        if (event->button() == Qt::LeftButton && timeDrag_) {
+            timeDrag_->endX = event->position().x();
+            if (std::abs(timeDrag_->endX - timeDrag_->startX) >= 4.0) {
+                timeSelection_ = draggedRange();
+                if (timeSelected_ && timeSelection_->count() != 0) {
+                    timeSelected_(*timeSelection_);
+                }
+            } else {
+                timeSelection_.reset();
+            }
+            timeDrag_.reset();
+            unsetCursor();
+            update();
+            event->accept();
+            return;
+        }
         if (event->button() == Qt::LeftButton && dragOrigin_) {
             dragOrigin_.reset();
             unsetCursor();
@@ -508,6 +552,7 @@ class SpectrogramCanvas final : public QWidget {
                 paintTile(tile.exact.request().frames, tile.displayedImage());
             }
         }
+        drawTimeSelection(painter, area, viewport);
         painter.setPen(QColor(160, 176, 195, 55));
         for (int i = 1; i < 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
@@ -537,6 +582,44 @@ class SpectrogramCanvas final : public QWidget {
     }
 
   private:
+    struct TimeDrag {
+        fft::StftFrameRange viewport;
+        double startX;
+        double endX;
+    };
+
+    io::SampleRange draggedRange() const {
+        const auto area = plot();
+        const auto [left, right] = std::minmax(timeDrag_->startX, timeDrag_->endX);
+        const auto fraction = [&](double x) {
+            return std::clamp((x - area.left()) / area.width(), 0.0, 1.0);
+        };
+        return {{static_cast<std::uint64_t>(std::floor(sampleAt(timeDrag_->viewport, fraction(left))))},
+                {static_cast<std::uint64_t>(std::ceil(sampleAt(timeDrag_->viewport, fraction(right))))}};
+    }
+
+    void drawTimeSelection(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
+        const auto selection = timeDrag_ ? std::optional{draggedRange()} : timeSelection_;
+        if (!selection || selection->count() == 0) {
+            return;
+        }
+        const auto start = sampleAt(viewport, 0.0);
+        const auto end = sampleAt(viewport, 1.0);
+        const auto first = std::max(start, static_cast<long double>(selection->first.value));
+        const auto last = std::min(end, static_cast<long double>(selection->end.value));
+        if (first >= last) {
+            return;
+        }
+        const auto x = [&](long double sample) {
+            return area.left() + static_cast<double>((sample - start) / (end - start)) * area.width();
+        };
+        const auto left = x(first);
+        const QRectF range(left, area.top(), x(last) - left, area.height());
+        painter.fillRect(range, QColor(83, 207, 240, 38));
+        painter.setPen(QColor(83, 207, 240));
+        painter.drawRect(range);
+    }
+
     void syncTimeScroll() {
         const auto start = std::max(frameFloor_, static_cast<std::uint64_t>(start_));
         updateTimeScroll(*timeScroll_, frameCount_ - frameFloor_, start - frameFloor_,
@@ -558,10 +641,14 @@ class SpectrogramCanvas final : public QWidget {
                               : (0.5 - verticalFraction) * sampleRate_;
     }
 
-    double timeAt(fft::StftFrameRange viewport, double horizontalFraction) const {
-        const auto frame = static_cast<double>(viewport.first) + static_cast<double>(viewport.count()) *
+    static long double sampleAt(fft::StftFrameRange viewport, double horizontalFraction) {
+        const auto frame = static_cast<long double>(viewport.first) + static_cast<long double>(viewport.count()) *
                            horizontalFraction;
-        return (frame * hop + binCount / 2.0) / sampleRate_;
+        return frame * hop + binCount / 2.0L;
+    }
+
+    double timeAt(fft::StftFrameRange viewport, double horizontalFraction) const {
+        return static_cast<double>(sampleAt(viewport, horizontalFraction) / sampleRate_);
     }
 
     QString cursorText(QPointF point) const {
@@ -1022,6 +1109,10 @@ class SpectrogramCanvas final : public QWidget {
     std::optional<double> centerFrequency_;
     std::optional<coordinates::BasebandBand> frequencyBand_;
     fft::StftFrameRange displayedFrames_{};
+    std::optional<TimeDrag> timeDrag_;
+    std::optional<io::SampleRange> timeSelection_;
+    std::function<void()> timeSelectionStarted_;
+    std::function<void(io::SampleRange)> timeSelected_;
     const std::uint64_t revision_ = 1;
     StftPan direction_ = StftPan::Still;
     bool dirty_ = true;
@@ -1098,6 +1189,11 @@ void SpectrogramPrototype::setFrequencyBand(std::optional<coordinates::BasebandB
 
 void SpectrogramPrototype::onFullBand(std::function<void()> handler) {
     connect(fullBandButton_, &QPushButton::clicked, this, std::move(handler));
+}
+
+void SpectrogramPrototype::onTimeSelection(std::function<void()> started,
+                                           std::function<void(io::SampleRange)> selected) {
+    canvas_->onTimeSelection(std::move(started), std::move(selected));
 }
 
 void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {

@@ -97,6 +97,8 @@ class MainWindow final : public QMainWindow {
         layout->addWidget(instruments_, 1);
         fullSpan->onBandChanged([this](auto band) { spectrogram->setFrequencyBand(band); });
         spectrogram->onFullBand([this] { fullSpan->clearBand(); });
+        spectrogram->onTimeSelection([this] { followLive_->setChecked(false); },
+                                     [this](iqscope::io::SampleRange range) { waveform->showTimeRange(range); });
         setCentralWidget(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
             if (index < fileSourceIndex) {

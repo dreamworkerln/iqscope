@@ -186,6 +186,14 @@ class WaveformCanvas final : public QWidget {
         requestView();
     }
 
+    void showTimeRange(io::SampleRange range) {
+        const auto first = std::max(range.first.value, bounds_.first.value);
+        const auto end = std::min(range.end.value, bounds_.end.value);
+        if (first < end) {
+            setView(first, end - first);
+        }
+    }
+
     void setAtomicUpdates(bool enabled) {
         atomicUpdates_ = enabled;
         tiles_.setAtomicUpdates(enabled);
@@ -491,6 +499,8 @@ void WaveformPrototype::setSource(Source source, bool live) { canvas_->setSource
 void WaveformPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
     canvas_->refreshLive(snapshot, follow);
 }
+
+void WaveformPrototype::showTimeRange(io::SampleRange range) { canvas_->showTimeRange(range); }
 
 void WaveformPrototype::beginShutdown() {
     setEnabled(false);

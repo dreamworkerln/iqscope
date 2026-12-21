@@ -2,7 +2,6 @@
 
 #include <QEvent>
 #include <QMouseEvent>
-#include <QTimer>
 #include <QToolTip>
 #include <QWidget>
 #include <functional>
@@ -17,20 +16,9 @@ class PlotCursorHint final : public QObject {
     PlotCursorHint(QWidget& plot, TextAt textAt) : plot_(plot), textAt_(std::move(textAt)) {
         plot_.setMouseTracking(true);
         plot_.installEventFilter(this);
-        timer_.setSingleShot(true);
-        timer_.setTimerType(Qt::PreciseTimer);
-        timer_.setInterval(hoverDelayMs);
-        connect(&timer_, &QTimer::timeout, this, [this] {
-            const auto text = textAt_(position_);
-            if (!text.isEmpty() && plot_.isVisible()) {
-                QToolTip::showText(plot_.mapToGlobal(position_.toPoint()), text, &plot_);
-                shown_ = true;
-            }
-        });
     }
 
     void reset() {
-        timer_.stop();
         if (shown_) {
             QToolTip::hideText();
             shown_ = false;
@@ -42,10 +30,12 @@ class PlotCursorHint final : public QObject {
         switch (event->type()) {
         case QEvent::MouseMove: {
             const auto* mouse = static_cast<QMouseEvent*>(event);
-            reset();
-            if (mouse->buttons() == Qt::NoButton) {
-                position_ = mouse->position();
-                timer_.start();
+            const auto text = mouse->buttons() == Qt::NoButton ? textAt_(mouse->position()) : QString{};
+            if (text.isEmpty()) {
+                reset();
+            } else if (plot_.isVisible()) {
+                QToolTip::showText(mouse->globalPosition().toPoint(), text, &plot_);
+                shown_ = true;
             }
             break;
         }
@@ -62,11 +52,8 @@ class PlotCursorHint final : public QObject {
     }
 
   private:
-    static constexpr int hoverDelayMs = 300;
     QWidget& plot_;
     TextAt textAt_;
-    QPointF position_;
-    QTimer timer_;
     bool shown_{};
 };
 

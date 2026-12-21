@@ -14,6 +14,7 @@ class WaveformPrototype final : public QWidget {
     WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
     void setSource(std::shared_ptr<const io::IIqDataSource> source, bool live = false);
     void refreshLive(const io::SourceSnapshot& snapshot, bool follow);
+    void showTimeRange(io::SampleRange range);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
     [[nodiscard]] bool viewReady() const;
