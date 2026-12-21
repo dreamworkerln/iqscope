@@ -346,6 +346,21 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     }
     drawTrace(painter, plot, spectrum_->mean, meanColor);
     drawTrace(painter, plot, spectrum_->peak, peakColor);
+    if (band) {
+        const auto [left, right] = bandEdges(*band);
+        const auto center = (left + right) / 2.0;
+        painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
+        painter.drawLine(QPointF(center, plot.top()), QPointF(center, plot.bottom()));
+        const auto label = QStringLiteral("Center on selection");
+        const auto metrics = painter.fontMetrics();
+        const auto width = metrics.horizontalAdvance(label) + 10;
+        const auto x = std::clamp(qRound(center) - width / 2, plot.left(),
+                                  std::max(plot.left(), plot.right() - width));
+        const QRect badge(x, plot.top() + 6, width, metrics.height() + 2);
+        painter.fillRect(badge, QColor(21, 28, 38, 225));
+        painter.setPen(QColor(190, 208, 222));
+        painter.drawText(badge, Qt::AlignCenter, label);
+    }
 }
 
 } // namespace iqscope::app

@@ -654,7 +654,7 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawLine(x, area.top(), x, area.bottom());
             painter.drawLine(area.left(), y, area.right(), y);
         }
-        drawFcMarker(painter, area);
+        drawSelectionCenter(painter, area);
         QString status;
         if (failed || (waitingForLiveFrame && !dirty_ && std::ranges::any_of(tiles_, &Tile::failed))) {
             status = QStringLiteral("Some tiles could not be calculated");
@@ -849,17 +849,15 @@ class SpectrogramCanvas final : public QWidget {
         return rect().adjusted(margin, 12, -38, -46);
     }
 
-    void drawFcMarker(QPainter& painter, const QRect& area) const {
-        // The capture center is zero in the baseband coordinates.
-        const auto high = frequencyAt(0.0);
-        const auto low = frequencyAt(1.0);
-        if (low >= 0.0 || high <= 0.0) {
+    void drawSelectionCenter(QPainter& painter, const QRect& area) const {
+        const auto fraction = (0.5 - frequencyTop_) / frequencySpan_;
+        if (!frequencyBand_ || fraction <= 0.0 || fraction >= 1.0) {
             return;
         }
-        const auto y = area.top() + area.height() * high / (high - low);
+        const auto y = area.top() + area.height() * fraction;
         painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
         painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
-        const auto label = QStringLiteral("Fc");
+        const auto label = QStringLiteral("Center on selection");
         const auto metrics = painter.fontMetrics();
         const auto width = metrics.horizontalAdvance(label) + 10;
         const auto labelY = std::max(area.top() + 2, qRound(y) - metrics.height() - 3);
