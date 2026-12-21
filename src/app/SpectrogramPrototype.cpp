@@ -857,7 +857,7 @@ class SpectrogramCanvas final : public QWidget {
         const auto y = area.top() + area.height() * fraction;
         painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
         painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
-        const auto label = QStringLiteral("Center on selection");
+        const auto label = QStringLiteral("Band center");
         const auto metrics = painter.fontMetrics();
         const auto width = metrics.horizontalAdvance(label) + 10;
         const auto labelY = std::max(area.top() + 2, qRound(y) - metrics.height() - 3);
@@ -1408,7 +1408,7 @@ void SpectrogramPrototype::setFrequencyBand(std::optional<coordinates::BasebandB
 
 void SpectrogramPrototype::updateFrequencyBandControls(bool hasBand) {
     fullBandButton_->setEnabled(hasBand);
-    centerFrequencyButton_->setText(hasBand ? QStringLiteral("Center on selection") : QStringLiteral("Center on Fc"));
+    centerFrequencyButton_->setText(hasBand ? QStringLiteral("Center band") : QStringLiteral("Center on Fc"));
     centerFrequencyButton_->setToolTip(hasBand ? QStringLiteral("Center the frequency view on the Full Span selection.") :
                                                 QStringLiteral("Center the frequency view on the capture center (Fc)."));
 }
