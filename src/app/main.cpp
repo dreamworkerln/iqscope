@@ -1,4 +1,6 @@
 #include "iqscope/Version.hpp"
+#include "iqscope/io/GqrxFilename.hpp"
+#include "iqscope/io/RawIqFile.hpp"
 
 #include "BenchmarkDialog.hpp"
 #include "BenchmarkRunner.hpp"
@@ -17,10 +19,18 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
 #include <QEventLoop>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
@@ -29,6 +39,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QString>
 #include <QStringList>
@@ -55,15 +66,17 @@ class MainWindow final : public QMainWindow {
         auto* workspace = new QWidget(this);
         auto* layout = new QVBoxLayout(workspace);
         auto* signalRow = new QHBoxLayout;
-        auto* signal = new QComboBox(workspace);
-        signal->setObjectName(QStringLiteral("prototypeSignal"));
-        signal->addItems({QStringLiteral("Repeating chirp"), QStringLiteral("6 kHz tone")});
+        signal_ = new QComboBox(workspace);
+        signal_->setObjectName(QStringLiteral("prototypeSignal"));
+        signal_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        signal_->setMinimumContentsLength(14);
+        signal_->addItems({QStringLiteral("Repeating chirp"), QStringLiteral("6 kHz tone")});
         auto* label = new QLabel(QStringLiteral("I/Q signal"), workspace);
-        label->setBuddy(signal);
+        label->setBuddy(signal_);
         signalRow->addWidget(label);
-        signalRow->addWidget(signal);
-        signalRow->addWidget(
-            new QLabel(QStringLiteral("%1 kS/s").arg(iqscope::app::demoSampleRate / 1000.0), workspace));
+        signalRow->addWidget(signal_);
+        sampleRateLabel_ = new QLabel(workspace);
+        signalRow->addWidget(sampleRateLabel_);
         signalRow->addStretch();
         layout->addLayout(signalRow);
         auto* instruments = new QTabWidget(workspace);
@@ -73,14 +86,10 @@ class MainWindow final : public QMainWindow {
         instruments->addTab(waveform, QStringLiteral("I/Q Waveform"));
         layout->addWidget(instruments, 1);
         setCentralWidget(workspace);
-        const auto setSignal = [this](int index) {
-            auto source = iqscope::app::makePrototypeSignal(index == 1);
-            spectrogram->setSource(source);
-            fullSpan->setSource(source);
-            waveform->setSource(std::move(source));
-        };
-        connect(signal, &QComboBox::currentIndexChanged, this, setSignal);
-        setSignal(signal->currentIndex());
+        connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
+            setViewerSource(index < fileSourceIndex ? iqscope::app::makePrototypeSignal(index == 1) : fileSource_);
+        });
+        setViewerSource(iqscope::app::makePrototypeSignal(false));
         shutdownPoll_.setInterval(50);
         connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });
     }
@@ -90,6 +99,90 @@ class MainWindow final : public QMainWindow {
     iqscope::app::WaveformPrototype* const waveform;
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
+
+    void openIq() {
+        QSettings settings;
+        const auto path = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Open I/Q recording"), settings.value(QStringLiteral("viewer/iqDirectory")).toString(),
+            QStringLiteral("GQRX raw I/Q (*.raw);;All files (*)"));
+        if (path.isEmpty()) {
+            return;
+        }
+
+        const QFileInfo file(path);
+        const auto hints = iqscope::io::parseGqrxFilename(file.fileName().toStdString());
+        QDialog dialog(this);
+        dialog.setWindowTitle(QStringLiteral("Confirm I/Q format"));
+        auto* form = new QFormLayout(&dialog);
+        auto* name = new QLabel(file.fileName(), &dialog);
+        name->setTextFormat(Qt::PlainText);
+        form->addRow(QStringLiteral("File"), name);
+        form->addRow(QStringLiteral("Format"), new QLabel(QStringLiteral("Raw interleaved I/Q, float32 little-endian")));
+        auto* rate = new QLineEdit(&dialog);
+        auto* center = new QLineEdit(&dialog);
+        center->setPlaceholderText(QStringLiteral("Optional · relative frequency if blank"));
+        if (hints) {
+            rate->setText(QString::number(hints->sampleRateHz, 'g', 15));
+            center->setText(QString::number(hints->centerFrequencyHz, 'g', 15));
+        }
+        form->addRow(QStringLiteral("Sample rate (Hz)"), rate);
+        form->addRow(QStringLiteral("RF center (Hz)"), center);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+        while (dialog.exec() == QDialog::Accepted) {
+            bool rateValid = false;
+            bool centerValid = false;
+            const double sampleRate = rate->text().toDouble(&rateValid);
+            const auto centerText = center->text().trimmed();
+            const double centerHz = centerText.toDouble(&centerValid);
+            if (!rateValid || !std::isfinite(sampleRate) || sampleRate <= 0 ||
+                (!centerText.isEmpty() && (!centerValid || !std::isfinite(centerHz)))) {
+                QMessageBox::warning(&dialog, QStringLiteral("Invalid I/Q parameters"),
+                                     QStringLiteral("Enter a positive sample rate and an optional RF center in Hz."));
+                continue;
+            }
+            const std::optional<double> rfCenter = centerText.isEmpty() ? std::nullopt : std::optional{centerHz};
+            try {
+                auto recording = iqscope::io::openRawIqFile(
+                    QFile::encodeName(path).constData(), {"viewer-file-" + std::to_string(++fileSourceRevision_)},
+                    {sampleRate, rfCenter, iqscope::io::SampleFormat::Cf32Le});
+                const auto samples = recording.source->snapshot().available.count();
+                if (samples == 0) {
+                    QMessageBox::warning(this, QStringLiteral("Empty I/Q recording"),
+                                         QStringLiteral("The file contains no complete I/Q samples."));
+                    return;
+                }
+                if (!std::isfinite(static_cast<double>(samples) / sampleRate)) {
+                    QMessageBox::warning(&dialog, QStringLiteral("Invalid I/Q parameters"),
+                                         QStringLiteral("The sample rate is too small for the length of this file."));
+                    continue;
+                }
+                if (recording.trailingBytes != 0) {
+                    QMessageBox::warning(this, QStringLiteral("Incomplete I/Q sample"),
+                                         QStringLiteral("%1 trailing bytes will be ignored.")
+                                             .arg(static_cast<qulonglong>(recording.trailingBytes)));
+                }
+                settings.setValue(QStringLiteral("viewer/iqDirectory"), file.absolutePath());
+                fileSource_ = std::move(recording.source);
+                const QSignalBlocker block(signal_);
+                if (signal_->count() == fileSourceIndex) {
+                    signal_->addItem(file.fileName());
+                } else {
+                    signal_->setItemText(fileSourceIndex, file.fileName());
+                }
+                signal_->setItemData(fileSourceIndex, path, Qt::ToolTipRole);
+                signal_->setCurrentIndex(fileSourceIndex);
+                setViewerSource(fileSource_);
+            } catch (const std::exception& error) {
+                QMessageBox::critical(this, QStringLiteral("Cannot open I/Q recording"),
+                                      QString::fromLocal8Bit(error.what()));
+            }
+            return;
+        }
+    }
 
   protected:
     void closeEvent(QCloseEvent* event) override {
@@ -155,6 +248,20 @@ class MainWindow final : public QMainWindow {
     }
 
   private:
+    void setViewerSource(std::shared_ptr<const iqscope::io::IIqDataSource> source) {
+        const auto snapshot = source->snapshot();
+        const auto rate = snapshot.segments.front().metadata.sampleRateHz;
+        sampleRateLabel_->setText(QStringLiteral("%1 kS/s").arg(rate / 1000, 0, 'g', 12));
+        spectrogram->setSource(source);
+        fullSpan->setSource(source);
+        waveform->setSource(std::move(source));
+    }
+
+    static constexpr int fileSourceIndex = 2;
+    QComboBox* signal_{};
+    QLabel* sampleRateLabel_{};
+    std::shared_ptr<const iqscope::io::IIqDataSource> fileSource_;
+    std::uint64_t fileSourceRevision_{};
     iqscope::logging::Logger& logger_;
     QTimer shutdownPoll_;
     QElapsedTimer shutdownElapsed_;
@@ -337,6 +444,10 @@ int main(int argc, char* argv[]) {
     auto* monitor = window.monitor;
     window.addDockWidget(Qt::RightDockWidgetArea, monitor);
     monitor->hide();
+    auto* file = window.menuBar()->addMenu(QStringLiteral("&File"));
+    auto* openIq = file->addAction(QStringLiteral("&Open I/Q…"));
+    openIq->setShortcut(QKeySequence::Open);
+    QObject::connect(openIq, &QAction::triggered, &window, &MainWindow::openIq);
     auto* view = window.menuBar()->addMenu(QStringLiteral("&View"));
     view->addAction(monitor->toggleViewAction());
 

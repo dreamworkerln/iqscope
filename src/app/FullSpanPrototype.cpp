@@ -65,12 +65,8 @@ void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> sourc
     }
     stop_.request_stop();
     source_ = std::move(source);
-    if (source_) {
-        const auto snapshot = source_->snapshot();
-        sampleRate_ = snapshot.segments.empty() ? 0.0 : snapshot.segments.front().metadata.sampleRateHz;
-    } else {
-        sampleRate_ = 0.0;
-    }
+    const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
+    metadata_ = snapshot.segments.empty() ? io::RecordingMetadata{} : snapshot.segments.front().metadata;
     spectrum_.reset();
     failed_ = false;
     startScan();
@@ -143,15 +139,16 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), palette().window());
     const auto plot = rect().adjusted(73, 42, -38, -57);
     painter.fillRect(plot, QColor(21, 28, 38));
-    const auto sampleRate = spectrum_ ? spectrum_->frequency.metadata().sampleRateHz : sampleRate_;
     for (int i = 0; i <= 4; ++i) {
         const auto x = plot.left() + i * plot.width() / 4;
         painter.setPen(QColor(160, 176, 195, 55));
         painter.drawLine(x, plot.top(), x, plot.bottom());
         painter.setPen(palette().text().color());
-        const auto khz = (i / 4.0 - 0.5) * sampleRate / 1000.0;
-        painter.drawText(QRect(x - 34, plot.bottom() + 5, 68, 18), Qt::AlignCenter,
-                         QString::number(khz, 'g', 4));
+        const auto baseband = (i / 4.0 - 0.5) * metadata_.sampleRateHz;
+        const auto frequency = metadata_.centerFrequencyHz
+            ? QString::number((*metadata_.centerFrequencyHz + baseband) / 1e6, 'f', 4)
+            : QString::number(baseband / 1000, 'g', 4);
+        painter.drawText(QRect(x - 38, plot.bottom() + 5, 76, 18), Qt::AlignCenter, frequency);
     }
     for (int i = 0; i <= 5; ++i) {
         const auto y = plot.top() + i * plot.height() / 5;
@@ -164,7 +161,8 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     painter.setPen(palette().text().color());
     painter.drawText(QRect(10, plot.top() - 29, 55, 20), Qt::AlignRight, QStringLiteral("dBFS"));
     painter.drawText(QRect(plot.left(), plot.bottom() + 25, plot.width(), 18), Qt::AlignCenter,
-                     QStringLiteral("Baseband frequency (kHz)"));
+                     metadata_.centerFrequencyHz ? QStringLiteral("RF frequency (MHz)")
+                                                 : QStringLiteral("Baseband frequency (kHz)"));
 
     drawLegend(painter, {plot.left(), 26}, QColor(48, 147, 187), QStringLiteral("Peak hold"));
     drawLegend(painter, {plot.left() + 105, 26}, QColor(188, 118, 22), QStringLiteral("Mean power"));

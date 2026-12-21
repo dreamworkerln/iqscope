@@ -33,7 +33,7 @@ class FullSpanPrototype final : public QWidget {
     std::optional<fft::FullSpanSpectrum> spectrum_;
     std::stop_source stop_;
     QTimer poll_;
-    double sampleRate_{};
+    io::RecordingMetadata metadata_;
     bool failed_{};
     bool closing_{};
 };

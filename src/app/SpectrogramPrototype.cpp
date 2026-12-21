@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QHideEvent>
 #include <QImage>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
@@ -28,8 +29,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr int binCount = demoSpectrogramFftSize;
 constexpr auto hop = demoSpectrogramHop;
-constexpr auto sampleRate = demoSampleRate;
-constexpr auto frameCount = demoSpectrogramFrames;
+// Keep the amount of visible STFT work bounded independently of file size.
+constexpr std::uint64_t maxVisibleFrames = demoSpectrogramFrames;
 constexpr int minimumVisibleFrames = 16;
 constexpr int rowsPerTile = 64;
 constexpr int tileBytes = rowsPerTile * binCount * sizeof(float);
@@ -162,20 +163,29 @@ class SpectrogramCanvas final : public QWidget {
         source_ = std::move(source);
         changingDetail_ = false;
         prefetchDeferred_ = false;
-        if (!source_) {
-            planned_.reset();
-            invalidateView();
-            update();
-            return;
+        frameCount_ = 0;
+        sampleRate_ = 0;
+        centerFrequency_.reset();
+        if (source_) {
+            const auto snapshot = source_->snapshot();
+            if (!snapshot.segments.empty()) {
+                const auto& segment = snapshot.segments.front();
+                frameCount_ = fft::StftGrid(segment.range, {binCount, hop}).frameCount();
+                sampleRate_ = segment.metadata.sampleRateHz;
+                centerFrequency_ = segment.metadata.centerFrequencyHz;
+            }
+            const auto changed = runtime_->pipeline.advanceRevision(snapshot.id, revision_);
+            Q_ASSERT(changed);
+            (void)changed;
         }
-        const auto changed = runtime_->pipeline.advanceRevision(source_->snapshot().id, revision_);
-        Q_ASSERT(changed);
-        (void)changed;
         start_ = 0;
-        count_ = frameCount;
+        count_ = maxWindow();
+        dragOrigin_.reset();
+        unsetCursor();
         level_.reset();
         planned_.reset();
         invalidateView();
+        update();
     }
 
     void setColors(int floorDb, bool grayscale) {
@@ -222,12 +232,31 @@ class SpectrogramCanvas final : public QWidget {
         }
     }
 
-    void reset() { setRange(0, frameCount); }
+    void reset() { setRange(start_, maxWindow()); }
+
+    void goToTime() {
+        if (count_ == 0) {
+            return;
+        }
+        const auto toSeconds = [this](std::int64_t frame) { return static_cast<double>(frame) * hop / sampleRate_; };
+        bool accepted = false;
+        const double seconds = QInputDialog::getDouble(
+            this, QStringLiteral("Go to time"), QStringLiteral("Window start (s)"), toSeconds(start_), 0,
+            toSeconds(static_cast<std::int64_t>(frameCount_) - count_), 9, &accepted);
+        if (accepted) {
+            setRange(std::llround(seconds * sampleRate_ / hop), count_);
+        }
+    }
 
     void zoom(double factor, double anchor) {
-        const auto newCount =
-            std::clamp(static_cast<int>(std::lround(count_ * factor)), minimumVisibleFrames, frameCount);
-        const auto newStart = start_ + static_cast<int>(std::lround((count_ - newCount) * anchor));
+        if (count_ == 0 || factor <= 0 || !std::isfinite(factor)) {
+            return;
+        }
+        const auto maxCount = maxWindow();
+        const auto lower = std::min(minimumVisibleFrames, maxCount);
+        const auto newCount = static_cast<int>(std::lround(
+            std::clamp(count_ * factor, static_cast<double>(lower), static_cast<double>(maxCount))));
+        const auto newStart = start_ + std::llround((count_ - newCount) * anchor);
         setRange(newStart, newCount);
     }
 
@@ -319,7 +348,7 @@ class SpectrogramCanvas final : public QWidget {
     void mouseMoveEvent(QMouseEvent* event) override {
         if (dragOrigin_) {
             const auto offset = (*dragOrigin_ - event->position().x()) * count_ / plot().width();
-            setRange(dragStart_ + static_cast<int>(std::lround(offset)), count_);
+            setRange(dragStart_ + std::llround(offset), count_);
         }
     }
 
@@ -337,6 +366,11 @@ class SpectrogramCanvas final : public QWidget {
         painter.fillRect(rect(), palette().window());
         const auto area = plot();
         painter.fillRect(area, QColor(21, 28, 38));
+        if (count_ == 0) {
+            painter.setPen(Qt::white);
+            painter.drawText(area, Qt::AlignCenter, QStringLiteral("Recording is too short for a full STFT window"));
+            return;
+        }
         const auto scale = static_cast<double>(area.width()) / count_;
         bool sparse = false;
         int missing = 0;
@@ -346,7 +380,7 @@ class SpectrogramCanvas final : public QWidget {
         painter.save();
         painter.setClipRect(area);
         const auto paintTile = [&](fft::StftFrameRange frames, const QImage& image) {
-            const auto x = area.left() + (static_cast<double>(frames.first) - start_) * scale;
+            const auto x = area.left() + (static_cast<double>(frames.first) - static_cast<double>(start_)) * scale;
             painter.drawImage(
                 QRectF(x, area.top(), static_cast<double>(frames.count()) * scale, area.height()), image);
         };
@@ -394,20 +428,30 @@ class SpectrogramCanvas final : public QWidget {
     }
 
   private:
+    [[nodiscard]] int maxWindow() const {
+        return static_cast<int>(std::min(frameCount_, maxVisibleFrames));
+    }
+
     QRect plot() const { return rect().adjusted(76, 12, -38, -46); }
 
     void drawAxes(QPainter& painter, const QRect& area) const {
         painter.setPen(palette().text().color());
         painter.drawRect(area);
+        const auto tickSamples = static_cast<double>(hop) * count_ / 4.0;
+        const int decimals = static_cast<int>(std::clamp(
+            std::ceil(std::log10(sampleRate_ / tickSamples)) + 1, count_ < 256 ? 3.0 : 2.0, 9.0));
         for (int i = 0; i <= 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
             const auto y = area.top() + i * area.height() / 4;
-            const auto seconds = (start_ + count_ * i / 4.0) * hop / sampleRate + binCount / (2 * sampleRate);
-            painter.drawText(QRect(x - 34, area.bottom() + 4, 68, 18), Qt::AlignCenter,
-                             QString::number(seconds, 'f', count_ < 256 ? 3 : 2));
-            const auto khz = (0.5 - i / 4.0) * sampleRate / 1000.0;
-            painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter,
-                             QString::number(khz, 'g', 4) + QStringLiteral(" kHz"));
+            const auto seconds = ((static_cast<double>(start_) + count_ * i / 4.0) * hop + binCount / 2.0) /
+                                 sampleRate_;
+            painter.drawText(QRect(x - 47, area.bottom() + 4, 94, 18), Qt::AlignCenter,
+                             QString::number(seconds, 'f', decimals));
+            const auto baseband = (0.5 - i / 4.0) * sampleRate_;
+            const auto frequency = centerFrequency_
+                ? QString::number((*centerFrequency_ + baseband) / 1e6, 'f', 4) + QStringLiteral(" MHz")
+                : QString::number(baseband / 1000, 'g', 4) + QStringLiteral(" kHz");
+            painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter, frequency);
         }
         painter.drawText(QRect(area.left(), area.bottom() + 22, area.width(), 18), Qt::AlignCenter,
                          QStringLiteral("Time (s)"));
@@ -522,11 +566,11 @@ class SpectrogramCanvas final : public QWidget {
         dirty_ = true;
     }
 
-    void setRange(int start, int count) {
-        if (!runtime_) {
+    void setRange(std::int64_t start, int count) {
+        if (!runtime_ || count == 0) {
             return;
         }
-        start = std::clamp(start, 0, frameCount - count);
+        start = std::clamp(start, std::int64_t{0}, static_cast<std::int64_t>(frameCount_) - count);
         if (start == start_ && count == count_) {
             return;
         }
@@ -586,7 +630,7 @@ class SpectrogramCanvas final : public QWidget {
         }
         const auto visible = visibleFrames();
         const auto tilePlan =
-            planViewportTiles(visible.first, visible.end, frameCount, origin->key().framesPerTile);
+            planViewportTiles(visible.first, visible.end, frameCount_, origin->key().framesPerTile);
         const auto [first, end] = tilePlan.visible;
         const StftPrefetchViewport view{segment, revision_,  settings,         first,
                                         end,     direction_, tilePlan.corridor};
@@ -694,7 +738,7 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void tick() {
-        if (!source_) {
+        if (!source_ || count_ == 0) {
             return;
         }
         const bool showingPrevious = previousView() != nullptr;
@@ -771,9 +815,12 @@ class SpectrogramCanvas final : public QWidget {
     SpectrogramPrototype::Snapshot stats_;
     Clock::time_point since_{};
     std::optional<double> dragOrigin_;
-    int dragStart_{};
-    int start_{};
-    int count_ = frameCount;
+    std::int64_t dragStart_{};
+    std::int64_t start_{};
+    int count_{};
+    std::uint64_t frameCount_{};
+    double sampleRate_{};
+    std::optional<double> centerFrequency_;
     const std::uint64_t revision_ = 1;
     StftPan direction_ = StftPan::Still;
     bool dirty_ = true;
@@ -798,7 +845,8 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
     zoomIn->setObjectName(QStringLiteral("spectrogramZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
-    auto* reset = new QPushButton(QStringLiteral("Fit time"), this);
+    auto* reset = new QPushButton(QStringLiteral("Fit time window"), this);
+    auto* goTo = new QPushButton(QStringLiteral("Go to time…"), this);
     controls->addWidget(palette);
     controls->addWidget(new QLabel(QStringLiteral("Floor"), this));
     controls->addWidget(floor);
@@ -817,6 +865,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     controls->addWidget(zoomIn);
     controls->addWidget(zoomOut);
     controls->addWidget(reset);
+    controls->addWidget(goTo);
     layout->addWidget(canvas_, 1);
 
     const auto recolor = [this, floor, palette] {
@@ -826,7 +875,8 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     connect(floor, &QSpinBox::valueChanged, canvas_, recolor);
     connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
-    connect(reset, &QPushButton::clicked, canvas_, [this] { canvas_->reset(); });
+    connect(reset, &QPushButton::clicked, canvas_, &SpectrogramCanvas::reset);
+    connect(goTo, &QPushButton::clicked, canvas_, &SpectrogramCanvas::goToTime);
 }
 
 void SpectrogramPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source) {
