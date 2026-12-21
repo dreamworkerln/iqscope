@@ -184,7 +184,6 @@ class SpectrogramCanvas final : public QWidget {
         frameCount_ = 0;
         frameFloor_ = 0;
         live_ = live;
-        followingLive_ = live;
         liveFrames_ = defaultLiveFrames;
         liveSnapshot_ = {};
         historyExpired_ = false;
@@ -219,7 +218,6 @@ class SpectrogramCanvas final : public QWidget {
         }
         const auto oldEnd = frameCount_;
         const auto oldFloor = frameFloor_;
-        followingLive_ = follow;
         const auto& segment = snapshot.segments.front();
         const auto coverage = fft::StftGrid(segment.range, {binCount, hop}).containedIn(snapshot.available);
         // Every supported live display LOD has a tile width dividing this
@@ -454,10 +452,11 @@ class SpectrogramCanvas final : public QWidget {
         bool sparse = false;
         int missing = 0;
         bool failed = false;
-        const auto* previous = previousView();
+        const bool atomicReplay = atomicUpdates_ && live_;
+        const bool waitingForLiveFrame = atomicReplay && !presentsExactViewport();
+        const auto* previous = atomicReplay ? nullptr : previousView();
         auto viewport = visibleFrames();
-        const bool holdLive = atomicUpdates_ && live_ && followingLive_ && !presentsExactViewport();
-        if ((!previous && zoomPaintDelay_.isActive()) || (holdLive && (!previous || !previous->covers(viewport)))) {
+        if (waitingForLiveFrame || (!atomicReplay && !previous && zoomPaintDelay_.isActive())) {
             previous = presentation_.complete();
             if (previous) {
                 // Keep the held frame on its own time scale until its replacement is ready.
@@ -478,7 +477,7 @@ class SpectrogramCanvas final : public QWidget {
             for (const auto& tile : previous->tiles) {
                 paintTile(tile.frames, tile.image);
             }
-        } else if (!awaitingPlan) {
+        } else if (!awaitingPlan && !waitingForLiveFrame) {
             for (const auto& tile : tiles_) {
                 if (tile.image.isNull()) {
                     ++missing;
@@ -497,13 +496,13 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawLine(area.left(), y, area.right(), y);
         }
         QString status;
-        if (failed) {
+        if (failed || (waitingForLiveFrame && !dirty_ && std::ranges::any_of(tiles_, &Tile::failed))) {
             status = QStringLiteral("Some tiles could not be calculated");
-        } else if (previous) {
+        } else if (previous && !waitingForLiveFrame) {
             status = QStringLiteral("Preparing view…");
         } else if (sparse) {
             status = QStringLiteral("Sparse Preview · refining");
-        } else if (awaitingPlan || missing > 0 || tiles_.empty()) {
+        } else if (!previous && (waitingForLiveFrame || awaitingPlan || missing > 0 || tiles_.empty())) {
             status = QStringLiteral("Calculating…");
         }
         if (!status.isEmpty()) {
@@ -966,7 +965,6 @@ class SpectrogramCanvas final : public QWidget {
     io::SourceSnapshot liveSnapshot_;
     int liveFrames_ = defaultLiveFrames;
     bool live_{};
-    bool followingLive_{};
     bool historyExpired_{};
     double sampleRate_{};
     std::optional<double> centerFrequency_;
