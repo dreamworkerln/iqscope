@@ -836,12 +836,16 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     QRect plot() const {
-        int margin = 76;
-        if (frequencyBand_) {
-            const auto metrics = fontMetrics();
-            margin = std::max({margin, metrics.horizontalAdvance(frequencyLabel(frequencyBand_->first.hz)) + 10,
-                               metrics.horizontalAdvance(frequencyLabel(frequencyBand_->end.hz)) + 10});
+        constexpr int minimumMargin = 76;
+        constexpr int labelPadding = 12;
+        const auto metrics = fontMetrics();
+        const auto labelWidth = [&](double frequency) { return metrics.horizontalAdvance(frequencyLabel(frequency)); };
+        // Reserve room for the capture range and its blank margins during frequency pan.
+        int width = std::max(labelWidth(-sampleRate_), labelWidth(sampleRate_));
+        for (int tick = 0; tick <= 4; ++tick) {
+            width = std::max(width, labelWidth(frequencyAt(tick / 4.0)));
         }
+        const int margin = std::max(minimumMargin, width + labelPadding);
         return rect().adjusted(margin, 12, -38, -46);
     }
 
