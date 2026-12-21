@@ -857,7 +857,7 @@ class SpectrogramCanvas final : public QWidget {
         const auto y = area.top() + area.height() * fraction;
         painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
         painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
-        const auto label = QStringLiteral("Band center");
+        const auto label = QStringLiteral("BC");
         const auto metrics = painter.fontMetrics();
         const auto width = metrics.horizontalAdvance(label) + 10;
         const auto labelY = std::max(area.top() + 2, qRound(y) - metrics.height() - 3);

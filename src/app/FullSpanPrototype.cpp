@@ -351,7 +351,7 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
         const auto center = (left + right) / 2.0;
         painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
         painter.drawLine(QPointF(center, plot.top()), QPointF(center, plot.bottom()));
-        const auto label = QStringLiteral("Band center");
+        const auto label = QStringLiteral("BC");
         const auto metrics = painter.fontMetrics();
         const auto width = metrics.horizontalAdvance(label) + 10;
         const auto x = std::clamp(qRound(center) - width / 2, plot.left(),
