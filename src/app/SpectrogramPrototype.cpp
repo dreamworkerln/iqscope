@@ -80,6 +80,7 @@ struct RasterView {
     resources::MemoryReservation memory;
     std::vector<RasterTile> tiles;
     std::uint8_t level;
+    fft::StftFrameRange viewport;
 
     [[nodiscard]] fft::StftFrameRange coverage() const {
         return {tiles.front().frames.first, tiles.back().frames.end};
@@ -157,12 +158,16 @@ class SpectrogramCanvas final : public QWidget {
         syncTimeScroll();
         timer_.setInterval(25);
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
+        zoomPaintDelay_.setSingleShot(true);
+        zoomPaintDelay_.setInterval(75);
+        connect(&zoomPaintDelay_, &QTimer::timeout, this, [this] { update(); });
     }
 
     void setSource(std::shared_ptr<const io::IIqDataSource> source) {
         if (!runtime_ || source_ == source) {
             return;
         }
+        zoomPaintDelay_.stop();
         if (source_) {
             runtime_->prefetch.clear();
             tiles_.clear();
@@ -222,6 +227,7 @@ class SpectrogramCanvas final : public QWidget {
     void setAtomicUpdates(bool enabled) {
         atomicUpdates_ = enabled;
         if (!enabled) {
+            zoomPaintDelay_.stop();
             presentation_.confirm();
             releaseDisplayedPreviews();
         } else {
@@ -293,6 +299,7 @@ class SpectrogramCanvas final : public QWidget {
             return;
         }
         timer_.stop();
+        zoomPaintDelay_.stop();
         tiles_.clear();
         presentation_.clear();
         overview_.reset();
@@ -321,6 +328,7 @@ class SpectrogramCanvas final : public QWidget {
 
     void hideEvent(QHideEvent* event) override {
         timer_.stop();
+        zoomPaintDelay_.stop();
         if (runtime_) {
             tiles_.clear();
             presentation_.clear();
@@ -384,16 +392,25 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawText(area, Qt::AlignCenter, QStringLiteral("Recording is too short for a full STFT window"));
             return;
         }
-        const auto scale = static_cast<double>(area.width()) / count_;
         bool sparse = false;
         int missing = 0;
         bool failed = false;
         const auto* previous = previousView();
+        auto viewport = visibleFrames();
+        if (!previous && zoomPaintDelay_.isActive()) {
+            previous = presentation_.complete();
+            if (previous) {
+                // A held frame keeps its own time scale until the zoom settles.
+                viewport = previous->viewport;
+            }
+        }
+        const auto scale = static_cast<double>(area.width()) / static_cast<double>(viewport.count());
         const bool awaitingPlan = atomicUpdates_ && changingDetail_ && dirty_ && !presentsExactViewport();
         painter.save();
         painter.setClipRect(area);
         const auto paintTile = [&](fft::StftFrameRange frames, const QImage& image) {
-            const auto x = area.left() + (static_cast<double>(frames.first) - static_cast<double>(start_)) * scale;
+            const auto x = area.left() +
+                           (static_cast<double>(frames.first) - static_cast<double>(viewport.first)) * scale;
             painter.drawImage(
                 QRectF(x, area.top(), static_cast<double>(frames.count()) * scale, area.height()), image);
         };
@@ -437,7 +454,7 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawText(badge, Qt::AlignCenter, status);
         }
         painter.restore();
-        drawAxes(painter, area);
+        drawAxes(painter, area, viewport);
     }
 
   private:
@@ -452,17 +469,18 @@ class SpectrogramCanvas final : public QWidget {
 
     QRect plot() const { return rect().adjusted(76, 12, -38, -46); }
 
-    void drawAxes(QPainter& painter, const QRect& area) const {
+    void drawAxes(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
+        const auto frames = static_cast<double>(viewport.count());
         painter.setPen(palette().text().color());
         painter.drawRect(area);
-        const auto tickSamples = static_cast<double>(hop) * count_ / 4.0;
+        const auto tickSamples = static_cast<double>(hop) * frames / 4.0;
         const int decimals = static_cast<int>(std::clamp(
-            std::ceil(std::log10(sampleRate_ / tickSamples)) + 1, count_ < 256 ? 3.0 : 2.0, 9.0));
+            std::ceil(std::log10(sampleRate_ / tickSamples)) + 1, frames < 256 ? 3.0 : 2.0, 9.0));
         for (int i = 0; i <= 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
             const auto y = area.top() + i * area.height() / 4;
-            const auto seconds = ((static_cast<double>(start_) + count_ * i / 4.0) * hop + binCount / 2.0) /
-                                 sampleRate_;
+            const auto frame = static_cast<double>(viewport.first) + frames * i / 4.0;
+            const auto seconds = (frame * hop + binCount / 2.0) / sampleRate_;
             painter.drawText(QRect(x - 47, area.bottom() + 4, 94, 18), Qt::AlignCenter,
                              QString::number(seconds, 'f', decimals));
             const auto baseband = (0.5 - i / 4.0) * sampleRate_;
@@ -553,7 +571,7 @@ class SpectrogramCanvas final : public QWidget {
         auto memory = runtime_->compute->budget.tryReserve(
             {bytes, resources::MemoryCategory::Other, resources::MemoryAccuracy::Estimated});
         if (memory.reservation) {
-            RasterView view{std::move(memory.reservation), {}, level};
+            RasterView view{std::move(memory.reservation), {}, level, visibleFrames()};
             view.tiles.reserve(tiles_.size());
             for (const auto& tile : tiles_) {
                 view.tiles.push_back({tile.exact.key(), tile.exact.request().frames, tile.image});
@@ -598,14 +616,26 @@ class SpectrogramCanvas final : public QWidget {
         changingDetail_ = changingDetail_ || zoom;
         start_ = start;
         count_ = count;
-        syncTimeScroll();
         invalidateView();
         if (!zoom && presentsExactViewport()) {
             presentation_.confirm();
         } else {
             presentation_.requestAtomic(atomicUpdates_);
         }
-        update();
+        const bool waitingForPlan = atomicUpdates_ && zoom && !previousView() && !presentsExactViewport();
+        if (waitingForPlan && presentation_.complete()) {
+            const bool alreadyHolding = zoomPaintDelay_.isActive();
+            zoomPaintDelay_.start();
+            if (!alreadyHolding) {
+                update();
+            }
+        } else {
+            zoomPaintDelay_.stop();
+            if (!waitingForPlan) {
+                update();
+            }
+        }
+        syncTimeScroll();
     }
 
     void updatePrefetch(const StftPrefetchViewport& view) {
@@ -778,7 +808,8 @@ class SpectrogramCanvas final : public QWidget {
             }
         }
         const bool complete = completeTarget();
-        if (complete || std::ranges::any_of(tiles_, &Tile::failed)) {
+        const bool failed = std::ranges::any_of(tiles_, &Tile::failed);
+        if (complete || failed) {
             releaseDisplayedPreviews();
         }
         if (complete) {
@@ -786,10 +817,21 @@ class SpectrogramCanvas final : public QWidget {
             if (!recordedComplete_) {
                 rememberCompleteTarget();
             } else {
+                if (auto* saved = presentation_.complete()) {
+                    saved->viewport = visibleFrames();
+                }
                 presentation_.confirm();
             }
         }
         const bool keepsPrevious = previousView() != nullptr;
+        if (zoomPaintDelay_.isActive()) {
+            if (keepsPrevious || complete || failed) {
+                zoomPaintDelay_.stop();
+                update();
+            } else {
+                return;
+            }
+        }
         if (prefetchDeferred_ && !keepsPrevious && planned_) {
             updatePrefetch(*planned_);
         }
@@ -816,7 +858,13 @@ class SpectrogramCanvas final : public QWidget {
             stats_.observedFrames = observed;
             stats_.availableFrames = available;
         }
-        if (showingPrevious != keepsPrevious || (!keepsPrevious && (redraw || replanned))) {
+        // A replan can recover rasters immediately without accepting an
+        // image from a completed job. Publish that view, or wait for data.
+        const bool replannedWithContent = replanned &&
+            (!atomicUpdates_ || !changingDetail_ || std::ranges::any_of(tiles_, [](const Tile& tile) {
+                return tile.failed || !tile.image.isNull();
+            }));
+        if (showingPrevious != keepsPrevious || (!keepsPrevious && (redraw || replannedWithContent))) {
             update();
         }
     }
@@ -829,6 +877,7 @@ class SpectrogramCanvas final : public QWidget {
     ViewportPresentation<RasterView> presentation_;
     std::optional<RasterView> overview_;
     QTimer timer_;
+    QTimer zoomPaintDelay_;
     QList<QRgb> colors_ = colorTable(-90, false);
     std::optional<std::uint8_t> level_;
     std::optional<StftPrefetchViewport> planned_;
