@@ -75,6 +75,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/PerformanceMonitorDock.cpp
         src/app/SystemInfo.cpp
         src/app/SystemInfoDialog.cpp
+        src/app/Technodrama.cpp
         src/app/TaskScheduler.cpp
         src/app/StftTilePipeline.cpp
         src/app/StftPrefetch.cpp

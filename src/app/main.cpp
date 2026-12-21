@@ -12,6 +12,7 @@
 #include "QtLogBridge.hpp"
 #include "SpectrogramPrototype.hpp"
 #include "SystemInfoDialog.hpp"
+#include "Technodrama.hpp"
 #include "ViewerCompute.hpp"
 #include "WaveformPrototype.hpp"
 
@@ -41,6 +42,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QShortcut>
 #include <QStatusBar>
 #include <QString>
 #include <QStringList>
@@ -87,12 +89,12 @@ class MainWindow final : public QMainWindow {
         signalRow->addWidget(liveStatus_);
         signalRow->addStretch();
         layout->addLayout(signalRow);
-        auto* instruments = new QTabWidget(workspace);
-        instruments->setObjectName(QStringLiteral("viewerPrototypes"));
-        instruments->addTab(spectrogram, QStringLiteral("Spectrogram"));
-        instruments->addTab(fullSpan, QStringLiteral("Full Span"));
-        instruments->addTab(waveform, QStringLiteral("I/Q Waveform"));
-        layout->addWidget(instruments, 1);
+        instruments_ = new QTabWidget(workspace);
+        instruments_->setObjectName(QStringLiteral("viewerPrototypes"));
+        instruments_->addTab(spectrogram, QStringLiteral("Spectrogram"));
+        instruments_->addTab(fullSpan, QStringLiteral("Full Span"));
+        instruments_->addTab(waveform, QStringLiteral("I/Q Waveform"));
+        layout->addWidget(instruments_, 1);
         setCentralWidget(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
             if (index < fileSourceIndex) {
@@ -208,6 +210,40 @@ class MainWindow final : public QMainWindow {
                          QStringLiteral("Live chirp"), {}, settings.sampleRateHz);
     }
 
+    void startTechnodrama(std::unique_ptr<iqscope::io::IIqDataSource> show) {
+        using namespace std::chrono_literals;
+        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(std::move(show), 10ms, 30s),
+                         QStringLiteral("Technodrama"), {}, iqscope::app::demoSampleRate);
+        showElapsed_.start();
+        const auto showCue = [this] {
+            const auto cue = iqscope::app::technodramaCueAt(std::chrono::milliseconds(showElapsed_.elapsed()));
+            const auto title = QStringLiteral("IQScope — Technodrama · %1").arg(QString::fromLatin1(cue.title));
+            if (windowTitle() == title) {
+                return;
+            }
+            switch (cue.view) {
+            case iqscope::app::TechnodramaView::Spectrogram:
+                instruments_->setCurrentWidget(spectrogram);
+                break;
+            case iqscope::app::TechnodramaView::FullSpan:
+                instruments_->setCurrentWidget(fullSpan);
+                break;
+            case iqscope::app::TechnodramaView::Waveform:
+                instruments_->setCurrentWidget(waveform);
+                break;
+            }
+            setWindowTitle(title);
+            logger_.log(iqscope::logging::Category::App, iqscope::logging::Level::Info, title.toStdString());
+        };
+        showCue();
+        showPoll_.setInterval(50);
+        connect(&showPoll_, &QTimer::timeout, this, showCue);
+        showPoll_.start();
+        QTimer::singleShot(iqscope::app::technodramaDuration, Qt::PreciseTimer, this, [this] { close(); });
+        auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+        connect(escape, &QShortcut::activated, this, [this] { close(); });
+    }
+
   protected:
     void closeEvent(QCloseEvent* event) override {
         using iqscope::logging::Category;
@@ -215,6 +251,7 @@ class MainWindow final : public QMainWindow {
         if (!shutdownElapsed_.isValid()) {
             shutdownElapsed_.start();
             livePoll_.stop();
+            showPoll_.stop();
             menuBar()->setEnabled(false);
             benchmark->beginShutdown();
             monitor->beginShutdown();
@@ -326,11 +363,14 @@ class MainWindow final : public QMainWindow {
     }
 
     static constexpr int fileSourceIndex = 2;
+    QTabWidget* instruments_{};
     QComboBox* signal_{};
     QLabel* sampleRateLabel_{};
     QLabel* liveStatus_{};
     QCheckBox* followLive_{};
     QTimer livePoll_;
+    QTimer showPoll_;
+    QElapsedTimer showElapsed_;
     std::shared_ptr<const iqscope::io::IIqDataSource> liveSource_;
     std::shared_ptr<const iqscope::io::IIqDataSource> fileSource_;
     double fileRate_{};
@@ -545,6 +585,14 @@ int main(int argc, char* argv[]) {
     });
     auto* about = help->addAction(QStringLiteral("&About IQScope"));
     QObject::connect(about, &QAction::triggered, &window, [&window] { showAbout(window); });
+    if (app.arguments().contains(QStringLiteral("--technodrama"))) {
+        try {
+            window.startTechnodrama(iqscope::app::makeTechnodramaSignal());
+        } catch (const std::exception& error) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error, error.what());
+            return EXIT_FAILURE;
+        }
+    }
     window.resize(960, 600);
     window.showMaximized();
     if (app.arguments().contains(QStringLiteral("--smoke-test"))) {
