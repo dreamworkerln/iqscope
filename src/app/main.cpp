@@ -95,6 +95,8 @@ class MainWindow final : public QMainWindow {
         instruments_->addTab(fullSpan, QStringLiteral("Full Span"));
         instruments_->addTab(waveform, QStringLiteral("I/Q Waveform"));
         layout->addWidget(instruments_, 1);
+        fullSpan->onBandChanged([this](auto band) { spectrogram->setFrequencyBand(band); });
+        spectrogram->onFullBand([this] { fullSpan->clearBand(); });
         setCentralWidget(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
             if (index < fileSourceIndex) {

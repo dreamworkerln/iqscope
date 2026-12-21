@@ -188,6 +188,7 @@ class SpectrogramCanvas final : public QWidget {
         liveSnapshot_ = {};
         historyExpired_ = false;
         sampleRate_ = 0;
+        frequencyBand_.reset();
         centerFrequency_.reset();
         if (source_) {
             const auto snapshot = source_->snapshot();
@@ -251,6 +252,11 @@ class SpectrogramCanvas final : public QWidget {
             dirty_ = true;
             syncTimeScroll();
         }
+    }
+
+    void setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
+        frequencyBand_ = band;
+        update();
     }
 
     void setColors(int floorDb, bool grayscale) {
@@ -470,8 +476,15 @@ class SpectrogramCanvas final : public QWidget {
         const auto paintTile = [&](fft::StftFrameRange frames, const QImage& image) {
             const auto x = area.left() +
                            (static_cast<double>(frames.first) - static_cast<double>(viewport.first)) * scale;
-            painter.drawImage(
-                QRectF(x, area.top(), static_cast<double>(frames.count()) * scale, area.height()), image);
+            const QRectF target(x, area.top(), static_cast<double>(frames.count()) * scale, area.height());
+            if (frequencyBand_) {
+                const auto top = (0.5 - frequencyBand_->end.hz / sampleRate_) * image.height();
+                const auto height = (frequencyBand_->end.hz - frequencyBand_->first.hz) / sampleRate_ *
+                                    image.height();
+                painter.drawImage(target, image, QRectF(0, top, image.width(), height));
+            } else {
+                painter.drawImage(target, image);
+            }
         };
         if (previous) {
             for (const auto& tile : previous->tiles) {
@@ -527,7 +540,21 @@ class SpectrogramCanvas final : public QWidget {
         return static_cast<int>(std::min(frameCount_ - frameFloor_, live_ ? maxLiveFrames : maxVisibleFrames));
     }
 
-    QRect plot() const { return rect().adjusted(76, 12, -38, -46); }
+    QString frequencyLabel(double baseband) const {
+        return centerFrequency_ ? QString::number((*centerFrequency_ + baseband) / 1e6, 'f', 4) +
+                                     QStringLiteral(" MHz")
+                                : QString::number(baseband / 1000, 'g', 4) + QStringLiteral(" kHz");
+    }
+
+    QRect plot() const {
+        int margin = 76;
+        if (frequencyBand_) {
+            const auto metrics = fontMetrics();
+            margin = std::max({margin, metrics.horizontalAdvance(frequencyLabel(frequencyBand_->first.hz)) + 10,
+                               metrics.horizontalAdvance(frequencyLabel(frequencyBand_->end.hz)) + 10});
+        }
+        return rect().adjusted(margin, 12, -38, -46);
+    }
 
     void drawAxes(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
         const auto frames = static_cast<double>(viewport.count());
@@ -543,11 +570,11 @@ class SpectrogramCanvas final : public QWidget {
             const auto seconds = (frame * hop + binCount / 2.0) / sampleRate_;
             painter.drawText(QRect(x - 47, area.bottom() + 4, 94, 18), Qt::AlignCenter,
                              QString::number(seconds, 'f', decimals));
-            const auto baseband = (0.5 - i / 4.0) * sampleRate_;
-            const auto frequency = centerFrequency_
-                ? QString::number((*centerFrequency_ + baseband) / 1e6, 'f', 4) + QStringLiteral(" MHz")
-                : QString::number(baseband / 1000, 'g', 4) + QStringLiteral(" kHz");
-            painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter, frequency);
+            const auto fraction = i / 4.0;
+            const auto baseband = frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, fraction)
+                                                 : (0.5 - fraction) * sampleRate_;
+            painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter,
+                             frequencyLabel(baseband));
         }
         painter.drawText(QRect(area.left(), area.bottom() + 22, area.width(), 18), Qt::AlignCenter,
                          QStringLiteral("Time (s)"));
@@ -968,6 +995,7 @@ class SpectrogramCanvas final : public QWidget {
     bool historyExpired_{};
     double sampleRate_{};
     std::optional<double> centerFrequency_;
+    std::optional<coordinates::BasebandBand> frequencyBand_;
     const std::uint64_t revision_ = 1;
     StftPan direction_ = StftPan::Still;
     bool dirty_ = true;
@@ -993,6 +1021,9 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     zoomIn->setObjectName(QStringLiteral("spectrogramZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* reset = new QPushButton(QStringLiteral("Fit time window"), this);
+    fullBandButton_ = new QPushButton(QStringLiteral("Full band"), this);
+    fullBandButton_->setObjectName(QStringLiteral("spectrogramFullBand"));
+    fullBandButton_->setEnabled(false);
     auto* goTo = new QPushButton(QStringLiteral("Go to time…"), this);
     controls->addWidget(palette);
     controls->addWidget(new QLabel(QStringLiteral("Floor"), this));
@@ -1012,6 +1043,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     controls->addWidget(zoomIn);
     controls->addWidget(zoomOut);
     controls->addWidget(reset);
+    controls->addWidget(fullBandButton_);
     controls->addWidget(goTo);
     layout->addWidget(canvas_, 1);
     layout->addWidget(canvas_->timeScroll());
@@ -1029,6 +1061,16 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
 
 void SpectrogramPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source, bool live) {
     canvas_->setSource(std::move(source), live);
+    fullBandButton_->setEnabled(false);
+}
+
+void SpectrogramPrototype::setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
+    canvas_->setFrequencyBand(band);
+    fullBandButton_->setEnabled(band.has_value());
+}
+
+void SpectrogramPrototype::onFullBand(std::function<void()> handler) {
+    connect(fullBandButton_, &QPushButton::clicked, this, std::move(handler));
 }
 
 void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {

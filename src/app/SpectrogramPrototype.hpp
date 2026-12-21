@@ -1,8 +1,12 @@
 #pragma once
 
 #include "StftPrefetch.hpp"
+#include "iqscope/coordinates/FrequencyCoordinates.hpp"
 
 #include <QWidget>
+#include <functional>
+
+class QPushButton;
 
 namespace iqscope::app {
 
@@ -14,6 +18,8 @@ class SpectrogramPrototype final : public QWidget {
     SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
     void setSource(std::shared_ptr<const io::IIqDataSource> source, bool live = false);
     void refreshLive(const io::SourceSnapshot& snapshot, bool follow);
+    void setFrequencyBand(std::optional<coordinates::BasebandBand> band);
+    void onFullBand(std::function<void()> handler);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
 
@@ -32,6 +38,7 @@ class SpectrogramPrototype final : public QWidget {
 
   private:
     SpectrogramCanvas* canvas_;
+    QPushButton* fullBandButton_;
 };
 
 } // namespace iqscope::app

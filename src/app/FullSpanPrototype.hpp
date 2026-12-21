@@ -1,9 +1,11 @@
 #pragma once
 
+#include "iqscope/coordinates/FrequencyCoordinates.hpp"
 #include "iqscope/fft/FullSpanSpectrum.hpp"
 
 #include <QTimer>
 #include <QWidget>
+#include <functional>
 #include <future>
 #include <optional>
 
@@ -11,7 +13,11 @@ namespace iqscope::app {
 
 class FullSpanPrototype final : public QWidget {
   public:
+    using BandChanged = std::function<void(std::optional<coordinates::BasebandBand>)>;
+
     explicit FullSpanPrototype(QWidget* parent);
+    void onBandChanged(BandChanged handler);
+    void clearBand();
     ~FullSpanPrototype() override;
 
     void setSource(std::shared_ptr<const io::IIqDataSource> source, bool live = false);
@@ -23,10 +29,16 @@ class FullSpanPrototype final : public QWidget {
   protected:
     void showEvent(QShowEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
 
   private:
     void startScan();
     void collectScan();
+    [[nodiscard]] QRect plotArea() const;
+    [[nodiscard]] coordinates::BasebandBand bandBetween(double from, double to) const;
 
     std::shared_ptr<const io::IIqDataSource> source_;
     std::shared_ptr<const io::IIqDataSource> pendingSource_;
@@ -35,6 +47,10 @@ class FullSpanPrototype final : public QWidget {
     std::stop_source stop_;
     QTimer poll_;
     io::RecordingMetadata metadata_;
+    BandChanged bandChanged_;
+    std::optional<coordinates::BasebandBand> selectedBand_;
+    std::optional<double> dragOrigin_;
+    double dragEnd_{};
     std::optional<io::SampleRange> nextLiveRange_;
     std::optional<io::SampleRange> requestedLiveRange_;
     bool live_{};
