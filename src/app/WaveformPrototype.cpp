@@ -159,7 +159,15 @@ class WaveformCanvas final : public QWidget {
         if (!live_ || !source_ || snapshot.segments.empty()) {
             return;
         }
+        const bool keepPending = followingLive_ && follow && !snapshot.completed && isVisible() &&
+                                 visible_.count() != 0 && visible_.first.value >= snapshot.available.first.value &&
+                                 !tiles_.ready() && !tiles_.failed() && tiles_.active();
         followingLive_ = follow;
+        if (keepPending) {
+            // Finish visible jobs against the same bounds that produced their tile keys.
+            // The next update can jump directly to the latest published range.
+            return;
+        }
         bounds_ = snapshot.available;
         sampleRate_ = snapshot.segments.front().metadata.sampleRateHz;
         tiles_.updateAvailability(snapshot);
