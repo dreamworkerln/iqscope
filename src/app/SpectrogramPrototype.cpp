@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numeric>
 
 namespace iqscope::app {
 namespace {
@@ -375,6 +376,7 @@ class SpectrogramCanvas final : public QWidget {
         applyColors();
         contrastDirty_ = automatic;
         lastContrast_ = {};
+        contrastViewChanged_ = {};
     }
 
     void onAutoLevels(std::function<void(DisplayLevels)> handler) { autoLevelsChanged_ = std::move(handler); }
@@ -887,6 +889,7 @@ class SpectrogramCanvas final : public QWidget {
         if (frequencyTop_ != top || frequencySpan_ != span) {
             frequencyTop_ = top;
             contrastDirty_ = true;
+            contrastViewChanged_ = Clock::now();
             frequencySpan_ = span;
             syncFrequencyScroll();
             update();
@@ -1110,6 +1113,7 @@ class SpectrogramCanvas final : public QWidget {
         since_ = Clock::now();
         stats_ = {};
         contrastDirty_ = true;
+        contrastViewChanged_ = since_;
         dirty_ = true;
     }
 
@@ -1312,12 +1316,12 @@ class SpectrogramCanvas final : public QWidget {
     void updateAutoContrast() {
         using namespace std::chrono_literals;
         const auto now = Clock::now();
-        if (!autoContrast_ || !contrastDirty_ || now - lastContrast_ < 200ms) {
+        if (!autoContrast_ || !contrastDirty_ || panDrag_ || now - lastContrast_ < 200ms ||
+            (!live_ && now - contrastViewChanged_ < 120ms)) {
             return;
         }
         lastContrast_ = now;
         contrastDirty_ = false;
-        const auto visible = visibleFrames();
         const auto bandFraction = [&](double edge) {
             const auto bandPosition = std::clamp(frequencyTop_ + frequencySpan_ * edge, 0.0, 1.0);
             return std::clamp(frequencyForBandFraction(bandPosition) / sampleRate_ + 0.5, 0.0, 1.0);
@@ -1328,9 +1332,13 @@ class SpectrogramCanvas final : public QWidget {
             return;
         }
 
-        // Sample only the visible part of exact indexed rasters. Index zero is missing data.
-        std::array<unsigned, 256> histogram{};
-        unsigned samples = 0;
+        const auto visible = visibleFrames();
+        const auto aggregation = fft::stftFramesPerAggregate(level_.value_or(0));
+        const auto dx = static_cast<int>(1 + (visible.count() - 1) / (aggregation * 512));
+        using Histogram = std::array<unsigned, 256>;
+        Histogram pixels{};
+        Histogram columnPeaks{};
+        std::vector<std::pair<uchar, uchar>> peaks;
         for (const auto& tile : tiles_) {
             const auto frames = tile.exact.request().frames;
             const auto first = std::max(visible.first, frames.first);
@@ -1338,6 +1346,8 @@ class SpectrogramCanvas final : public QWidget {
             if (first >= end) {
                 continue;
             }
+
+            // Anchor the sampling grid to the data so a small pan keeps the same samples.
             const auto& image = tile.image;
             const auto columns = static_cast<double>(image.width()) / static_cast<double>(frames.count());
             const int x0 = static_cast<int>(std::floor(static_cast<double>(first - frames.first) * columns));
@@ -1345,20 +1355,40 @@ class SpectrogramCanvas final : public QWidget {
                                     static_cast<int>(std::ceil(static_cast<double>(end - frames.first) * columns)));
             const int y0 = static_cast<int>(std::floor((1.0 - high) * image.height()));
             const int y1 = static_cast<int>(std::ceil((1.0 - low) * image.height()));
-            const int dx = std::max(1, (x1 - x0 + 15) / 16);
-            const int dy = std::max(1, (y1 - y0 + 63) / 64);
-            for (int y = y0; y < y1; y += dy) {
+            const int dy = std::max(1, (y1 - y0 + 511) / 512);
+            const auto columnOffset = static_cast<int>((frames.first / aggregation + static_cast<unsigned>(x0)) %
+                                                       static_cast<unsigned>(dx));
+            const int firstX = x0 + (dx - columnOffset) % dx;
+            const int firstY = y0 + (dy - y0 % dy) % dy;
+            peaks.assign(static_cast<std::size_t>(image.width()), {});
+            for (int y = firstY; y < y1; y += dy) {
                 const auto* row = image.constScanLine(y);
-                for (int x = x0; x < x1; x += dx) {
-                    ++histogram[row[x]];
-                    samples += row[x] != 0;
+                for (int x = firstX; x < x1; x += dx) {
+                    const auto value = row[x];
+                    ++pixels[value];
+                    auto& [strongest, second] = peaks[static_cast<std::size_t>(x)];
+                    if (value >= strongest) {
+                        second = strongest;
+                        strongest = value;
+                    } else {
+                        second = std::max(second, value);
+                    }
                 }
             }
+            // A trace can cover few pixels but be present in many columns. The
+            // second bin keeps one isolated bright bin from setting every column's peak.
+            for (int x = firstX; x < x1; x += dx) {
+                const auto [strongest, second] = peaks[static_cast<std::size_t>(x)];
+                ++columnPeaks[second != 0 ? second : strongest];
+            }
         }
-        if (samples == 0) {
-            return;
-        }
-        const auto percentileDb = [&](double part) {
+
+        const auto percentileDb = [](const Histogram& histogram, double part) -> std::optional<int> {
+            // Index zero is missing data, not a low-power observation.
+            const auto samples = std::accumulate(histogram.begin() + 1, histogram.end(), 0U);
+            if (samples == 0) {
+                return std::nullopt;
+            }
             const auto rank = static_cast<unsigned>(std::ceil(samples * part));
             unsigned cumulative = 0;
             for (std::size_t i = 1; i < histogram.size(); ++i) {
@@ -1367,11 +1397,20 @@ class SpectrogramCanvas final : public QWidget {
                     return imageFloorDb + qRound(-imageFloorDb * static_cast<double>(i - 1) / 254.0);
                 }
             }
-            return 0;
+            return std::nullopt;
         };
-        const int ceiling = std::clamp(percentileDb(0.995) + 3, imageFloorDb + minimumContrastDb, 0);
-        const DisplayLevels levels{std::clamp(percentileDb(0.5) + 10, imageFloorDb, ceiling - minimumContrastDb),
-                                   ceiling};
+        const auto background = percentileDb(pixels, 0.5);
+        if (!background) {
+            return;
+        }
+        const int brightPixels = percentileDb(pixels, 0.995).value_or(*background);
+        const int tracePeak = percentileDb(columnPeaks, 0.98).value_or(brightPixels);
+        const int ceiling = std::clamp(std::max({brightPixels + 1, tracePeak + 3, *background + 24}),
+                                       imageFloorDb + minimumContrastDb, 0);
+        constexpr int maxAutoRangeDb = 34;
+        const int floor = std::clamp(std::max(*background + 8, ceiling - maxAutoRangeDb),
+                                     imageFloorDb, ceiling - minimumContrastDb);
+        const DisplayLevels levels{floor, ceiling};
         if (std::abs(levels.low - activeLevels_.low) < 2 && std::abs(levels.high - activeLevels_.high) < 2) {
             return;
         }
@@ -1483,6 +1522,7 @@ class SpectrogramCanvas final : public QWidget {
     QList<QRgb> colors_ = colorTable(defaultLevels, false);
     std::function<void(DisplayLevels)> autoLevelsChanged_;
     Clock::time_point lastContrast_{};
+    Clock::time_point contrastViewChanged_{};
     bool autoContrast_{};
     bool grayscale_{};
     bool contrastDirty_ = true;
