@@ -14,7 +14,8 @@ constexpr int floorDb = -100;
 const QColor peakColor(83, 207, 240);
 const QColor meanColor(244, 179, 78);
 
-fft::FullSpanReadResult scan(const io::IIqDataSource& source, std::stop_token stop) {
+fft::FullSpanReadResult scan(const io::IIqDataSource& source, std::stop_token stop,
+                             std::optional<io::SampleRange> range) {
     const auto snapshot = source.snapshot();
     if (snapshot.segments.size() != 1 || stop.stop_requested()) {
         return stop.stop_requested() ? io::ReadError::Cancelled : io::ReadError::Discontinuity;
@@ -22,7 +23,7 @@ fft::FullSpanReadResult scan(const io::IIqDataSource& source, std::stop_token st
     fft::FftPlanManager manager;
     fft::FftContext context(manager, fftSize, 2 * fftSize * sizeof(std::complex<float>));
     fft::Window window(fft::WindowType::Hann, fftSize, fftSize * sizeof(float));
-    return fft::computeFullSpanSpectrum(source, snapshot.segments.front().id, context, window, stop);
+    return fft::computeFullSpanSpectrum(source, snapshot.segments.front().id, context, window, stop, range);
 }
 
 void drawTrace(QPainter& painter, const QRectF& plot, std::span<const float> bins, QColor color) {
@@ -59,12 +60,15 @@ FullSpanPrototype::FullSpanPrototype(QWidget* parent) : QWidget(parent) {
 
 FullSpanPrototype::~FullSpanPrototype() { beginShutdown(); }
 
-void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source) {
+void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source, bool live) {
     if (closing_ || source_ == source) {
         return;
     }
     stop_.request_stop();
     source_ = std::move(source);
+    live_ = live;
+    nextLiveRange_.reset();
+    requestedLiveRange_.reset();
     const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
     metadata_ = snapshot.segments.empty() ? io::RecordingMetadata{} : snapshot.segments.front().metadata;
     spectrum_.reset();
@@ -73,19 +77,39 @@ void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> sourc
     update();
 }
 
+void FullSpanPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
+    if (!live_ || snapshot.segments.empty()) {
+        return;
+    }
+    metadata_ = snapshot.segments.front().metadata;
+    if (!follow && (spectrum_ || nextLiveRange_)) {
+        return;
+    }
+    constexpr std::uint64_t maxLiveSamples = 16 * fftSize;
+    const auto count = std::min(snapshot.available.count(), maxLiveSamples);
+    if (count >= fftSize) {
+        nextLiveRange_ = io::SampleRange{{snapshot.available.end.value - count}, snapshot.available.end};
+        startScan();
+    }
+}
+
 void FullSpanPrototype::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     startScan();
 }
 
 void FullSpanPrototype::startScan() {
-    if (closing_ || !isVisible() || !source_ || pending_.valid() || spectrum_ || failed_) {
+    if (closing_ || !isVisible() || !source_ || pending_.valid() ||
+        (live_ ? !nextLiveRange_ || nextLiveRange_ == requestedLiveRange_ : spectrum_.has_value() || failed_)) {
         return;
     }
     stop_ = std::stop_source{};
     try {
+        requestedLiveRange_ = nextLiveRange_;
         pending_ = std::async(std::launch::async,
-                              [source = source_, stop = stop_.get_token()] { return scan(*source, stop); });
+                              [source = source_, stop = stop_.get_token(), range = requestedLiveRange_] {
+                                  return scan(*source, stop, range);
+                              });
         pendingSource_ = source_;
         poll_.start();
     } catch (const std::exception&) {
@@ -104,6 +128,7 @@ void FullSpanPrototype::collectScan() {
         if (source_ == pendingSource_ && !closing_) {
             if (auto* spectrum = std::get_if<fft::FullSpanSpectrum>(&result)) {
                 spectrum_ = std::move(*spectrum);
+                failed_ = false;
             } else {
                 failed_ = true;
             }
@@ -170,7 +195,8 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
         painter.setPen(Qt::white);
         painter.drawText(plot, Qt::AlignCenter,
                          failed_ ? QStringLiteral("Spectrum unavailable")
-                                 : QStringLiteral("Scanning recording…"));
+                                 : live_ ? QStringLiteral("Waiting for live spectrum…")
+                                         : QStringLiteral("Scanning recording…"));
         return;
     }
     painter.setPen(palette().text().color());

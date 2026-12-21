@@ -178,6 +178,17 @@ TEST(FftStftIntegration, ComparesOfflineAndPacedReadsOfTheSameRawRecording) {
         EXPECT_FLOAT_EQ(offlinePoints[i].q.maximum, replayPoints[i].q.maximum);
     }
 
+    const auto offlineInterval =
+        computeFullSpanSpectrum(*offline.source, full.segments.front().id, context, window, {}, published.available);
+    const auto replayInterval =
+        computeFullSpanSpectrum(replay, published.segments.front().id, context, window, {}, published.available);
+    ASSERT_TRUE(std::holds_alternative<FullSpanSpectrum>(offlineInterval));
+    ASSERT_TRUE(std::holds_alternative<FullSpanSpectrum>(replayInterval));
+    const auto& interval = std::get<FullSpanSpectrum>(replayInterval);
+    EXPECT_EQ(interval.windows, 2U);
+    EXPECT_EQ(interval.mean, std::get<FullSpanSpectrum>(offlineInterval).mean);
+    EXPECT_EQ(interval.peak, std::get<FullSpanSpectrum>(offlineInterval).peak);
+
     now += 2ms;
     ASSERT_TRUE(replay.snapshot().completed);
     const auto offlineOverview = computeFullSpanSpectrum(*offline.source, full.segments.front().id, context, window);

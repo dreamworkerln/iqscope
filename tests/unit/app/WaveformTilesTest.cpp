@@ -2,6 +2,7 @@
 #include "StftTilePipeline.hpp"
 
 #include "iqscope/io/IqSynthesizer.hpp"
+#include "iqscope/io/PacedIqSource.hpp"
 
 #include <QThread>
 #include <atomic>
@@ -67,6 +68,41 @@ TEST(WaveformTiles, PrefetchesHalfAViewportOnBothSides) {
     ASSERT_TRUE(tiles.ready());
     EXPECT_EQ(tiles.leases().back()->back().end.value, 2560U);
     EXPECT_EQ(source->reads.load(), reads);
+}
+
+TEST(WaveformTiles, UpdatesPublishedTileEdgesAndKeepsExistingLeasesValid) {
+    std::atomic<std::int64_t> elapsedMs{};
+    auto compute = std::make_shared<ViewerCompute>();
+    WaveformTiles tiles(compute);
+    tiles.setPrefetchEnabled(false);
+
+    auto signal = std::make_unique<io::IqSynthesizer>(
+        io::SourceId{"live-waveform"}, io::IqSynthesisParameters{
+            .sampleCount = 256, .sampleRateHz = 1000, .waveform = io::IqTone{125}});
+    auto source = std::make_shared<io::PacedIqSource>(std::move(signal), 1ms, 128ms, [&] {
+        return io::PacedIqSource::Clock::time_point{} + std::chrono::milliseconds(elapsedMs.load());
+    });
+    tiles.setSource(source, source->snapshot().available);
+
+    const auto publish = [&](std::int64_t time) {
+        elapsedMs = time;
+        const auto snapshot = source->snapshot();
+        tiles.updateAvailability(snapshot);
+        tiles.setViewport(snapshot.available, 128);
+        return waitFor(tiles, [&] { return tiles.ready() && !tiles.leases().empty(); });
+    };
+
+    ASSERT_TRUE(publish(64));
+    const auto oldEdge = tiles.leases().back();
+    EXPECT_EQ(oldEdge->back().end.value, 64U);
+
+    ASSERT_TRUE(publish(96));
+    EXPECT_EQ(tiles.leases().back()->back().end.value, 96U);
+    EXPECT_EQ(oldEdge->back().end.value, 64U);
+
+    ASSERT_TRUE(publish(150));
+    EXPECT_EQ(tiles.leases().front()->front().first.value, 22U);
+    EXPECT_EQ(tiles.leases().back()->back().end.value, 150U);
 }
 
 TEST(WaveformTiles, HoldsTheCompleteViewUntilColdZoomFinishes) {

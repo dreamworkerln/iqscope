@@ -15,6 +15,7 @@ class WaveformTiles {
     ~WaveformTiles();
 
     void setSource(std::shared_ptr<const io::IIqDataSource> source, io::SampleRange bounds);
+    void updateAvailability(const io::SourceSnapshot& snapshot);
     void setViewport(io::SampleRange visible, std::size_t columns);
     void setAtomicUpdates(bool enabled);
     void setPrefetchEnabled(bool enabled);
@@ -81,6 +82,8 @@ class WaveformTiles {
     std::shared_ptr<Revision> revision_;
     std::vector<io::SignalSegment> segments_;
     io::SampleRange bounds_{};
+    std::uint64_t origin_{};
+    bool availabilityChanged_{};
     Selection view_{};
     std::vector<Job> jobs_;
     ViewportPresentation<std::vector<WaveformLease>> presentation_;

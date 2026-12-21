@@ -12,7 +12,8 @@ class SpectrogramCanvas;
 class SpectrogramPrototype final : public QWidget {
   public:
     SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
-    void setSource(std::shared_ptr<const io::IIqDataSource> source);
+    void setSource(std::shared_ptr<const io::IIqDataSource> source, bool live = false);
+    void refreshLive(const io::SourceSnapshot& snapshot, bool follow);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
 

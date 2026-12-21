@@ -1,5 +1,6 @@
 #include "iqscope/Version.hpp"
 #include "iqscope/io/GqrxFilename.hpp"
+#include "iqscope/io/PacedIqSource.hpp"
 #include "iqscope/io/RawIqFile.hpp"
 
 #include "BenchmarkDialog.hpp"
@@ -77,6 +78,13 @@ class MainWindow final : public QMainWindow {
         signalRow->addWidget(signal_);
         sampleRateLabel_ = new QLabel(workspace);
         signalRow->addWidget(sampleRateLabel_);
+        followLive_ = new QCheckBox(QStringLiteral("Follow live"), workspace);
+        followLive_->setObjectName(QStringLiteral("viewerFollowLive"));
+        followLive_->hide();
+        signalRow->addWidget(followLive_);
+        liveStatus_ = new QLabel(workspace);
+        liveStatus_->setObjectName(QStringLiteral("viewerLiveStatus"));
+        signalRow->addWidget(liveStatus_);
         signalRow->addStretch();
         layout->addLayout(signalRow);
         auto* instruments = new QTabWidget(workspace);
@@ -87,8 +95,15 @@ class MainWindow final : public QMainWindow {
         layout->addWidget(instruments, 1);
         setCentralWidget(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
-            setViewerSource(index < fileSourceIndex ? iqscope::app::makePrototypeSignal(index == 1) : fileSource_);
+            if (index < fileSourceIndex) {
+                setViewerSource(iqscope::app::makePrototypeSignal(index == 1));
+            } else if (fileSource_) {
+                setViewerSource(fileSource_, fileRate_);
+            }
         });
+        livePoll_.setInterval(125);
+        connect(&livePoll_, &QTimer::timeout, this, &MainWindow::refreshLive);
+        connect(followLive_, &QCheckBox::toggled, this, [this] { refreshLive(); });
         setViewerSource(iqscope::app::makePrototypeSignal(false));
         shutdownPoll_.setInterval(50);
         connect(&shutdownPoll_, &QTimer::timeout, this, [this] { close(); });
@@ -100,10 +115,11 @@ class MainWindow final : public QMainWindow {
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
 
-    void openIq() {
+    void openIq(bool replay = false) {
+        using namespace std::chrono_literals;
         QSettings settings;
         const auto path = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Open I/Q recording"), settings.value(QStringLiteral("viewer/iqDirectory")).toString(),
+            this, replay ? QStringLiteral("Replay I/Q as stream") : QStringLiteral("Open I/Q recording"), settings.value(QStringLiteral("viewer/iqDirectory")).toString(),
             QStringLiteral("GQRX raw I/Q (*.raw);;All files (*)"));
         if (path.isEmpty()) {
             return;
@@ -166,16 +182,13 @@ class MainWindow final : public QMainWindow {
                                              .arg(static_cast<qulonglong>(recording.trailingBytes)));
                 }
                 settings.setValue(QStringLiteral("viewer/iqDirectory"), file.absolutePath());
-                fileSource_ = std::move(recording.source);
-                const QSignalBlocker block(signal_);
-                if (signal_->count() == fileSourceIndex) {
-                    signal_->addItem(file.fileName());
+                std::shared_ptr<const iqscope::io::IIqDataSource> source;
+                if (replay) {
+                    source = std::make_shared<iqscope::io::PacedIqSource>(std::move(recording.source), 10ms, 20s);
                 } else {
-                    signal_->setItemText(fileSourceIndex, file.fileName());
+                    source = std::move(recording.source);
                 }
-                signal_->setItemData(fileSourceIndex, path, Qt::ToolTipRole);
-                signal_->setCurrentIndex(fileSourceIndex);
-                setViewerSource(fileSource_);
+                selectFileSource(std::move(source), file.fileName(), path, replay ? sampleRate : 0.0);
             } catch (const std::exception& error) {
                 QMessageBox::critical(this, QStringLiteral("Cannot open I/Q recording"),
                                       QString::fromLocal8Bit(error.what()));
@@ -184,12 +197,24 @@ class MainWindow final : public QMainWindow {
         }
     }
 
+    void replayChirp() {
+        using namespace std::chrono_literals;
+        iqscope::io::IqSynthesisParameters settings{
+            .sampleCount = 192'000 / 20, .sampleRateHz = iqscope::app::demoSampleRate, .amplitude = 0.8F,
+            .waveform = iqscope::io::IqLinearChirp{-15'000, 15'000, -1}};
+        auto synth = std::make_unique<iqscope::io::IqSynthesizer>(
+            iqscope::io::SourceId{"viewer-stream-" + std::to_string(++fileSourceRevision_)}, settings);
+        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(std::move(synth), 10ms, 20s),
+                         QStringLiteral("Live chirp"), {}, settings.sampleRateHz);
+    }
+
   protected:
     void closeEvent(QCloseEvent* event) override {
         using iqscope::logging::Category;
         using iqscope::logging::Level;
         if (!shutdownElapsed_.isValid()) {
             shutdownElapsed_.start();
+            livePoll_.stop();
             menuBar()->setEnabled(false);
             benchmark->beginShutdown();
             monitor->beginShutdown();
@@ -248,19 +273,67 @@ class MainWindow final : public QMainWindow {
     }
 
   private:
-    void setViewerSource(std::shared_ptr<const iqscope::io::IIqDataSource> source) {
+    void selectFileSource(std::shared_ptr<const iqscope::io::IIqDataSource> source, const QString& name,
+                          const QString& path, double liveRate) {
+        fileSource_ = std::move(source);
+        fileRate_ = liveRate;
+        const QSignalBlocker block(signal_);
+        if (signal_->count() == fileSourceIndex) {
+            signal_->addItem(name);
+        } else {
+            signal_->setItemText(fileSourceIndex, name);
+        }
+        signal_->setItemData(fileSourceIndex, path, Qt::ToolTipRole);
+        signal_->setCurrentIndex(fileSourceIndex);
+        setViewerSource(fileSource_, fileRate_);
+    }
+
+    void setViewerSource(std::shared_ptr<const iqscope::io::IIqDataSource> source, double liveRate = 0.0) {
+        livePoll_.stop();
+        liveSource_ = liveRate > 0 ? source : nullptr;
         const auto snapshot = source->snapshot();
-        const auto rate = snapshot.segments.front().metadata.sampleRateHz;
+        const auto rate = liveSource_ ? liveRate : snapshot.segments.front().metadata.sampleRateHz;
         sampleRateLabel_->setText(QStringLiteral("%1 kS/s").arg(rate / 1000, 0, 'g', 12));
-        spectrogram->setSource(source);
-        fullSpan->setSource(source);
-        waveform->setSource(std::move(source));
+        {
+            const QSignalBlocker block(followLive_);
+            followLive_->setChecked(liveSource_ != nullptr);
+            followLive_->setVisible(liveSource_ != nullptr);
+        }
+        liveStatus_->clear();
+        spectrogram->setSource(source, liveSource_ != nullptr);
+        fullSpan->setSource(source, liveSource_ != nullptr);
+        waveform->setSource(std::move(source), liveSource_ != nullptr);
+        if (liveSource_) {
+            livePoll_.start();
+            refreshLive();
+        }
+    }
+
+    void refreshLive() {
+        if (!liveSource_) {
+            return;
+        }
+        const auto snapshot = liveSource_->snapshot();
+        const bool follow = followLive_->isChecked();
+        spectrogram->refreshLive(snapshot, follow);
+        fullSpan->refreshLive(snapshot, follow);
+        waveform->refreshLive(snapshot, follow);
+        liveStatus_->setText(snapshot.completed ? QStringLiteral("Replay complete")
+                                               : follow ? QStringLiteral("Live") : QStringLiteral("View paused"));
+        if (snapshot.completed) {
+            livePoll_.stop();
+        }
     }
 
     static constexpr int fileSourceIndex = 2;
     QComboBox* signal_{};
     QLabel* sampleRateLabel_{};
+    QLabel* liveStatus_{};
+    QCheckBox* followLive_{};
+    QTimer livePoll_;
+    std::shared_ptr<const iqscope::io::IIqDataSource> liveSource_;
     std::shared_ptr<const iqscope::io::IIqDataSource> fileSource_;
+    double fileRate_{};
     std::uint64_t fileSourceRevision_{};
     iqscope::logging::Logger& logger_;
     QTimer shutdownPoll_;
@@ -447,7 +520,11 @@ int main(int argc, char* argv[]) {
     auto* file = window.menuBar()->addMenu(QStringLiteral("&File"));
     auto* openIq = file->addAction(QStringLiteral("&Open I/Q…"));
     openIq->setShortcut(QKeySequence::Open);
-    QObject::connect(openIq, &QAction::triggered, &window, &MainWindow::openIq);
+    QObject::connect(openIq, &QAction::triggered, &window, [&window] { window.openIq(); });
+    auto* replayIq = file->addAction(QStringLiteral("Replay I/Q as stream…"));
+    QObject::connect(replayIq, &QAction::triggered, &window, [&window] { window.openIq(true); });
+    auto* replayChirp = file->addAction(QStringLiteral("Stream synthetic chirp"));
+    QObject::connect(replayChirp, &QAction::triggered, &window, &MainWindow::replayChirp);
     auto* view = window.menuBar()->addMenu(QStringLiteral("&View"));
     view->addAction(monitor->toggleViewAction());
 

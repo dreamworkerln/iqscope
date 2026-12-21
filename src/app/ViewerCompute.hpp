@@ -15,6 +15,7 @@ struct WaveformTileKey {
     io::SampleFormat format;
     std::uint64_t span;
     std::uint64_t index;
+    io::SampleRange range;
     bool operator==(const WaveformTileKey&) const = default;
 };
 

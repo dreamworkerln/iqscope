@@ -7,7 +7,7 @@ namespace iqscope::app {
 std::size_t WaveformTileKeyHash::operator()(const WaveformTileKey& key) const noexcept {
     std::size_t hash = 0;
     for (const auto value : {key.sourceRevision, key.segment.value, static_cast<std::uint64_t>(key.format),
-                             key.span, key.index}) {
+                             key.span, key.index, key.range.first.value, key.range.end.value}) {
         hash ^= std::hash<std::uint64_t>{}(value) + 0x9e3779b9U + (hash << 6) + (hash >> 2);
     }
     return hash;

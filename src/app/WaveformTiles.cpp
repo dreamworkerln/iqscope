@@ -59,11 +59,25 @@ void WaveformTiles::setSource(std::shared_ptr<const io::IIqDataSource> source, i
         segments_.clear();
     }
     bounds_ = bounds;
+    origin_ = bounds_.first.value;
+    availabilityChanged_ = false;
     view_ = {};
     dirty_ = false;
     ready_ = false;
     failed_ = false;
     retryVisible_ = false;
+}
+
+void WaveformTiles::updateAvailability(const io::SourceSnapshot& snapshot) {
+    if (!source_ || closing_ || snapshot.available == bounds_) {
+        return;
+    }
+    if (segments_.empty() && !snapshot.segments.empty()) {
+        origin_ = snapshot.segments.front().range.first.value;
+    }
+    segments_ = snapshot.segments;
+    bounds_ = snapshot.available;
+    availabilityChanged_ = true;
 }
 
 void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
@@ -74,19 +88,22 @@ void WaveformTiles::setViewport(io::SampleRange visible, std::size_t columns) {
     }
     const auto samplesPerColumn = 1 + (visible.count() - 1) / columns;
     const auto span = pointsPerTile * std::bit_ceil(std::min(samplesPerColumn, maxBucket));
-    const auto start = visible.first.value - bounds_.first.value;
-    const auto end = visible.end.value - bounds_.first.value;
-    const auto plan = planViewportTiles(start, end, bounds_.count(), span);
-    const Selection selection{span, plan.visible.first, plan.visible.end, plan.corridor.first,
+    const auto start = visible.first.value - origin_;
+    const auto end = visible.end.value - origin_;
+    const auto plan = planViewportTiles(start, end, bounds_.end.value - origin_, span);
+    const auto earliestTile = (bounds_.first.value - origin_) / span;
+    const Selection selection{span, plan.visible.first, plan.visible.end, std::max(earliestTile, plan.corridor.first),
                               plan.corridor.end};
-    if (selection == view_) {
+    if (selection == view_ && !availabilityChanged_) {
         if (ready_) {
             presentation_.confirm();
         }
         return;
     }
     const bool visibleTilesChanged =
-        selection.span != view_.span || selection.first != view_.first || selection.end != view_.end;
+        selection.span != view_.span || selection.first != view_.first || selection.end != view_.end ||
+        availabilityChanged_;
+    availabilityChanged_ = false;
     presentation_.requestAtomic(atomicUpdates_ && visibleTilesChanged);
     view_ = selection;
     updateInterests();
@@ -123,7 +140,7 @@ void WaveformTiles::updateInterests() {
     const auto end = prefetchEnabled_ ? view_.prefetchEnd : view_.end;
     for (auto& job : jobs_) {
         if (job.key.sourceRevision != revision_->number || job.key.span != view_.span ||
-            job.key.index < first || job.key.index >= end) {
+            job.key.index < first || job.key.index >= end || job.key != tileKey(job.key.index)) {
             cancel(job);
         } else if (!job.cancelled) {
             const auto visibleNow = wanted(job.key);
@@ -136,9 +153,9 @@ void WaveformTiles::updateInterests() {
 }
 
 io::SampleRange WaveformTiles::tileRange(std::uint64_t index) const {
-    const auto start = bounds_.first.value + index * view_.span;
-    const auto length = std::min(view_.span, bounds_.end.value - start);
-    return {{start}, {start + length}};
+    const auto origin = origin_ + index * view_.span;
+    const auto length = std::min(view_.span, bounds_.end.value - origin);
+    return {{std::max(origin, bounds_.first.value)}, {origin + length}};
 }
 
 WaveformTileKey WaveformTiles::tileKey(std::uint64_t index) const {
@@ -148,12 +165,12 @@ WaveformTileKey WaveformTiles::tileKey(std::uint64_t index) const {
     });
     return {revision_->number, segment == segments_.end() ? io::SegmentId{} : segment->id,
             segment == segments_.end() ? io::SampleFormat::Cf32Le : segment->metadata.format, view_.span,
-            index};
+            index, range};
 }
 
 bool WaveformTiles::wanted(const WaveformTileKey& key) const {
     return revision_ && key.sourceRevision == revision_->number && key.span == view_.span &&
-           key.index >= view_.first && key.index < view_.end;
+           key.index >= view_.first && key.index < view_.end && key == tileKey(key.index);
 }
 
 bool WaveformTiles::advance() {
