@@ -91,8 +91,8 @@ class MainWindow final : public QMainWindow {
         layout->addLayout(signalRow);
         instruments_ = new QTabWidget(workspace);
         instruments_->setObjectName(QStringLiteral("viewerPrototypes"));
-        instruments_->addTab(spectrogram, QStringLiteral("Spectrogram"));
         instruments_->addTab(fullSpan, QStringLiteral("Full Span"));
+        instruments_->addTab(spectrogram, QStringLiteral("Spectrogram"));
         instruments_->addTab(waveform, QStringLiteral("I/Q Waveform"));
         layout->addWidget(instruments_, 1);
         fullSpan->onBandChanged([this](auto band) { spectrogram->setFrequencyBand(band); });
@@ -610,6 +610,15 @@ int main(int argc, char* argv[]) {
                        "Performance Monitor smoke test failed");
             return EXIT_FAILURE;
         }
+        auto* prototypes = window.findChild<QTabWidget*>(QStringLiteral("viewerPrototypes"));
+        auto* signal = window.findChild<QComboBox*>(QStringLiteral("prototypeSignal"));
+        if (!prototypes || !signal || prototypes->widget(0) != window.fullSpan ||
+            prototypes->currentWidget() != window.fullSpan) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Full Span must be the first and selected Viewer tab at startup");
+            return EXIT_FAILURE;
+        }
+        prototypes->setCurrentWidget(window.spectrogram);
         if (!waitForSample([&window] { return window.spectrogram->snapshot().firstExactNs.has_value(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Spectrogram did not present an exact STFT tile");
@@ -618,13 +627,6 @@ int main(int argc, char* argv[]) {
         if (!checkSpectrogramNavigation(*window.spectrogram)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Spectrogram did not present data after zooming or panning");
-            return EXIT_FAILURE;
-        }
-        auto* prototypes = window.findChild<QTabWidget*>(QStringLiteral("viewerPrototypes"));
-        auto* signal = window.findChild<QComboBox*>(QStringLiteral("prototypeSignal"));
-        if (!prototypes || !signal) {
-            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
-                       "Viewer prototype tabs or shared IQ source selector are missing");
             return EXIT_FAILURE;
         }
         prototypes->setCurrentWidget(window.fullSpan);
