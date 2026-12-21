@@ -19,6 +19,33 @@ TEST(GqrxFilenameTest, ExtractsHzHintsForViewerScenario) {
     EXPECT_EQ(hints->suggestedFormat, SampleFormat::Cf32Le);
 }
 
+TEST(GqrxFilenameTest, ReadsFrequencyAndRateBeforeUserNotes) {
+    constexpr std::array annotated{
+        std::string_view{"gqrx_20261207_123007_469400000_2500000_fc_bw500_sf12.raw"},
+        std::string_view{"gqrx_20261207_135041_469400000_2500000_fc_bw62_5_sf7.raw"},
+        std::string_view{"gqrx_20261207_122918_469400000_2500000_fc._bw500_sf7.raw"},
+        std::string_view{"gqrx_20261207_135432_469400000_2500000_fc._bw41_7_sf7.raw"}};
+    for (const auto name : annotated) {
+        const auto hints = parseGqrxFilename(name);
+        ASSERT_TRUE(hints.has_value()) << name;
+        EXPECT_DOUBLE_EQ(hints->sampleRateHz, 2'500'000.0);
+        EXPECT_DOUBLE_EQ(hints->centerFrequencyHz, 469'400'000.0);
+        EXPECT_EQ(hints->suggestedFormat, SampleFormat::Cf32Le);
+    }
+}
+
+TEST(GqrxFilenameTest, RejectsInvalidTagOrPathEvenWithUserNotes) {
+    constexpr std::array invalid{
+        std::string_view{"gqrx_20261207_135432_469324000_2500000_fcx_bw41_7.raw"},
+        std::string_view{"gqrx_20261207_135432_469324000_2500000_fc._.raw"},
+        std::string_view{"gqrx_20261207_135432_469324000_2500000_fc_note/other.raw"},
+        std::string_view{"gqrx_20261207_135432_469324000_2500000_extra_fc_note.raw"},
+        std::string_view{"gqrx_20261207_135432_469324000_0_fc_note.raw"}};
+    for (const auto name : invalid) {
+        EXPECT_FALSE(parseGqrxFilename(name).has_value()) << name;
+    }
+}
+
 TEST(GqrxFilenameTest, AcceptsZeroAndSignedCenter) {
     const auto zero = parseGqrxFilename("gqrx_20240229_000000_0_1_fc.raw");
     if (!zero.has_value()) {

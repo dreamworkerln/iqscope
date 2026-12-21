@@ -11,7 +11,8 @@ namespace {
 // All accepted integer Hz values must be exactly representable in double.
 constexpr std::int64_t maxExactHz = std::int64_t{1} << 53;
 constexpr std::string_view prefix = "gqrx_";
-constexpr std::string_view suffix = "_fc.raw";
+constexpr std::string_view formatTag = "_fc";
+constexpr std::string_view extension = ".raw";
 
 std::optional<std::int64_t> parseInteger(std::string_view field) noexcept {
     if (field.empty()) {
@@ -77,13 +78,24 @@ std::optional<double> parseHz(std::string_view field) noexcept {
 } // namespace
 
 std::optional<GqrxFilenameHints> parseGqrxFilename(std::string_view filename) noexcept {
-    if (filename.size() < prefix.size() + suffix.size() || !filename.starts_with(prefix) ||
-        !filename.ends_with(suffix)) {
+    if (!filename.starts_with(prefix) || !filename.ends_with(extension) ||
+        filename.find_first_of("/\\") != std::string_view::npos) {
         return std::nullopt;
     }
     filename.remove_prefix(prefix.size());
-    filename.remove_suffix(suffix.size());
-    const auto fields = splitFields(filename);
+    filename.remove_suffix(extension.size());
+    const auto tag = filename.find(formatTag);
+    if (tag == std::string_view::npos) {
+        return std::nullopt;
+    }
+    auto note = filename.substr(tag + formatTag.size());
+    if (note.starts_with("._")) {
+        note.remove_prefix(1);
+    }
+    if (!note.empty() && (!note.starts_with('_') || note.size() == 1)) {
+        return std::nullopt;
+    }
+    const auto fields = splitFields(filename.substr(0, tag));
     if (!fields || !validDate((*fields)[0]) || !validTime((*fields)[1])) {
         return std::nullopt;
     }

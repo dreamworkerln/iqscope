@@ -77,6 +77,9 @@ Cppcheck и Lizard — PASS. Локально независимый smoke-test 
 
 `parseGqrxFilename(basename)` — чистая Qt-free функция. Распознаёт шаблон
 `gqrx_YYYYMMDD_HHMMSS_FREQ_RATE_fc.raw`: обе числовые величины в Hz.
+После `_fc` перед `.raw` допускается пользовательская пометка с
+разделителем `_` или `._`. Например, `_fc._bw41_7_sf7.raw` сохраняет
+исходные подсказки, а числа пометки в метаданные не попадают.
 См. [GQRX, MainWindow::startIqRecording](https://github.com/gqrx-sdr/gqrx/blob/master/src/applications/gqrx/mainwindow.cpp)
 (проверен 2026-12-09; используется фактически формируемое имя, не комментарий).
 Например `gqrx_20261209_134500_469400000_2500000_fc.raw` предлагает
