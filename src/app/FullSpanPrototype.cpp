@@ -53,9 +53,9 @@ void drawLegend(QPainter& painter, const QPoint& origin, QColor color, const QSt
 
 } // namespace
 
-FullSpanPrototype::FullSpanPrototype(QWidget* parent) : QWidget(parent) {
+FullSpanPrototype::FullSpanPrototype(QWidget* parent)
+    : QWidget(parent), cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
     setMinimumSize(320, 220);
-    setToolTip(QStringLiteral("Drag to select a frequency band for Spectrogram. Double-click to clear."));
     poll_.setInterval(25);
     connect(&poll_, &QTimer::timeout, this, &FullSpanPrototype::collectScan);
 }
@@ -71,6 +71,7 @@ void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> sourc
     live_ = live;
     selectedBand_.reset();
     dragOrigin_.reset();
+    cursorHint_.reset();
     nextLiveRange_.reset();
     requestedLiveRange_.reset();
     const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
@@ -178,14 +179,31 @@ void FullSpanPrototype::clearBand() {
 
 QRect FullSpanPrototype::plotArea() const { return rect().adjusted(73, 42, -38, -57); }
 
-coordinates::BasebandBand FullSpanPrototype::bandBetween(double from, double to) const {
+coordinates::BasebandFrequency FullSpanPrototype::frequencyAt(double x) const {
     const auto plot = plotArea();
-    const auto frequency = [&](double x) {
-        const auto unit = std::clamp((x - plot.left()) / plot.width(), 0.0, 1.0);
-        return coordinates::BasebandFrequency{(unit - 0.5) * metadata_.sampleRateHz};
-    };
+    const auto unit = std::clamp((x - plot.left()) / plot.width(), 0.0, 1.0);
+    return {(unit - 0.5) * metadata_.sampleRateHz};
+}
+
+QString FullSpanPrototype::frequencyLabel(double baseband) const {
+    return metadata_.centerFrequencyHz
+               ? QString::number((*metadata_.centerFrequencyHz + baseband) / 1e6, 'f', 4) + QStringLiteral(" MHz")
+               : QString::number(baseband / 1000, 'g', 5) + QStringLiteral(" kHz");
+}
+
+QString FullSpanPrototype::cursorText(QPointF point) const {
+    const auto plot = plotArea();
+    if (!spectrum_ || !QRectF(plot).contains(point)) {
+        return {};
+    }
+    const auto level = (point.y() - plot.top()) / plot.height() * floorDb;
+    return QStringLiteral("%1; %2 dBFS").arg(frequencyLabel(frequencyAt(point.x()).hz),
+                                              QString::number(level, 'f', 1));
+}
+
+coordinates::BasebandBand FullSpanPrototype::bandBetween(double from, double to) const {
     const auto [first, end] = std::minmax(from, to);
-    return {frequency(first), frequency(end)};
+    return {frequencyAt(first), frequencyAt(end)};
 }
 
 void FullSpanPrototype::mousePressEvent(QMouseEvent* event) {
@@ -218,6 +236,8 @@ void FullSpanPrototype::mouseReleaseEvent(QMouseEvent* event) {
                     bandChanged_(selectedBand_);
                 }
             }
+        } else if (plotArea().contains(event->position().toPoint())) {
+            clearBand();
         }
         dragOrigin_.reset();
         update();
@@ -225,15 +245,6 @@ void FullSpanPrototype::mouseReleaseEvent(QMouseEvent* event) {
         return;
     }
     QWidget::mouseReleaseEvent(event);
-}
-
-void FullSpanPrototype::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && plotArea().contains(event->position().toPoint())) {
-        clearBand();
-        event->accept();
-        return;
-    }
-    QWidget::mouseDoubleClickEvent(event);
 }
 
 void FullSpanPrototype::paintEvent(QPaintEvent*) {

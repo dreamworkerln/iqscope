@@ -1,4 +1,5 @@
 #include "SpectrogramPrototype.hpp"
+#include "PlotCursorHint.hpp"
 #include "ViewerCompute.hpp"
 #include "ViewerTimeScroll.hpp"
 #include "ViewerViewport.hpp"
@@ -147,7 +148,8 @@ class SpectrogramCanvas final : public QWidget {
   public:
     SpectrogramCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
         : QWidget(parent), runtime_(std::make_unique<Runtime>(std::move(compute))),
-          timeScroll_(new QScrollBar(Qt::Horizontal, parent)) {
+          timeScroll_(new QScrollBar(Qt::Horizontal, parent)),
+          cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
         setMinimumSize(320, 220);
         setObjectName(QStringLiteral("spectrogramPlot"));
         timeScroll_->setObjectName(QStringLiteral("spectrogramTimeScroll"));
@@ -188,6 +190,8 @@ class SpectrogramCanvas final : public QWidget {
         liveSnapshot_ = {};
         historyExpired_ = false;
         sampleRate_ = 0;
+        displayedFrames_ = {};
+        cursorHint_.reset();
         frequencyBand_.reset();
         centerFrequency_.reset();
         if (source_) {
@@ -256,6 +260,7 @@ class SpectrogramCanvas final : public QWidget {
 
     void setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
         frequencyBand_ = band;
+        cursorHint_.reset();
         update();
     }
 
@@ -446,6 +451,7 @@ class SpectrogramCanvas final : public QWidget {
         QPainter painter(this);
         painter.fillRect(rect(), palette().window());
         const auto area = plot();
+        displayedFrames_ = {};
         painter.fillRect(area, QColor(21, 28, 38));
         if (count_ == 0 || historyExpired_) {
             painter.setPen(Qt::white);
@@ -469,6 +475,7 @@ class SpectrogramCanvas final : public QWidget {
                 viewport = previous->viewport;
             }
         }
+        displayedFrames_ = viewport;
         const auto scale = static_cast<double>(area.width()) / static_cast<double>(viewport.count());
         const bool awaitingPlan = atomicUpdates_ && changingDetail_ && dirty_ && !presentsExactViewport();
         painter.save();
@@ -546,6 +553,27 @@ class SpectrogramCanvas final : public QWidget {
                                 : QString::number(baseband / 1000, 'g', 4) + QStringLiteral(" kHz");
     }
 
+    double frequencyAt(double verticalFraction) const {
+        return frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, verticalFraction)
+                              : (0.5 - verticalFraction) * sampleRate_;
+    }
+
+    double timeAt(fft::StftFrameRange viewport, double horizontalFraction) const {
+        const auto frame = static_cast<double>(viewport.first) + static_cast<double>(viewport.count()) *
+                           horizontalFraction;
+        return (frame * hop + binCount / 2.0) / sampleRate_;
+    }
+
+    QString cursorText(QPointF point) const {
+        const auto area = plot();
+        if (displayedFrames_.count() == 0 || sampleRate_ <= 0.0 || !QRectF(area).contains(point)) {
+            return {};
+        }
+        const auto seconds = timeAt(displayedFrames_, (point.x() - area.left()) / area.width());
+        const auto frequency = frequencyAt((point.y() - area.top()) / area.height());
+        return QStringLiteral("%1 s; %2").arg(QString::number(seconds, 'f', 6), frequencyLabel(frequency));
+    }
+
     QRect plot() const {
         int margin = 76;
         if (frequencyBand_) {
@@ -566,15 +594,12 @@ class SpectrogramCanvas final : public QWidget {
         for (int i = 0; i <= 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
             const auto y = area.top() + i * area.height() / 4;
-            const auto frame = static_cast<double>(viewport.first) + frames * i / 4.0;
-            const auto seconds = (frame * hop + binCount / 2.0) / sampleRate_;
+            const auto fraction = i / 4.0;
+            const auto seconds = timeAt(viewport, fraction);
             painter.drawText(QRect(x - 47, area.bottom() + 4, 94, 18), Qt::AlignCenter,
                              QString::number(seconds, 'f', decimals));
-            const auto fraction = i / 4.0;
-            const auto baseband = frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, fraction)
-                                                 : (0.5 - fraction) * sampleRate_;
             painter.drawText(QRect(2, y - 9, area.left() - 8, 18), Qt::AlignRight | Qt::AlignVCenter,
-                             frequencyLabel(baseband));
+                             frequencyLabel(frequencyAt(fraction)));
         }
         painter.drawText(QRect(area.left(), area.bottom() + 22, area.width(), 18), Qt::AlignCenter,
                          QStringLiteral("Time (s)"));
@@ -996,6 +1021,7 @@ class SpectrogramCanvas final : public QWidget {
     double sampleRate_{};
     std::optional<double> centerFrequency_;
     std::optional<coordinates::BasebandBand> frequencyBand_;
+    fft::StftFrameRange displayedFrames_{};
     const std::uint64_t revision_ = 1;
     StftPan direction_ = StftPan::Still;
     bool dirty_ = true;
@@ -1004,6 +1030,7 @@ class SpectrogramCanvas final : public QWidget {
     bool changingDetail_ = false;
     bool atomicUpdates_ = true;
     bool prefetchEnabled_ = true;
+    PlotCursorHint cursorHint_;
 };
 
 SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute)

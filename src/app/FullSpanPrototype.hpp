@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PlotCursorHint.hpp"
 #include "iqscope/coordinates/FrequencyCoordinates.hpp"
 #include "iqscope/fft/FullSpanSpectrum.hpp"
 
@@ -32,12 +33,14 @@ class FullSpanPrototype final : public QWidget {
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
-    void mouseDoubleClickEvent(QMouseEvent* event) override;
 
   private:
     void startScan();
     void collectScan();
     [[nodiscard]] QRect plotArea() const;
+    [[nodiscard]] coordinates::BasebandFrequency frequencyAt(double x) const;
+    [[nodiscard]] QString frequencyLabel(double baseband) const;
+    [[nodiscard]] QString cursorText(QPointF point) const;
     [[nodiscard]] coordinates::BasebandBand bandBetween(double from, double to) const;
 
     std::shared_ptr<const io::IIqDataSource> source_;
@@ -56,6 +59,7 @@ class FullSpanPrototype final : public QWidget {
     bool live_{};
     bool failed_{};
     bool closing_{};
+    PlotCursorHint cursorHint_;
 };
 
 } // namespace iqscope::app

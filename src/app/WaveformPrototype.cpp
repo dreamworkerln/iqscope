@@ -1,4 +1,5 @@
 #include "WaveformPrototype.hpp"
+#include "PlotCursorHint.hpp"
 
 #include "ViewerTimeScroll.hpp"
 #include "ViewerTrace.hpp"
@@ -117,7 +118,8 @@ void drawLane(QPainter& painter, const QRect& lane, const QPalette& palette, con
 class WaveformCanvas final : public QWidget {
   public:
     WaveformCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
-        : QWidget(parent), tiles_(std::move(compute)), timeScroll_(new QScrollBar(Qt::Horizontal, parent)) {
+        : QWidget(parent), tiles_(std::move(compute)), timeScroll_(new QScrollBar(Qt::Horizontal, parent)),
+          cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
         setMinimumSize(320, 220);
         setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(QStringLiteral("I/Q waveform plot"));
@@ -145,6 +147,8 @@ class WaveformCanvas final : public QWidget {
         const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
         bounds_ = snapshot.available;
         live_ = live;
+        displayedRange_ = {};
+        cursorHint_.reset();
         followingLive_ = live;
         historyExpired_ = false;
         liveSamples_ = defaultLiveSamples;
@@ -303,14 +307,13 @@ class WaveformCanvas final : public QWidget {
         QPainter painter(this);
         painter.fillRect(rect(), palette().window());
         const auto area = plot();
-        const int half = (area.height() - 16) / 2;
-        const QRect iLane(area.x(), area.y(), area.width(), half);
-        const QRect qLane(area.x(), area.bottom() - half + 1, area.width(), half);
+        const auto [iLane, qLane] = lanes(area);
         drawLane(painter, iLane, palette(), QStringLiteral("I"));
         drawLane(painter, qLane, palette(), QStringLiteral("Q"));
         const bool waitingForLiveFrame = atomicUpdates_ && followingLive_ && !viewReady();
         const auto* held = waitingForLiveFrame ? tiles_.completeFrame() : nullptr;
         const auto viewport = held ? held->viewport : visible_;
+        displayedRange_ = historyExpired_ ? io::SampleRange{} : viewport;
         auto points = waitingForLiveFrame ? std::span<const WaveformLease>{} : tiles_.leases();
         if (held) {
             points = held->tiles;
@@ -341,12 +344,36 @@ class WaveformCanvas final : public QWidget {
   private:
     QRect plot() const { return rect().adjusted(73, 12, -38, -46); }
 
+    static std::pair<QRect, QRect> lanes(const QRect& area) {
+        const int half = (area.height() - 16) / 2;
+        return {{area.x(), area.y(), area.width(), half},
+                {area.x(), area.bottom() - half + 1, area.width(), half}};
+    }
+
+    double timeAt(io::SampleRange viewport, double fraction) const {
+        return (static_cast<double>(viewport.first.value) + static_cast<double>(viewport.count()) * fraction) /
+               sampleRate_;
+    }
+
+    QString cursorText(QPointF point) const {
+        if (displayedRange_.count() == 0 || sampleRate_ <= 0.0) {
+            return {};
+        }
+        const auto [iLane, qLane] = lanes(plot());
+        const auto lane = QRectF(iLane).contains(point) ? iLane : qLane;
+        if (!QRectF(lane).contains(point)) {
+            return {};
+        }
+        const auto seconds = timeAt(displayedRange_, (point.x() - lane.left()) / lane.width());
+        const auto amplitude = 1.0 - 2.0 * (point.y() - lane.top()) / lane.height();
+        return QStringLiteral("%1 s; %2 FS").arg(QString::number(seconds, 'f', 6),
+                                                   QString::number(amplitude, 'f', 3));
+    }
+
     void drawTimeAxis(QPainter& painter, const QRect& area, io::SampleRange viewport) const {
         for (int i = 0; i <= 4; ++i) {
             const auto x = area.left() + i * area.width() / 4;
-            const auto time = (static_cast<double>(viewport.first.value) +
-                               static_cast<double>(viewport.count()) * i / 4.0) /
-                              sampleRate_;
+            const auto time = timeAt(viewport, i / 4.0);
             const auto duration = static_cast<double>(viewport.count()) / sampleRate_;
             const auto precision = duration >= 1.0 ? 2 : duration >= 0.01 ? 4 : 6;
             painter.drawText(QRect(x - 34, area.bottom() + 5, 68, 18), Qt::AlignCenter,
@@ -421,6 +448,8 @@ class WaveformCanvas final : public QWidget {
     std::uint64_t dragStart_{};
     bool closing_{};
     bool connectedLines_ = true;
+    io::SampleRange displayedRange_{};
+    PlotCursorHint cursorHint_;
 };
 
 WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
