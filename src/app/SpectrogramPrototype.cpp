@@ -31,8 +31,8 @@ namespace iqscope::app {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-constexpr int binCount = demoSpectrogramFftSize;
-constexpr auto hop = demoSpectrogramHop;
+constexpr int binCount = 256;
+constexpr std::uint64_t hop = 64;
 // Keep the amount of visible STFT work bounded independently of file size.
 constexpr std::uint64_t maxVisibleFrames = demoSpectrogramFrames;
 constexpr std::uint64_t maxLiveFrames = 1024;
