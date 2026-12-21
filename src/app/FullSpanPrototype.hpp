@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PlotCursorHint.hpp"
+#include "PlotSelectionDrag.hpp"
 #include "iqscope/coordinates/FrequencyCoordinates.hpp"
 #include "iqscope/fft/FullSpanSpectrum.hpp"
 
@@ -29,6 +30,7 @@ class FullSpanPrototype final : public QWidget {
 
   protected:
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -41,7 +43,10 @@ class FullSpanPrototype final : public QWidget {
     [[nodiscard]] coordinates::BasebandFrequency frequencyAt(double x) const;
     [[nodiscard]] QString frequencyLabel(double baseband) const;
     [[nodiscard]] QString cursorText(QPointF point) const;
-    [[nodiscard]] coordinates::BasebandBand bandBetween(double from, double to) const;
+    [[nodiscard]] std::pair<double, double> bandEdges(coordinates::BasebandBand band) const;
+    [[nodiscard]] std::optional<SelectionEdge> edgeAt(QPointF point) const;
+    [[nodiscard]] coordinates::BasebandBand draggedBand() const;
+    void updateEdgeCursor(QPointF point);
 
     std::shared_ptr<const io::IIqDataSource> source_;
     std::shared_ptr<const io::IIqDataSource> pendingSource_;
@@ -52,8 +57,7 @@ class FullSpanPrototype final : public QWidget {
     io::RecordingMetadata metadata_;
     BandChanged bandChanged_;
     std::optional<coordinates::BasebandBand> selectedBand_;
-    std::optional<double> dragOrigin_;
-    double dragEnd_{};
+    std::optional<PlotSelectionDrag> bandDrag_;
     std::optional<io::SampleRange> nextLiveRange_;
     std::optional<io::SampleRange> requestedLiveRange_;
     bool live_{};

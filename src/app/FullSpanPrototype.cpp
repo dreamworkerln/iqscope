@@ -70,7 +70,8 @@ void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> sourc
     source_ = std::move(source);
     live_ = live;
     selectedBand_.reset();
-    dragOrigin_.reset();
+    bandDrag_.reset();
+    unsetCursor();
     cursorHint_.reset();
     nextLiveRange_.reset();
     requestedLiveRange_.reset();
@@ -101,6 +102,12 @@ void FullSpanPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool fol
 void FullSpanPrototype::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     startScan();
+}
+
+void FullSpanPrototype::hideEvent(QHideEvent* event) {
+    bandDrag_.reset();
+    unsetCursor();
+    QWidget::hideEvent(event);
 }
 
 void FullSpanPrototype::startScan() {
@@ -167,7 +174,8 @@ std::optional<double> FullSpanPrototype::peakFrequencyHz() const {
 void FullSpanPrototype::onBandChanged(BandChanged handler) { bandChanged_ = std::move(handler); }
 
 void FullSpanPrototype::clearBand() {
-    dragOrigin_.reset();
+    bandDrag_.reset();
+    unsetCursor();
     if (selectedBand_) {
         selectedBand_.reset();
         if (bandChanged_) {
@@ -201,14 +209,44 @@ QString FullSpanPrototype::cursorText(QPointF point) const {
                                               QString::number(level, 'f', 1));
 }
 
-coordinates::BasebandBand FullSpanPrototype::bandBetween(double from, double to) const {
-    const auto [first, end] = std::minmax(from, to);
-    return {frequencyAt(first), frequencyAt(end)};
+std::pair<double, double> FullSpanPrototype::bandEdges(coordinates::BasebandBand band) const {
+    const auto plot = plotArea();
+    const auto x = [&](double hz) { return plot.left() + (hz / metadata_.sampleRateHz + 0.5) * plot.width(); };
+    return {x(band.first.hz), x(band.end.hz)};
+}
+
+std::optional<SelectionEdge> FullSpanPrototype::edgeAt(QPointF point) const {
+    return selectedBand_ ? selectionEdgeAt(point, plotArea(), bandEdges(*selectedBand_)) : std::nullopt;
+}
+
+coordinates::BasebandBand FullSpanPrototype::draggedBand() const {
+    const auto [left, right] = bandDrag_->edges();
+    auto band = coordinates::BasebandBand{frequencyAt(left), frequencyAt(right)};
+    if (bandDrag_->edge() == SelectionEdge::Left) {
+        band.end = selectedBand_->end;
+    } else if (bandDrag_->edge() == SelectionEdge::Right) {
+        band.first = selectedBand_->first;
+    }
+    return band;
+}
+
+void FullSpanPrototype::updateEdgeCursor(QPointF point) {
+    if (edgeAt(point)) {
+        setCursor(Qt::SizeHorCursor);
+    } else if (cursor().shape() == Qt::SizeHorCursor) {
+        unsetCursor();
+    }
 }
 
 void FullSpanPrototype::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && spectrum_ && plotArea().contains(event->position().toPoint())) {
-        dragOrigin_ = dragEnd_ = event->position().x();
+        const auto x = event->position().x();
+        if (const auto edge = edgeAt(event->position())) {
+            bandDrag_.emplace(x, bandEdges(*selectedBand_), *edge);
+            setCursor(Qt::SizeHorCursor);
+        } else {
+            bandDrag_.emplace(x);
+        }
         event->accept();
         return;
     }
@@ -216,30 +254,32 @@ void FullSpanPrototype::mousePressEvent(QMouseEvent* event) {
 }
 
 void FullSpanPrototype::mouseMoveEvent(QMouseEvent* event) {
-    if (dragOrigin_) {
-        dragEnd_ = event->position().x();
+    if (bandDrag_) {
+        bandDrag_->move(event->position().x(), plotArea());
         update();
         event->accept();
         return;
     }
+    updateEdgeCursor(event->position());
     QWidget::mouseMoveEvent(event);
 }
 
 void FullSpanPrototype::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && dragOrigin_) {
-        const auto end = event->position().x();
-        if (std::abs(end - *dragOrigin_) >= 4.0) {
-            const auto selection = bandBetween(*dragOrigin_, end);
+    if (event->button() == Qt::LeftButton && bandDrag_) {
+        bandDrag_->move(event->position().x(), plotArea());
+        if (bandDrag_->moved()) {
+            const auto selection = draggedBand();
             if (selection.first.hz < selection.end.hz) {
                 selectedBand_ = selection;
                 if (bandChanged_) {
                     bandChanged_(selectedBand_);
                 }
             }
-        } else if (plotArea().contains(event->position().toPoint())) {
+        } else if (!bandDrag_->edge() && plotArea().contains(event->position().toPoint())) {
             clearBand();
         }
-        dragOrigin_.reset();
+        bandDrag_.reset();
+        updateEdgeCursor(event->position());
         update();
         event->accept();
         return;
@@ -291,11 +331,11 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     const auto detail = QStringLiteral("%1 Hann windows").arg(static_cast<qulonglong>(spectrum_->windows));
     painter.drawText(QRect(plot.left() + 224, 8, plot.width() - 224, 26), Qt::AlignRight | Qt::AlignVCenter,
                      detail);
-    const auto band = dragOrigin_ ? std::optional{bandBetween(*dragOrigin_, dragEnd_)} : selectedBand_;
+    const auto band = bandDrag_ && bandDrag_->moved() ? std::optional{draggedBand()} : selectedBand_;
     painter.setClipRect(plot);
     if (band) {
-        const auto x = [&](double hz) { return plot.left() + (hz / metadata_.sampleRateHz + 0.5) * plot.width(); };
-        const QRectF selection(x(band->first.hz), plot.top(), x(band->end.hz) - x(band->first.hz), plot.height());
+        const auto [left, right] = bandEdges(*band);
+        const QRectF selection(left, plot.top(), right - left, plot.height());
         painter.fillRect(selection, QColor(83, 207, 240, 38));
         painter.setPen(QColor(83, 207, 240));
         painter.drawRect(selection);

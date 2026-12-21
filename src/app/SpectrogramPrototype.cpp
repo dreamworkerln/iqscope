@@ -1,5 +1,6 @@
 #include "SpectrogramPrototype.hpp"
 #include "PlotCursorHint.hpp"
+#include "PlotSelectionDrag.hpp"
 #include "ViewerCompute.hpp"
 #include "ViewerTimeScroll.hpp"
 #include "ViewerViewport.hpp"
@@ -399,10 +400,9 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void hideEvent(QHideEvent* event) override {
-        if (timeDrag_) {
-            timeDrag_.reset();
-            unsetCursor();
-        }
+        timeDrag_.reset();
+        dragOrigin_.reset();
+        unsetCursor();
         timer_.stop();
         zoomPaintDelay_.stop();
         if (runtime_) {
@@ -435,59 +435,79 @@ class SpectrogramCanvas final : public QWidget {
 
     void mousePressEvent(QMouseEvent* event) override {
         if (event->button() == Qt::LeftButton && plot().contains(event->position().toPoint())) {
-            if (event->modifiers().testFlag(Qt::ShiftModifier) && displayedFrames_.count() != 0) {
-                const auto x = std::clamp(event->position().x(), static_cast<double>(plot().left()),
-                                          static_cast<double>(plot().right() + 1));
-                timeDrag_ = TimeDrag{displayedFrames_, x, x};
+            const auto x = event->position().x();
+            const auto edge = timeEdgeAt(event->position());
+            if (edge || (event->modifiers().testFlag(Qt::ShiftModifier) && displayedFrames_.count() != 0)) {
+                const auto drag = edge ? PlotSelectionDrag(x, timeEdges(*timeSelection_, plot(), displayedFrames_), *edge)
+                                       : PlotSelectionDrag(x);
+                timeDrag_ = TimeDrag{displayedFrames_, drag};
                 if (timeSelectionStarted_) {
                     timeSelectionStarted_();
                 }
-                setCursor(Qt::CrossCursor);
+                setCursor(edge ? Qt::SizeHorCursor : Qt::CrossCursor);
                 event->accept();
                 return;
             }
-            dragOrigin_ = event->position().x();
+            dragOrigin_ = x;
             dragStart_ = start_;
-            setCursor(Qt::ClosedHandCursor);
+            panMoved_ = false;
             event->accept();
         }
     }
 
     void mouseMoveEvent(QMouseEvent* event) override {
         if (timeDrag_) {
-            timeDrag_->endX = event->position().x();
+            timeDrag_->selection.move(event->position().x(), plot());
             update();
             event->accept();
             return;
         }
         if (dragOrigin_) {
-            const auto offset = (*dragOrigin_ - event->position().x()) * count_ / plot().width();
-            setRange(dragStart_ + std::llround(offset), count_);
+            const auto dx = *dragOrigin_ - event->position().x();
+            panMoved_ = panMoved_ || std::abs(dx) >= selectionDragThreshold;
+            if (panMoved_) {
+                setCursor(Qt::ClosedHandCursor);
+                setRange(dragStart_ + std::llround(dx * count_ / plot().width()), count_);
+            }
+            return;
         }
+        updateTimeEdgeCursor(event->position());
     }
 
     void mouseReleaseEvent(QMouseEvent* event) override {
         if (event->button() == Qt::LeftButton && timeDrag_) {
-            timeDrag_->endX = event->position().x();
-            if (std::abs(timeDrag_->endX - timeDrag_->startX) >= 4.0) {
-                timeSelection_ = draggedRange();
-                if (timeSelected_ && timeSelection_->count() != 0) {
-                    timeSelected_(*timeSelection_);
+            timeDrag_->selection.move(event->position().x(), plot());
+            if (timeDrag_->selection.moved()) {
+                const auto range = draggedRange();
+                if (range.count() != 0) {
+                    timeSelection_ = range;
+                    if (timeSelected_) {
+                        timeSelected_(range);
+                    }
                 }
-            } else {
+            } else if (!timeDrag_->selection.edge()) {
                 timeSelection_.reset();
             }
             timeDrag_.reset();
             unsetCursor();
+            updateTimeEdgeCursor(event->position());
             update();
             event->accept();
             return;
         }
         if (event->button() == Qt::LeftButton && dragOrigin_) {
+            if (!panMoved_ && std::abs(*dragOrigin_ - event->position().x()) < selectionDragThreshold &&
+                plot().contains(event->position().toPoint())) {
+                timeSelection_.reset();
+                update();
+            }
             dragOrigin_.reset();
             unsetCursor();
-            direction_ = StftPan::Still;
-            dirty_ = true;
+            updateTimeEdgeCursor(event->position());
+            if (panMoved_) {
+                direction_ = StftPan::Still;
+                dirty_ = true;
+            }
         }
     }
 
@@ -584,40 +604,70 @@ class SpectrogramCanvas final : public QWidget {
   private:
     struct TimeDrag {
         fft::StftFrameRange viewport;
-        double startX;
-        double endX;
+        PlotSelectionDrag selection;
     };
 
     io::SampleRange draggedRange() const {
         const auto area = plot();
-        const auto [left, right] = std::minmax(timeDrag_->startX, timeDrag_->endX);
+        const auto [left, right] = timeDrag_->selection.edges();
         const auto fraction = [&](double x) {
             return std::clamp((x - area.left()) / area.width(), 0.0, 1.0);
         };
-        return {{static_cast<std::uint64_t>(std::floor(sampleAt(timeDrag_->viewport, fraction(left))))},
-                {static_cast<std::uint64_t>(std::ceil(sampleAt(timeDrag_->viewport, fraction(right))))}};
+        io::SampleRange range{
+            {static_cast<std::uint64_t>(std::floor(sampleAt(timeDrag_->viewport, fraction(left))))},
+            {static_cast<std::uint64_t>(std::ceil(sampleAt(timeDrag_->viewport, fraction(right))))}};
+        if (timeDrag_->selection.edge() == SelectionEdge::Left) {
+            range.end = timeSelection_->end;
+        } else if (timeDrag_->selection.edge() == SelectionEdge::Right) {
+            range.first = timeSelection_->first;
+        }
+        return range;
+    }
+
+    static std::pair<double, double> timeEdges(io::SampleRange range, const QRect& area,
+                                               fft::StftFrameRange viewport) {
+        const auto start = sampleAt(viewport, 0.0);
+        const auto end = sampleAt(viewport, 1.0);
+        const auto x = [&](auto sample) {
+            return area.left() + static_cast<double>((sample.value - start) / (end - start)) * area.width();
+        };
+        return {x(range.first), x(range.end)};
+    }
+
+    std::optional<SelectionEdge> timeEdgeAt(QPointF point) const {
+        if (!timeSelection_ || displayedFrames_.count() == 0) {
+            return std::nullopt;
+        }
+        const auto area = plot();
+        return selectionEdgeAt(point, area, timeEdges(*timeSelection_, area, displayedFrames_));
+    }
+
+    void updateTimeEdgeCursor(QPointF point) {
+        if (timeEdgeAt(point)) {
+            setCursor(Qt::SizeHorCursor);
+        } else if (cursor().shape() == Qt::SizeHorCursor) {
+            unsetCursor();
+        }
     }
 
     void drawTimeSelection(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
-        const auto selection = timeDrag_ ? std::optional{draggedRange()} : timeSelection_;
+        const auto selection = timeDrag_ && timeDrag_->selection.moved() ? std::optional{draggedRange()} : timeSelection_;
         if (!selection || selection->count() == 0) {
             return;
         }
-        const auto start = sampleAt(viewport, 0.0);
-        const auto end = sampleAt(viewport, 1.0);
-        const auto first = std::max(start, static_cast<long double>(selection->first.value));
-        const auto last = std::min(end, static_cast<long double>(selection->end.value));
-        if (first >= last) {
+        const auto [first, end] = timeEdges(*selection, area, viewport);
+        const auto left = std::max(first, static_cast<double>(area.left()));
+        const auto right = std::min(end, static_cast<double>(area.right() + 1));
+        if (left >= right) {
             return;
         }
-        const auto x = [&](long double sample) {
-            return area.left() + static_cast<double>((sample - start) / (end - start)) * area.width();
-        };
-        const auto left = x(first);
-        const QRectF range(left, area.top(), x(last) - left, area.height());
-        painter.fillRect(range, QColor(83, 207, 240, 38));
+        painter.fillRect(QRectF(left, area.top(), right - left, area.height()), QColor(83, 207, 240, 38));
         painter.setPen(QColor(83, 207, 240));
-        painter.drawRect(range);
+        for (const auto edge : {first, end}) {
+            if (edge >= left && edge <= right) {
+                painter.drawLine(QPointF(edge, area.top()), QPointF(edge, area.bottom()));
+            }
+        }
     }
 
     void syncTimeScroll() {
@@ -1096,6 +1146,7 @@ class SpectrogramCanvas final : public QWidget {
     Clock::time_point since_{};
     std::optional<double> dragOrigin_;
     std::int64_t dragStart_{};
+    bool panMoved_{};
     std::int64_t start_{};
     int count_{};
     std::uint64_t frameCount_{};
