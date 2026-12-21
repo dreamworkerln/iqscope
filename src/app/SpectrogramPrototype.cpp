@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -150,6 +151,7 @@ class SpectrogramCanvas final : public QWidget {
     SpectrogramCanvas(QWidget* parent, std::shared_ptr<ViewerCompute> compute)
         : QWidget(parent), runtime_(std::make_unique<Runtime>(std::move(compute))),
           timeScroll_(new QScrollBar(Qt::Horizontal, parent)),
+          frequencyScroll_(new QScrollBar(Qt::Vertical, parent)),
           cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
         setMinimumSize(320, 220);
         setObjectName(QStringLiteral("spectrogramPlot"));
@@ -161,7 +163,16 @@ class SpectrogramCanvas final : public QWidget {
             const auto offset = timeScrollOffset(value, timeScroll_->maximum(), room);
             setRange(static_cast<std::int64_t>(frameFloor_ + offset), span);
         });
+        frequencyScroll_->setObjectName(QStringLiteral("spectrogramFrequencyScroll"));
+        frequencyScroll_->setAccessibleName(QStringLiteral("Spectrogram frequency scroll"));
+        connect(frequencyScroll_, &QScrollBar::valueChanged, this, [this](int value) {
+            const auto maximum = frequencyScroll_->maximum();
+            if (maximum != 0) {
+                setFrequencyView((1.0 - frequencySpan_) * value / maximum, frequencySpan_);
+            }
+        });
         syncTimeScroll();
+        syncFrequencyScroll();
         timer_.setInterval(25);
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
         zoomPaintDelay_.setSingleShot(true);
@@ -196,6 +207,7 @@ class SpectrogramCanvas final : public QWidget {
         timeSelection_.reset();
         cursorHint_.reset();
         frequencyBand_.reset();
+        setFrequencyView(0.0, 1.0);
         centerFrequency_.reset();
         if (source_) {
             const auto snapshot = source_->snapshot();
@@ -212,7 +224,7 @@ class SpectrogramCanvas final : public QWidget {
         start_ = 0;
         count_ = maxWindow();
         syncTimeScroll();
-        dragOrigin_.reset();
+        panDrag_.reset();
         unsetCursor();
         level_.reset();
         planned_.reset();
@@ -263,6 +275,7 @@ class SpectrogramCanvas final : public QWidget {
 
     void setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
         frequencyBand_ = band;
+        setFrequencyView(0.0, 1.0);
         cursorHint_.reset();
         update();
     }
@@ -332,6 +345,7 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     [[nodiscard]] QScrollBar* timeScroll() const { return timeScroll_; }
+    [[nodiscard]] QScrollBar* frequencyScroll() const { return frequencyScroll_; }
 
     void reset() {
         if (live_) liveFrames_ = maxWindow();
@@ -415,7 +429,7 @@ class SpectrogramCanvas final : public QWidget {
 
     void hideEvent(QHideEvent* event) override {
         timeDrag_.reset();
-        dragOrigin_.reset();
+        panDrag_.reset();
         unsetCursor();
         timer_.stop();
         zoomPaintDelay_.stop();
@@ -442,8 +456,13 @@ class SpectrogramCanvas final : public QWidget {
             QWidget::wheelEvent(event);
             return;
         }
-        const auto anchor = (event->position().x() - plot().left()) / plot().width();
-        zoom(std::pow(0.8, event->angleDelta().y() / 120.0), anchor);
+        const auto area = plot();
+        const auto factor = std::pow(0.8, event->angleDelta().y() / 120.0);
+        if (event->modifiers().testFlag(Qt::ControlModifier)) {
+            zoomFrequency(factor, (event->position().y() - area.top()) / area.height());
+        } else {
+            zoom(factor, (event->position().x() - area.left()) / area.width());
+        }
         event->accept();
     }
 
@@ -462,9 +481,7 @@ class SpectrogramCanvas final : public QWidget {
                 event->accept();
                 return;
             }
-            dragOrigin_ = x;
-            dragStart_ = start_;
-            panMoved_ = false;
+            panDrag_ = PanDrag{event->position(), start_, frequencyTop_, std::nullopt};
             event->accept();
         }
     }
@@ -476,12 +493,17 @@ class SpectrogramCanvas final : public QWidget {
             event->accept();
             return;
         }
-        if (dragOrigin_) {
-            const auto dx = *dragOrigin_ - event->position().x();
-            panMoved_ = panMoved_ || std::abs(dx) >= selectionDragThreshold;
-            if (panMoved_) {
+        if (panDrag_) {
+            const auto delta = panDrag_->origin - event->position();
+            if (!panDrag_->axis && std::max(std::abs(delta.x()), std::abs(delta.y())) >= selectionDragThreshold) {
+                panDrag_->axis = std::abs(delta.y()) > std::abs(delta.x()) ? PanAxis::Frequency : PanAxis::Time;
                 setCursor(Qt::ClosedHandCursor);
-                setRange(dragStart_ + std::llround(dx * count_ / plot().width()), count_);
+            }
+            if (panDrag_->axis == PanAxis::Time) {
+                setRange(panDrag_->startFrame + std::llround(delta.x() * count_ / plot().width()), count_);
+            } else if (panDrag_->axis == PanAxis::Frequency) {
+                setFrequencyView(panDrag_->frequencyTop + delta.y() * frequencySpan_ / plot().height(),
+                                 frequencySpan_);
             }
             return;
         }
@@ -509,18 +531,19 @@ class SpectrogramCanvas final : public QWidget {
             event->accept();
             return;
         }
-        if (event->button() == Qt::LeftButton && dragOrigin_) {
-            if (!panMoved_ && std::abs(*dragOrigin_ - event->position().x()) < selectionDragThreshold &&
+        if (event->button() == Qt::LeftButton && panDrag_) {
+            const auto delta = panDrag_->origin - event->position();
+            if (!panDrag_->axis && std::max(std::abs(delta.x()), std::abs(delta.y())) < selectionDragThreshold &&
                 plot().contains(event->position().toPoint())) {
                 clearTimeSelection();
             }
-            dragOrigin_.reset();
-            unsetCursor();
-            updateTimeEdgeCursor(event->position());
-            if (panMoved_) {
+            if (panDrag_->axis == PanAxis::Time) {
                 direction_ = StftPan::Still;
                 dirty_ = true;
             }
+            panDrag_.reset();
+            unsetCursor();
+            updateTimeEdgeCursor(event->position());
         }
     }
 
@@ -568,10 +591,9 @@ class SpectrogramCanvas final : public QWidget {
             const auto x = area.left() +
                            (static_cast<double>(frames.first) - static_cast<double>(viewport.first)) * scale;
             const QRectF target(x, area.top(), static_cast<double>(frames.count()) * scale, area.height());
-            if (frequencyBand_) {
-                const auto top = (0.5 - frequencyBand_->end.hz / sampleRate_) * image.height();
-                const auto height = (frequencyBand_->end.hz - frequencyBand_->first.hz) / sampleRate_ *
-                                    image.height();
+            if (frequencyBand_ || frequencySpan_ < 1.0) {
+                const auto top = (0.5 - frequencyAt(0.0) / sampleRate_) * image.height();
+                const auto height = (frequencyAt(0.0) - frequencyAt(1.0)) / sampleRate_ * image.height();
                 painter.drawImage(target, image, QRectF(0, top, image.width(), height));
             } else {
                 painter.drawImage(target, image);
@@ -622,6 +644,15 @@ class SpectrogramCanvas final : public QWidget {
     }
 
   private:
+    enum class PanAxis { Time, Frequency };
+
+    struct PanDrag {
+        QPointF origin;
+        std::int64_t startFrame;
+        double frequencyTop;
+        std::optional<PanAxis> axis;
+    };
+
     struct TimeDrag {
         fft::StftFrameRange viewport;
         PlotSelectionDrag selection;
@@ -696,6 +727,38 @@ class SpectrogramCanvas final : public QWidget {
                          static_cast<std::uint64_t>(count_));
     }
 
+    void syncFrequencyScroll() {
+        const QSignalBlocker block(frequencyScroll_);
+        constexpr int scrollbarUnits = 1'000'000;
+        const int page = qRound(frequencySpan_ * scrollbarUnits);
+        frequencyScroll_->setRange(0, scrollbarUnits - page);
+        frequencyScroll_->setPageStep(page);
+        frequencyScroll_->setSingleStep(std::max(1, page / 10));
+        frequencyScroll_->setValue(qRound(frequencyTop_ * scrollbarUnits));
+        frequencyScroll_->setEnabled(frequencyScroll_->maximum() != 0);
+    }
+
+    void setFrequencyView(double top, double span) {
+        top = std::clamp(top, 0.0, 1.0 - span);
+        if (frequencyTop_ != top || frequencySpan_ != span) {
+            frequencyTop_ = top;
+            frequencySpan_ = span;
+            syncFrequencyScroll();
+            update();
+        }
+    }
+
+    void zoomFrequency(double factor, double anchor) {
+        if (sampleRate_ <= 0.0 || !std::isfinite(factor) || factor <= 0.0) {
+            return;
+        }
+        const auto bandWidth = frequencyBand_ ? frequencyBand_->end.hz - frequencyBand_->first.hz : sampleRate_;
+        // The narrowest view is one bin of the stored STFT.
+        const auto minimum = std::min(1.0, sampleRate_ / (binCount * bandWidth));
+        const auto span = std::clamp(frequencySpan_ * factor, minimum, 1.0);
+        setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span);
+    }
+
     [[nodiscard]] int maxWindow() const {
         return static_cast<int>(std::min(frameCount_ - frameFloor_, live_ ? maxLiveFrames : maxVisibleFrames));
     }
@@ -707,8 +770,9 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     double frequencyAt(double verticalFraction) const {
-        return frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, verticalFraction)
-                              : (0.5 - verticalFraction) * sampleRate_;
+        const auto fraction = frequencyTop_ + frequencySpan_ * verticalFraction;
+        return frequencyBand_ ? std::lerp(frequencyBand_->end.hz, frequencyBand_->first.hz, fraction)
+                              : (0.5 - fraction) * sampleRate_;
     }
 
     static long double sampleAt(fft::StftFrameRange viewport, double horizontalFraction) {
@@ -1149,6 +1213,7 @@ class SpectrogramCanvas final : public QWidget {
 
     std::unique_ptr<Runtime> runtime_;
     QScrollBar* timeScroll_;
+    QScrollBar* frequencyScroll_;
     std::future<void> drain_;
     std::shared_ptr<const io::IIqDataSource> source_;
     std::vector<Tile> tiles_;
@@ -1161,9 +1226,7 @@ class SpectrogramCanvas final : public QWidget {
     std::optional<StftPrefetchViewport> planned_;
     SpectrogramPrototype::Snapshot stats_;
     Clock::time_point since_{};
-    std::optional<double> dragOrigin_;
-    std::int64_t dragStart_{};
-    bool panMoved_{};
+    std::optional<PanDrag> panDrag_;
     std::int64_t start_{};
     int count_{};
     std::uint64_t frameCount_{};
@@ -1176,6 +1239,9 @@ class SpectrogramCanvas final : public QWidget {
     double sampleRate_{};
     std::optional<double> centerFrequency_;
     std::optional<coordinates::BasebandBand> frequencyBand_;
+    // Normalized coordinates measured downwards from the upper edge of the allowed band.
+    double frequencyTop_{};
+    double frequencySpan_ = 1.0;
     fft::StftFrameRange displayedFrames_{};
     std::optional<TimeDrag> timeDrag_;
     std::optional<io::SampleRange> timeSelection_;
@@ -1231,7 +1297,10 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     controls->addWidget(reset);
     controls->addWidget(fullBandButton_);
     controls->addWidget(goTo);
-    layout->addWidget(canvas_, 1);
+    auto* plotLayout = new QHBoxLayout;
+    plotLayout->addWidget(canvas_, 1);
+    plotLayout->addWidget(canvas_->frequencyScroll());
+    layout->addLayout(plotLayout, 1);
     layout->addWidget(canvas_->timeScroll());
 
     const auto recolor = [this, floor, palette] {
