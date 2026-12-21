@@ -352,6 +352,8 @@ class SpectrogramCanvas final : public QWidget {
         setRange(start_, maxWindow());
     }
 
+    void fitFrequency() { setFrequencyView(0.0, 1.0); }
+
     void goToTime() {
         if (count_ == 0) {
             return;
@@ -1273,6 +1275,8 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     zoomIn->setObjectName(QStringLiteral("spectrogramZoomIn"));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
     auto* reset = new QPushButton(QStringLiteral("Fit time window"), this);
+    auto* fitFrequency = new QPushButton(QStringLiteral("Fit frequency"), this);
+    fitFrequency->setObjectName(QStringLiteral("spectrogramFitFrequency"));
     fullBandButton_ = new QPushButton(QStringLiteral("Full band"), this);
     fullBandButton_->setObjectName(QStringLiteral("spectrogramFullBand"));
     fullBandButton_->setEnabled(false);
@@ -1295,6 +1299,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     controls->addWidget(zoomIn);
     controls->addWidget(zoomOut);
     controls->addWidget(reset);
+    controls->addWidget(fitFrequency);
     controls->addWidget(fullBandButton_);
     controls->addWidget(goTo);
     auto* plotLayout = new QHBoxLayout;
@@ -1311,6 +1316,7 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     connect(zoomIn, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(0.5, 0.5); });
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
     connect(reset, &QPushButton::clicked, canvas_, &SpectrogramCanvas::reset);
+    connect(fitFrequency, &QPushButton::clicked, canvas_, &SpectrogramCanvas::fitFrequency);
     connect(goTo, &QPushButton::clicked, canvas_, &SpectrogramCanvas::goToTime);
 }
 
