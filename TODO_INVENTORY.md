@@ -52,5 +52,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_020](todos/TODO_020_WAVEFORM_SHARED_CACHE/TODO.md) | I/Q Waveform: TypedCache и общие ресурсы Viewer | ACCEPTED | IMPLEMENTED | FAIL | READY |
 | [TODO_021](todos/TODO_021_VIEWER_RESPONSIVE_VIEWPORT/TODO.md) | Viewer: предвыборка, готовый вид и отрисовка линий | ACCEPTED | CLOSED | PASS | — |
 | [TODO_022](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md) | Viewer: импорт записей GQRX и Anritsu | ACCEPTED | PARTIAL | PARTIAL | READY |
-| [TODO_023](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md) | Viewer: один диапазонный источник для файла и живого потока | DRAFT | OPEN | NOT_RUN | READY |
+| [TODO_023](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md) | Viewer: один диапазонный источник для файла и живого потока | ACCEPTED | PARTIAL | PARTIAL | READY |
 <!-- END GENERATED TODO INVENTORY -->

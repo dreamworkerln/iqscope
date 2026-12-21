@@ -369,8 +369,8 @@ Sparse Preview по мере готовности. Qt-растр
 ## L2 sdr-live
 
 - Design: Accepted
-- Implementation: Planned
-- Verification: Not tested
+- Implementation: Partial
+- Verification: Partial
 - Scope: Поддержка живых диапазонов, backends и ограниченной истории.
 
 ### Purpose and capabilities
@@ -383,21 +383,28 @@ Sparse Preview по мере готовности. Qt-растр
 
 ### Interfaces
 
-Контракты backends, источника и сегментов; интерфейсы детализируются по очереди.
+PacedIqSource публикует диапазоны файла или синтезатора для эксперимента.
+Контракты приёмника, истории и записи реализуются отдельно.
 
 ### Reuse / extension points
 
 Сохранить диапазонный IO и обработку сегментов; SyntheticIqSource остаётся тестовым.
-[Черновик эксперимента Viewer с двумя режимами чтения](../../../todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md).
+[Эксперимент Viewer с двумя режимами чтения](../../../todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md).
+
+### Implementation scope
+
+В экспериментальной ветке проверена публикация доступного I/Q-диапазона
+по времени для готового файла и синтезатора. Живое обновление приборов,
+аппаратный приём и хранение потока остаются запланированными.
 
 ### Architecture references
 
 | Role | Reference |
 | --- | --- |
 | Specification | [Контракт живых источников](#l3-sdr-live) |
-| Source | None: реализация в данном scope ещё не начата |
-| Tests | None: отдельные тесты этого компонента ещё не добавлены |
-| Evidence | None: отдельная проверка этого scope ещё не выполнялась |
+| Source | [PacedIqSource](../../../src/core/io/PacedIqSource.cpp) |
+| Tests | [Парное чтение raw I/Q и STFT](../../../tests/integration/FftStftIntegrationTest.cpp) |
+| Evidence | [Численная проверка двух режимов](../../../todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md#local-verification) |
 | ADR | [SDR backends](../../adr/ADR-028-sdr-backends.md) |
 
 ## L2 recording

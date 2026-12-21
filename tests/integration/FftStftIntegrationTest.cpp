@@ -1,6 +1,9 @@
 #include "iqscope/coordinates/TimeCoordinates.hpp"
+#include "iqscope/fft/FullSpanSpectrum.hpp"
 #include "iqscope/fft/SelectionFft.hpp"
 #include "iqscope/fft/StftEngine.hpp"
+#include "iqscope/io/IqWaveform.hpp"
+#include "iqscope/io/PacedIqSource.hpp"
 #include "iqscope/io/RawIqFile.hpp"
 
 #include "../unit/io/SyntheticIqSource.hpp"
@@ -12,6 +15,7 @@
 #include <barrier>
 #include <bit>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -29,6 +33,7 @@
 #include <stdexcept>
 #include <system_error>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -68,7 +73,9 @@ class IqFixture {
     IqFixture(const IqFixture&) = delete;
     IqFixture& operator=(const IqFixture&) = delete;
 
-    [[nodiscard]] io::RawIqFile open() const { return io::openRawIqFile(path_, {"integration"}, {fs, rf}); }
+    [[nodiscard]] io::RawIqFile open(io::SourceId id = {"integration"}) const {
+        return io::openRawIqFile(path_, std::move(id), {fs, rf});
+    }
     [[nodiscard]] std::vector<char> bytes() const {
         std::ifstream in(path_, std::ios::binary);
         if (!in) {
@@ -121,6 +128,64 @@ void checkPeak(const StftBlock& block, ExpectedPeak peak, float power) {
     const auto bins = block.realBins().subspan(peak.row * n, n);
     EXPECT_EQ(static_cast<std::size_t>(std::ranges::max_element(bins) - bins.begin()), peak.bin);
     EXPECT_NEAR(bins[peak.bin], power, 1e-5F);
+}
+
+TEST(FftStftIntegration, ComparesOfflineAndPacedReadsOfTheSameRawRecording) {
+    using namespace std::chrono_literals;
+    std::vector<Complex> samples(4 * n);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        samples[i] = tone({.index = i, .bin = i < 2 * n ? 3 : -5});
+    }
+    const IqFixture file(samples);
+    const auto offline = file.open();
+    io::PacedIqSource::Clock::time_point now{};
+    io::PacedIqSource replay(file.open({"paced-integration"}).source, 1ms, 10ms, [&] { return now; });
+
+    const auto full = offline.source->snapshot();
+    ASSERT_EQ(full.available.count(), 4 * n);
+    EXPECT_EQ(replay.snapshot().available.count(), 0U);
+    EXPECT_NE(full.id, replay.snapshot().id);
+    now += 2ms;
+    const auto published = replay.snapshot();
+    ASSERT_EQ(published.available.count(), 2 * n);
+    ASSERT_EQ(published.segments.size(), 1U);
+    EXPECT_FALSE(published.completed);
+    EXPECT_EQ(published.segments[0].metadata.centerFrequencyHz, rf);
+
+    FftPlanManager manager;
+    FftContext context(manager, n, budget);
+    const Window window(WindowType::Hann, n, budget);
+    const auto offlineStft = StftEngine::compute(*offline.source, request(*offline.source, n, {0, 2}), context, window);
+    const auto replayStft = StftEngine::compute(replay, request(replay, n, {0, 2}), context, window);
+    ASSERT_TRUE(std::holds_alternative<StftBlock>(offlineStft));
+    ASSERT_TRUE(std::holds_alternative<StftBlock>(replayStft));
+    EXPECT_TRUE(std::ranges::equal(std::get<StftBlock>(offlineStft).realBins(),
+                                   std::get<StftBlock>(replayStft).realBins()));
+
+    const auto offlineWave = io::readWaveform(*offline.source, published.available, 16);
+    const auto replayWave = io::readWaveform(replay, published.available, 16);
+    ASSERT_TRUE(std::holds_alternative<std::vector<io::WaveformPoint>>(offlineWave));
+    ASSERT_TRUE(std::holds_alternative<std::vector<io::WaveformPoint>>(replayWave));
+    const auto& offlinePoints = std::get<std::vector<io::WaveformPoint>>(offlineWave);
+    const auto& replayPoints = std::get<std::vector<io::WaveformPoint>>(replayWave);
+    ASSERT_EQ(offlinePoints.size(), replayPoints.size());
+    for (std::size_t i = 0; i < replayPoints.size(); ++i) {
+        EXPECT_EQ(offlinePoints[i].first, replayPoints[i].first);
+        EXPECT_EQ(offlinePoints[i].end, replayPoints[i].end);
+        EXPECT_FLOAT_EQ(offlinePoints[i].i.minimum, replayPoints[i].i.minimum);
+        EXPECT_FLOAT_EQ(offlinePoints[i].i.maximum, replayPoints[i].i.maximum);
+        EXPECT_FLOAT_EQ(offlinePoints[i].q.minimum, replayPoints[i].q.minimum);
+        EXPECT_FLOAT_EQ(offlinePoints[i].q.maximum, replayPoints[i].q.maximum);
+    }
+
+    now += 2ms;
+    ASSERT_TRUE(replay.snapshot().completed);
+    const auto offlineOverview = computeFullSpanSpectrum(*offline.source, full.segments.front().id, context, window);
+    const auto replayOverview = computeFullSpanSpectrum(replay, published.segments.front().id, context, window);
+    ASSERT_TRUE(std::holds_alternative<FullSpanSpectrum>(offlineOverview));
+    ASSERT_TRUE(std::holds_alternative<FullSpanSpectrum>(replayOverview));
+    EXPECT_EQ(std::get<FullSpanSpectrum>(offlineOverview).peak, std::get<FullSpanSpectrum>(replayOverview).peak);
+    EXPECT_EQ(std::get<FullSpanSpectrum>(offlineOverview).mean, std::get<FullSpanSpectrum>(replayOverview).mean);
 }
 
 TEST(FftStftIntegration, RawFskPhysicalPeaksAndFileUnchanged) {

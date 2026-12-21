@@ -1,6 +1,9 @@
 #include "iqscope/io/RawIqFile.hpp"
 
 #include "iqscope/io/GqrxFilename.hpp"
+#include "iqscope/io/IqSynthesizer.hpp"
+#include "iqscope/io/PacedIqSource.hpp"
+#include <chrono>
 
 #include <gtest/gtest.h>
 
@@ -61,6 +64,33 @@ class TempFile {
 
 RawIqFile open(const TempFile& file) {
     return openRawIqFile(file.path(), {"test-source"}, {2'500'000.0, 469'400'000.0});
+}
+
+TEST(PacedIqSourceTest, SynthesizerHistoryExpiresWithoutInvalidatingIssuedBlocks) {
+    using namespace std::chrono_literals;
+    PacedIqSource::Clock::time_point now{};
+    const IqSynthesisParameters parameters{16, 1000.0, 1.0F, 0.0, IqTone{125.0}};
+    PacedIqSource source(std::make_unique<IqSynthesizer>(SourceId{"replay-synth"}, parameters),
+                         2ms, 4ms, [&] { return now; });
+    now += 1ms;
+    EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{0}, {1}})), ReadError::NotYetAvailable);
+    EXPECT_TRUE(source.snapshot().segments.empty());
+    now += 3ms;
+    const auto first = source.acquireSamples({{0}, {4}});
+    ASSERT_TRUE(std::holds_alternative<SampleBlock>(first));
+    const auto& retained = std::get<SampleBlock>(first);
+    now += 4ms;
+    const auto published = source.snapshot();
+    EXPECT_EQ(published.available, (SampleRange{{4}, {8}}));
+    ASSERT_EQ(published.segments.size(), 1U);
+    EXPECT_EQ(published.segments.front().range, (SampleRange{{0}, {8}}));
+    EXPECT_EQ(std::get<ReadError>(source.acquireSamples(retained.range())), ReadError::Evicted);
+    EXPECT_FLOAT_EQ(retained.at(0).i, 1.0F);
+    EXPECT_EQ(retained.source(), published.id);
+    now += 8ms;
+    EXPECT_TRUE(source.snapshot().completed);
+    EXPECT_EQ(source.snapshot().available, (SampleRange{{12}, {16}}));
+    EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{16}, {17}})), ReadError::EndOfSource);
 }
 
 TEST(RawIqFileTest, ReadsLittleEndianAndRange) {

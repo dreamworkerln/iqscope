@@ -51,6 +51,7 @@ add_library(iqscope_core STATIC
     src/core/io/IqSynthesizer.cpp
     src/core/io/IqWaveform.cpp
     src/core/io/RawIqFile.cpp
+    src/core/io/PacedIqSource.cpp
     src/core/io/GqrxFilename.cpp
     src/core/io/SidecarRecording.cpp
     src/core/logging/LogQueue.cpp
