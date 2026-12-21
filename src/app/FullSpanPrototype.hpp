@@ -11,6 +11,8 @@
 #include <future>
 #include <optional>
 
+class QCheckBox;
+
 namespace iqscope::app {
 
 class FullSpanPrototype final : public QWidget {
@@ -39,9 +41,11 @@ class FullSpanPrototype final : public QWidget {
   private:
     void startScan();
     void collectScan();
+    void syncFrequencyMode();
+    [[nodiscard]] bool showsRfFrequency() const;
     [[nodiscard]] QRect plotArea() const;
     [[nodiscard]] coordinates::BasebandFrequency frequencyAt(double x) const;
-    [[nodiscard]] QString frequencyLabel(double baseband) const;
+    [[nodiscard]] QString frequencyLabel(double baseband, bool withUnit = true) const;
     [[nodiscard]] QString cursorText(QPointF point) const;
     [[nodiscard]] std::pair<double, double> bandEdges(coordinates::BasebandBand band) const;
     [[nodiscard]] std::optional<SelectionEdge> edgeAt(QPointF point) const;
@@ -54,12 +58,14 @@ class FullSpanPrototype final : public QWidget {
     std::optional<fft::FullSpanSpectrum> spectrum_;
     std::stop_source stop_;
     QTimer poll_;
+    QCheckBox* centerAtZero_;
     io::RecordingMetadata metadata_;
     BandChanged bandChanged_;
     std::optional<coordinates::BasebandBand> selectedBand_;
     std::optional<PlotSelectionDrag> bandDrag_;
     std::optional<io::SampleRange> nextLiveRange_;
     std::optional<io::SampleRange> requestedLiveRange_;
+    bool preferBaseband_{};
     bool live_{};
     bool failed_{};
     bool closing_{};

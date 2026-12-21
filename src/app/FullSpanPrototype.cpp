@@ -1,9 +1,12 @@
 #include "FullSpanPrototype.hpp"
 #include "ViewerTrace.hpp"
 
+#include <QCheckBox>
+#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <algorithm>
 #include <cmath>
 
@@ -54,8 +57,21 @@ void drawLegend(QPainter& painter, const QPoint& origin, QColor color, const QSt
 } // namespace
 
 FullSpanPrototype::FullSpanPrototype(QWidget* parent)
-    : QWidget(parent), cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
+    : QWidget(parent), centerAtZero_(new QCheckBox(QStringLiteral("Center at 0 Hz"), this)),
+      cursorHint_(*this, [this](QPointF point) { return cursorText(point); }) {
     setMinimumSize(320, 220);
+    centerAtZero_->setObjectName(QStringLiteral("fullSpanCenterAtZero"));
+    centerAtZero_->setToolTip(QStringLiteral("Show frequency relative to the recording center."));
+    auto* options = new QHBoxLayout(this);
+    options->setContentsMargins(0, 7, 38, 0);
+    options->addStretch();
+    options->addWidget(centerAtZero_, 0, Qt::AlignTop);
+    connect(centerAtZero_, &QCheckBox::toggled, this, [this](bool checked) {
+        preferBaseband_ = checked;
+        cursorHint_.reset();
+        update();
+    });
+    syncFrequencyMode();
     poll_.setInterval(25);
     connect(&poll_, &QTimer::timeout, this, &FullSpanPrototype::collectScan);
 }
@@ -77,6 +93,7 @@ void FullSpanPrototype::setSource(std::shared_ptr<const io::IIqDataSource> sourc
     requestedLiveRange_.reset();
     const auto snapshot = source_ ? source_->snapshot() : io::SourceSnapshot{};
     metadata_ = snapshot.segments.empty() ? io::RecordingMetadata{} : snapshot.segments.front().metadata;
+    syncFrequencyMode();
     spectrum_.reset();
     failed_ = false;
     startScan();
@@ -87,7 +104,11 @@ void FullSpanPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool fol
     if (!live_ || snapshot.segments.empty()) {
         return;
     }
+    const auto previousCenter = metadata_.centerFrequencyHz;
     metadata_ = snapshot.segments.front().metadata;
+    if (previousCenter != metadata_.centerFrequencyHz) {
+        syncFrequencyMode();
+    }
     if (!follow && (spectrum_ || nextLiveRange_)) {
         return;
     }
@@ -193,10 +214,23 @@ coordinates::BasebandFrequency FullSpanPrototype::frequencyAt(double x) const {
     return {(unit - 0.5) * metadata_.sampleRateHz};
 }
 
-QString FullSpanPrototype::frequencyLabel(double baseband) const {
-    return metadata_.centerFrequencyHz
-               ? QString::number((*metadata_.centerFrequencyHz + baseband) / 1e6, 'f', 4) + QStringLiteral(" MHz")
-               : QString::number(baseband / 1000, 'g', 5) + QStringLiteral(" kHz");
+void FullSpanPrototype::syncFrequencyMode() {
+    const QSignalBlocker block(centerAtZero_);
+    centerAtZero_->setEnabled(metadata_.centerFrequencyHz.has_value());
+    centerAtZero_->setChecked(!showsRfFrequency());
+}
+
+bool FullSpanPrototype::showsRfFrequency() const {
+    return metadata_.centerFrequencyHz.has_value() && !preferBaseband_;
+}
+
+QString FullSpanPrototype::frequencyLabel(double baseband, bool withUnit) const {
+    if (showsRfFrequency()) {
+        const auto label = QString::number((*metadata_.centerFrequencyHz + baseband) / 1e6, 'f', 4);
+        return withUnit ? label + QStringLiteral(" MHz") : label;
+    }
+    const auto label = QString::number(baseband / 1000, 'g', withUnit ? 5 : 4);
+    return withUnit ? label + QStringLiteral(" kHz") : label;
 }
 
 QString FullSpanPrototype::cursorText(QPointF point) const {
@@ -298,10 +332,8 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
         painter.drawLine(x, plot.top(), x, plot.bottom());
         painter.setPen(palette().text().color());
         const auto baseband = (i / 4.0 - 0.5) * metadata_.sampleRateHz;
-        const auto frequency = metadata_.centerFrequencyHz
-            ? QString::number((*metadata_.centerFrequencyHz + baseband) / 1e6, 'f', 4)
-            : QString::number(baseband / 1000, 'g', 4);
-        painter.drawText(QRect(x - 38, plot.bottom() + 5, 76, 18), Qt::AlignCenter, frequency);
+        painter.drawText(QRect(x - 38, plot.bottom() + 5, 76, 18), Qt::AlignCenter,
+                         frequencyLabel(baseband, false));
     }
     for (int i = 0; i <= 5; ++i) {
         const auto y = plot.top() + i * plot.height() / 5;
@@ -314,8 +346,8 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     painter.setPen(palette().text().color());
     painter.drawText(QRect(10, plot.top() - 29, 55, 20), Qt::AlignRight, QStringLiteral("dBFS"));
     painter.drawText(QRect(plot.left(), plot.bottom() + 25, plot.width(), 18), Qt::AlignCenter,
-                     metadata_.centerFrequencyHz ? QStringLiteral("RF frequency (MHz)")
-                                                 : QStringLiteral("Baseband frequency (kHz)"));
+                     showsRfFrequency() ? QStringLiteral("RF frequency (MHz)")
+                                        : QStringLiteral("Baseband frequency (kHz)"));
 
     drawLegend(painter, {plot.left(), 26}, QColor(48, 147, 187), QStringLiteral("Peak hold"));
     drawLegend(painter, {plot.left() + 105, 26}, QColor(188, 118, 22), QStringLiteral("Mean power"));
@@ -329,8 +361,11 @@ void FullSpanPrototype::paintEvent(QPaintEvent*) {
     }
     painter.setPen(palette().text().color());
     const auto detail = QStringLiteral("%1 Hann windows").arg(static_cast<qulonglong>(spectrum_->windows));
-    painter.drawText(QRect(plot.left() + 224, 8, plot.width() - 224, 26), Qt::AlignRight | Qt::AlignVCenter,
-                     detail);
+    const auto detailLeft = plot.left() + 224;
+    const auto detailWidth = centerAtZero_->x() - detailLeft - 12;
+    if (detailWidth >= painter.fontMetrics().horizontalAdvance(detail)) {
+        painter.drawText(QRect(detailLeft, 8, detailWidth, 26), Qt::AlignRight | Qt::AlignVCenter, detail);
+    }
     const auto band = bandDrag_ && bandDrag_->moved() ? std::optional{draggedBand()} : selectedBand_;
     painter.setClipRect(plot);
     if (band) {

@@ -624,6 +624,7 @@ class SpectrogramCanvas final : public QWidget {
             painter.drawLine(x, area.top(), x, area.bottom());
             painter.drawLine(area.left(), y, area.right(), y);
         }
+        drawDcMarker(painter, area);
         QString status;
         if (failed || (waitingForLiveFrame && !dirty_ && std::ranges::any_of(tiles_, &Tile::failed))) {
             status = QStringLiteral("Some tiles could not be calculated");
@@ -805,6 +806,25 @@ class SpectrogramCanvas final : public QWidget {
                                metrics.horizontalAdvance(frequencyLabel(frequencyBand_->end.hz)) + 10});
         }
         return rect().adjusted(margin, 12, -38, -46);
+    }
+
+    void drawDcMarker(QPainter& painter, const QRect& area) const {
+        const auto high = frequencyAt(0.0);
+        const auto low = frequencyAt(1.0);
+        if (low >= 0.0 || high <= 0.0) {
+            return;
+        }
+        const auto y = area.top() + area.height() * high / (high - low);
+        painter.setPen(QPen(QColor(160, 176, 195, 160), 0, Qt::DashLine));
+        painter.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
+        const auto label = QStringLiteral("DC");
+        const auto metrics = painter.fontMetrics();
+        const auto width = metrics.horizontalAdvance(label) + 10;
+        const auto labelY = std::max(area.top() + 2, qRound(y) - metrics.height() - 3);
+        const QRect badge(area.right() - width - 6, labelY, width, metrics.height() + 2);
+        painter.fillRect(badge, QColor(21, 28, 38, 225));
+        painter.setPen(QColor(190, 208, 222));
+        painter.drawText(badge, Qt::AlignCenter, label);
     }
 
     void drawAxes(QPainter& painter, const QRect& area, fft::StftFrameRange viewport) const {
