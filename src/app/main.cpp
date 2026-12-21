@@ -3,6 +3,7 @@
 #include "iqscope/io/PacedIqSource.hpp"
 #include "iqscope/io/RawIqFile.hpp"
 
+#include "AnritsuMetadata.hpp"
 #include "BenchmarkDialog.hpp"
 #include "BenchmarkRunner.hpp"
 #include "FullSpanPrototype.hpp"
@@ -131,16 +132,24 @@ class MainWindow final : public QMainWindow {
     iqscope::app::BenchmarkDialog* const benchmark;
 
     void openIq(bool replay = false) {
-        using namespace std::chrono_literals;
-        QSettings settings;
         const auto path = QFileDialog::getOpenFileName(
-            this, replay ? QStringLiteral("Replay I/Q as stream") : QStringLiteral("Open I/Q recording"), settings.value(QStringLiteral("viewer/iqDirectory")).toString(),
-            QStringLiteral("GQRX raw I/Q (*.raw);;All files (*)"));
+            this, replay ? QStringLiteral("Replay I/Q as stream") : QStringLiteral("Open I/Q recording"),
+            QSettings().value(QStringLiteral("viewer/iqDirectory")).toString(),
+            QStringLiteral("I/Q recordings (*.raw *.dgz *.DGZ);;GQRX raw I/Q (*.raw);;"
+                           "Anritsu Digitize (*.dgz *.DGZ);;All files (*)"));
         if (path.isEmpty()) {
             return;
         }
 
         const QFileInfo file(path);
+        if (file.suffix().compare(QStringLiteral("dgz"), Qt::CaseInsensitive) == 0) {
+            openAnritsu(file, replay);
+            return;
+        }
+        confirmRawIq(file, replay);
+    }
+
+    void confirmRawIq(const QFileInfo& file, bool replay) {
         const auto hints = iqscope::io::parseGqrxFilename(file.fileName().toStdString());
         QDialog dialog(this);
         dialog.setWindowTitle(QStringLiteral("Confirm I/Q format"));
@@ -176,39 +185,9 @@ class MainWindow final : public QMainWindow {
                 continue;
             }
             const std::optional<double> rfCenter = centerText.isEmpty() ? std::nullopt : std::optional{centerHz};
-            try {
-                auto recording = iqscope::io::openRawIqFile(
-                    QFile::encodeName(path).constData(), {"viewer-file-" + std::to_string(++fileSourceRevision_)},
-                    {sampleRate, rfCenter, iqscope::io::SampleFormat::Cf32Le});
-                const auto samples = recording.source->snapshot().available.count();
-                if (samples == 0) {
-                    QMessageBox::warning(this, QStringLiteral("Empty I/Q recording"),
-                                         QStringLiteral("The file contains no complete I/Q samples."));
-                    return;
-                }
-                if (!std::isfinite(static_cast<double>(samples) / sampleRate)) {
-                    QMessageBox::warning(&dialog, QStringLiteral("Invalid I/Q parameters"),
-                                         QStringLiteral("The sample rate is too small for the length of this file."));
-                    continue;
-                }
-                if (recording.trailingBytes != 0) {
-                    QMessageBox::warning(this, QStringLiteral("Incomplete I/Q sample"),
-                                         QStringLiteral("%1 trailing bytes will be ignored.")
-                                             .arg(static_cast<qulonglong>(recording.trailingBytes)));
-                }
-                settings.setValue(QStringLiteral("viewer/iqDirectory"), file.absolutePath());
-                std::shared_ptr<const iqscope::io::IIqDataSource> source;
-                if (replay) {
-                    source = std::make_shared<iqscope::io::PacedIqSource>(std::move(recording.source), 10ms, 20s);
-                } else {
-                    source = std::move(recording.source);
-                }
-                selectFileSource(std::move(source), file.fileName(), path, replay ? sampleRate : 0.0);
-            } catch (const std::exception& error) {
-                QMessageBox::critical(this, QStringLiteral("Cannot open I/Q recording"),
-                                      QString::fromLocal8Bit(error.what()));
+            if (openFileRecording(file, replay, {sampleRate, rfCenter, iqscope::io::SampleFormat::Cf32Le})) {
+                return;
             }
-            return;
         }
     }
 
@@ -323,6 +302,75 @@ class MainWindow final : public QMainWindow {
     }
 
   private:
+    void openAnritsu(const QFileInfo& file, bool replay) {
+        auto xmlPath = file.absolutePath() + u'/' + file.completeBaseName() + QStringLiteral(".xml");
+        while (!xmlPath.isEmpty()) {
+            const auto result = iqscope::app::readAnritsuMetadata(xmlPath, file);
+            if (const auto* metadata = std::get_if<iqscope::app::AnritsuMetadata>(&result)) {
+                openFileRecording(file, replay,
+                                  {metadata->sampleRateHz, metadata->centerFrequencyHz, iqscope::io::SampleFormat::Cf32Le},
+                                  metadata->sampleCount);
+                return;
+            }
+            QMessageBox message(QMessageBox::Warning, QStringLiteral("Anritsu metadata"),
+                                QStringLiteral("Cannot use %1.\n%2")
+                                    .arg(QFileInfo(xmlPath).fileName(), std::get<QString>(result)),
+                                QMessageBox::Cancel, this);
+            message.setTextFormat(Qt::PlainText);
+            auto* choose = message.addButton(QStringLiteral("Choose XML…"), QMessageBox::AcceptRole);
+            message.exec();
+            if (message.clickedButton() != choose) {
+                return;
+            }
+            xmlPath = QFileDialog::getOpenFileName(this, QStringLiteral("Choose Anritsu XML"),
+                                                  file.absolutePath(), QStringLiteral("Anritsu metadata (*.xml *.XML)"));
+        }
+    }
+
+    // Only the manual raw dialog can retry with a different sample rate.
+    bool openFileRecording(const QFileInfo& file, bool replay, iqscope::io::RecordingMetadata metadata,
+                           std::optional<std::uint64_t> expectedSamples = std::nullopt) {
+        using namespace std::chrono_literals;
+        const auto path = file.absoluteFilePath();
+        try {
+            auto recording = iqscope::io::openRawIqFile(
+                QFile::encodeName(path).constData(), {"viewer-file-" + std::to_string(++fileSourceRevision_)}, metadata);
+            const auto samples = recording.source->snapshot().available.count();
+            if (expectedSamples && (samples != *expectedSamples || recording.trailingBytes != 0)) {
+                QMessageBox::warning(this, QStringLiteral("Cannot open I/Q recording"),
+                                     QStringLiteral("The .dgz size no longer matches CaptureSample."));
+                return true;
+            }
+            if (samples == 0) {
+                QMessageBox::warning(this, QStringLiteral("Empty I/Q recording"),
+                                     QStringLiteral("The file contains no complete I/Q samples."));
+                return true;
+            }
+            if (!std::isfinite(static_cast<double>(samples) / metadata.sampleRateHz)) {
+                QMessageBox::warning(this, QStringLiteral("Invalid I/Q parameters"),
+                                     QStringLiteral("The sample rate is too small for the length of this file."));
+                return expectedSamples.has_value();
+            }
+            if (recording.trailingBytes != 0) {
+                QMessageBox::warning(this, QStringLiteral("Incomplete I/Q sample"),
+                                     QStringLiteral("%1 trailing bytes will be ignored.")
+                                         .arg(static_cast<qulonglong>(recording.trailingBytes)));
+            }
+            QSettings().setValue(QStringLiteral("viewer/iqDirectory"), file.absolutePath());
+            std::shared_ptr<const iqscope::io::IIqDataSource> source;
+            if (replay) {
+                source = std::make_shared<iqscope::io::PacedIqSource>(std::move(recording.source), 10ms, 20s);
+            } else {
+                source = std::move(recording.source);
+            }
+            selectFileSource(std::move(source), file.fileName(), path, replay ? metadata.sampleRateHz : 0.0);
+        } catch (const std::exception& error) {
+            QMessageBox::critical(this, QStringLiteral("Cannot open I/Q recording"),
+                                  QString::fromLocal8Bit(error.what()));
+        }
+        return true;
+    }
+
     void selectFileSource(std::shared_ptr<const iqscope::io::IIqDataSource> source, const QString& name,
                           const QString& path, double liveRate) {
         fileSource_ = std::move(source);

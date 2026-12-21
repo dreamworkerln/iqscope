@@ -66,6 +66,7 @@ if(IQSCOPE_BUILD_GUI)
     find_package(OpenGL REQUIRED)
     add_executable(iqscope
         src/app/main.cpp
+        src/app/AnritsuMetadata.cpp
         src/app/BenchmarkDialog.cpp
         src/app/BenchmarkRunner.cpp
         src/app/BenchmarkSpectral.cpp

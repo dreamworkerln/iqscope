@@ -100,6 +100,11 @@ Classic Waterfall перенесён к этапу живого обзора в�
 15 Мвыб/с проверены offscreen и на рабочем столе X11.
 [Результаты smoke](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md#paired-viewer-smoke).
 
+[TODO_022 — импорт записей](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md)
+подключает Anritsu MS2830A DGZ/XML к общему диапазонному источнику в ветке
+`dev-viewer-live-source`. Реальная запись Anritsu и открытие GQRX проверены
+[offscreen](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md#anritsu-offscreen).
+
 ## Next Action
 
 Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов
