@@ -388,6 +388,7 @@ Sparse Preview по мере готовности. Qt-растр
 ### Reuse / extension points
 
 Сохранить диапазонный IO и обработку сегментов; SyntheticIqSource остаётся тестовым.
+[Черновик эксперимента Viewer с двумя режимами чтения](../../../todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md).
 
 ### Architecture references
 
