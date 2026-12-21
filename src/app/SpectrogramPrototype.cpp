@@ -871,17 +871,19 @@ class SpectrogramCanvas final : public QWidget {
     void syncFrequencyScroll() {
         const QSignalBlocker block(frequencyScroll_);
         constexpr int scrollbarUnits = 1'000'000;
-        const int page = qRound(frequencySpan_ * scrollbarUnits);
+        const int page = std::clamp(qRound(std::min(frequencySpan_, 1.0) * scrollbarUnits), 1, scrollbarUnits);
         frequencyScroll_->setRange(0, scrollbarUnits - page);
         frequencyScroll_->setPageStep(page);
         frequencyScroll_->setSingleStep(std::max(1, page / 10));
-        frequencyScroll_->setValue(qRound(frequencyTop_ * scrollbarUnits));
+        frequencyScroll_->setValue(qRound(std::clamp(frequencyTop_, 0.0, 1.0) * scrollbarUnits));
         frequencyScroll_->setEnabled(frequencyScroll_->maximum() != 0);
     }
 
     void setFrequencyView(double top, double span, FrequencyLimit limit = FrequencyLimit::Band) {
-        const auto margin = limit == FrequencyLimit::Band ? 0.0 : span / 2.0;
-        top = std::clamp(top, -margin, 1.0 - span + margin);
+        const auto extra = 1.0 - span;
+        // A wider view can move the selected band within the plot while keeping it visible.
+        const auto margin = limit == FrequencyLimit::Margin && span <= 1.0 ? span / 2.0 : 0.0;
+        top = std::clamp(top, std::min(0.0, extra) - margin, std::max(0.0, extra) + margin);
         if (frequencyTop_ != top || frequencySpan_ != span) {
             frequencyTop_ = top;
             contrastDirty_ = true;
@@ -898,8 +900,10 @@ class SpectrogramCanvas final : public QWidget {
         const auto bandWidth = frequencyBand_ ? frequencyBand_->end.hz - frequencyBand_->first.hz : sampleRate_;
         // The narrowest view is one bin of the stored STFT.
         const auto minimum = std::min(1.0, sampleRate_ / (static_cast<double>(grid_.windowSize) * bandWidth));
-        const auto span = std::clamp(frequencySpan_ * factor, minimum, 1.0);
-        const bool usingMargin = frequencyTop_ < 0.0 || frequencyTop_ > 1.0 - frequencySpan_;
+        const auto maximum = std::max(1.0, sampleRate_ / bandWidth);
+        const auto span = std::clamp(frequencySpan_ * factor, minimum, maximum);
+        const bool usingMargin = frequencySpan_ <= 1.0 &&
+                                 (frequencyTop_ < 0.0 || frequencyTop_ > 1.0 - frequencySpan_);
         const auto limit = usingMargin ? FrequencyLimit::Margin : FrequencyLimit::Band;
         setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span, limit);
     }
