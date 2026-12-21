@@ -354,6 +354,19 @@ class SpectrogramCanvas final : public QWidget {
 
     void fitFrequency() { setFrequencyView(0.0, 1.0); }
 
+    [[nodiscard]] bool canCenterOnFc() const {
+        return sampleRate_ > 0.0 && frequencyForBandFraction(0.0) >= 0.0 &&
+               frequencyForBandFraction(1.0) <= 0.0;
+    }
+
+    void centerOnFc() {
+        if (canCenterOnFc()) {
+            const auto upper = frequencyForBandFraction(0.0);
+            const auto lower = frequencyForBandFraction(1.0);
+            setFrequencyView(upper / (upper - lower) - frequencySpan_ / 2.0, frequencySpan_, true);
+        }
+    }
+
     void goToTime() {
         if (count_ == 0) {
             return;
@@ -1314,33 +1327,48 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     floor->setSuffix(QStringLiteral(" dBFS"));
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
     zoomIn->setObjectName(QStringLiteral("spectrogramZoomIn"));
+    zoomIn->setToolTip(QStringLiteral("Show a shorter time interval."));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
+    zoomOut->setToolTip(QStringLiteral("Show a longer time interval."));
     auto* reset = new QPushButton(QStringLiteral("Fit time window"), this);
+    reset->setToolTip(QStringLiteral("Restore the widest time view."));
     auto* fitFrequency = new QPushButton(QStringLiteral("Fit frequency"), this);
     fitFrequency->setObjectName(QStringLiteral("spectrogramFitFrequency"));
+    fitFrequency->setToolTip(QStringLiteral("Show the entire selected frequency band."));
+    centerOnFcButton_ = new QPushButton(QStringLiteral("Center on Fc"), this);
+    centerOnFcButton_->setObjectName(QStringLiteral("spectrogramCenterOnFc"));
+    centerOnFcButton_->setToolTip(QStringLiteral("Put the recording center frequency in the middle. "
+                                                "Available when the band includes that frequency."));
+    centerOnFcButton_->setEnabled(false);
     fullBandButton_ = new QPushButton(QStringLiteral("Full band"), this);
     fullBandButton_->setObjectName(QStringLiteral("spectrogramFullBand"));
+    fullBandButton_->setToolTip(QStringLiteral("Clear the Full Span selection and show the capture band."));
     fullBandButton_->setEnabled(false);
     auto* goTo = new QPushButton(QStringLiteral("Go to time…"), this);
+    goTo->setToolTip(QStringLiteral("Set the start of the visible time interval."));
     controls->addWidget(palette);
     controls->addWidget(new QLabel(QStringLiteral("Floor"), this));
     controls->addWidget(floor);
-    const auto option = [&](const QString& name, const QString& id, auto setter) {
+    const auto option = [&](const QString& name, const QString& id, const QString& hint, auto setter) {
         auto* check = new QCheckBox(name, this);
         check->setObjectName(id);
+        check->setToolTip(hint);
         check->setChecked(true);
         controls->addWidget(check);
         connect(check, &QCheckBox::toggled, canvas_, setter);
     };
     option(QStringLiteral("Atomic updates"), QStringLiteral("spectrogramAtomicUpdates"),
+           QStringLiteral("Show the new view when its visible tiles are ready."),
            &SpectrogramCanvas::setAtomicUpdates);
     option(QStringLiteral("Prefetch ±50%"), QStringLiteral("spectrogramPrefetch"),
+           QStringLiteral("Prepare nearby tiles on both sides at lower priority."),
            &SpectrogramCanvas::setPrefetchEnabled);
     controls->addStretch();
     controls->addWidget(zoomIn);
     controls->addWidget(zoomOut);
     controls->addWidget(reset);
     controls->addWidget(fitFrequency);
+    controls->addWidget(centerOnFcButton_);
     controls->addWidget(fullBandButton_);
     controls->addWidget(goTo);
     auto* plotLayout = new QHBoxLayout;
@@ -1358,17 +1386,20 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     connect(zoomOut, &QPushButton::clicked, canvas_, [this] { canvas_->zoom(2.0, 0.5); });
     connect(reset, &QPushButton::clicked, canvas_, &SpectrogramCanvas::reset);
     connect(fitFrequency, &QPushButton::clicked, canvas_, &SpectrogramCanvas::fitFrequency);
+    connect(centerOnFcButton_, &QPushButton::clicked, canvas_, &SpectrogramCanvas::centerOnFc);
     connect(goTo, &QPushButton::clicked, canvas_, &SpectrogramCanvas::goToTime);
 }
 
 void SpectrogramPrototype::setSource(std::shared_ptr<const io::IIqDataSource> source, bool live) {
     canvas_->setSource(std::move(source), live);
     fullBandButton_->setEnabled(false);
+    centerOnFcButton_->setEnabled(canvas_->canCenterOnFc());
 }
 
 void SpectrogramPrototype::setFrequencyBand(std::optional<coordinates::BasebandBand> band) {
     canvas_->setFrequencyBand(band);
     fullBandButton_->setEnabled(band.has_value());
+    centerOnFcButton_->setEnabled(canvas_->canCenterOnFc());
 }
 
 void SpectrogramPrototype::onFullBand(std::function<void()> handler) {
@@ -1382,6 +1413,7 @@ void SpectrogramPrototype::onTimeSelection(std::function<void()> started,
 
 void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
     canvas_->refreshLive(snapshot, follow);
+    centerOnFcButton_->setEnabled(canvas_->canCenterOnFc());
 }
 
 void SpectrogramPrototype::clearTimeSelection() { canvas_->clearTimeSelection(); }

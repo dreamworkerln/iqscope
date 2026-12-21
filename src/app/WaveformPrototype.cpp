@@ -502,20 +502,27 @@ WaveformPrototype::WaveformPrototype(QWidget* parent, std::shared_ptr<ViewerComp
     auto* tools = new QHBoxLayout;
     auto* zoomIn = new QPushButton(QStringLiteral("Zoom in"), this);
     zoomIn->setObjectName(QStringLiteral("waveformZoomIn"));
+    zoomIn->setToolTip(QStringLiteral("Show a shorter time interval."));
     auto* zoomOut = new QPushButton(QStringLiteral("Zoom out"), this);
+    zoomOut->setToolTip(QStringLiteral("Show a longer time interval."));
     auto* fit = new QPushButton(QStringLiteral("Fit time"), this);
-    const auto option = [&](const QString& name, const QString& id, auto setter) {
+    fit->setToolTip(QStringLiteral("Show the entire selected time interval."));
+    const auto option = [&](const QString& name, const QString& id, const QString& hint, auto setter) {
         auto* check = new QCheckBox(name, this);
         check->setObjectName(id);
+        check->setToolTip(hint);
         check->setChecked(true);
         tools->addWidget(check);
         connect(check, &QCheckBox::toggled, canvas_, setter);
     };
     option(QStringLiteral("Atomic updates"), QStringLiteral("waveformAtomicUpdates"),
+           QStringLiteral("Show the new view when its visible tiles are ready."),
            &WaveformCanvas::setAtomicUpdates);
     option(QStringLiteral("Prefetch ±50%"), QStringLiteral("waveformPrefetch"),
+           QStringLiteral("Prepare nearby tiles on both sides at lower priority."),
            &WaveformCanvas::setPrefetchEnabled);
     option(QStringLiteral("Connect lines"), QStringLiteral("waveformConnectLines"),
+           QStringLiteral("Connect adjacent samples or min/max strokes."),
            &WaveformCanvas::setConnectedLines);
     tools->addStretch();
     tools->addWidget(zoomIn);

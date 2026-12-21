@@ -14,6 +14,7 @@
 #include "SystemInfoDialog.hpp"
 #include "Technodrama.hpp"
 #include "ViewerCompute.hpp"
+#include "ViewerControlHints.hpp"
 #include "WaveformPrototype.hpp"
 
 #include <QAction>
@@ -82,6 +83,7 @@ class MainWindow final : public QMainWindow {
         signalRow->addWidget(sampleRateLabel_);
         followLive_ = new QCheckBox(QStringLiteral("Follow live"), workspace);
         followLive_->setObjectName(QStringLiteral("viewerFollowLive"));
+        followLive_->setToolTip(QStringLiteral("Keep the view at the front of the live stream."));
         followLive_->hide();
         signalRow->addWidget(followLive_);
         liveStatus_ = new QLabel(workspace);
@@ -100,6 +102,7 @@ class MainWindow final : public QMainWindow {
         spectrogram->onTimeSelection([this] { followLive_->setChecked(false); },
                                      [this](auto range) { waveform->setTimeSelection(range); });
         setCentralWidget(workspace);
+        new iqscope::app::ViewerControlHints(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
             if (index < fileSourceIndex) {
                 setViewerSource(iqscope::app::makePrototypeSignal(index == 1));
