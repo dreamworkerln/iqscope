@@ -13,6 +13,7 @@ ENV PATH="/opt/iqscope-build/bin:${PATH}"
 WORKDIR /src
 COPY CMakeLists.txt CMakePresets.json ./
 COPY cmake/ cmake/
+COPY ci/parallel_jobs.sh ci/
 COPY include/ include/
 COPY src/ src/
 
@@ -21,7 +22,7 @@ ARG IQSCOPE_GIT_BRANCH
 RUN test -n "$IQSCOPE_GIT_SHA" \
     && cmake --preset release -DCMAKE_CXX_COMPILER=g++ -DBUILD_TESTING=OFF \
         -DIQSCOPE_ARCHIVE_GIT_SHA="$IQSCOPE_GIT_SHA" -DIQSCOPE_ARCHIVE_GIT_BRANCH="$IQSCOPE_GIT_BRANCH" \
-    && cmake --build --preset release --target iqscope --parallel 2 \
+    && cmake --build --preset release --target iqscope --parallel "$(bash ci/parallel_jobs.sh)" \
     && install -D -m 755 build/release/iqscope /artifacts/iqscope \
     && tar -czf /artifacts/iqscope-local-release.tar.gz -C /artifacts iqscope
 

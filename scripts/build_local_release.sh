@@ -8,7 +8,7 @@ build_release() (
     local commit branch base_image scratch binary archive dockerfile
     local -a inputs=(CMakeLists.txt CMakePresets.json cmake include src)
     dockerfile=ci/Dockerfile.ubuntu-22.04-release
-    inputs+=("$dockerfile")
+    inputs+=("$dockerfile" ci/parallel_jobs.sh)
     commit=$(git rev-parse HEAD)
     branch=$(git symbolic-ref --quiet --short HEAD || printf detached)
     if [[ $(git rev-parse HEAD) != "$commit" ]]; then

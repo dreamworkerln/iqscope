@@ -4,15 +4,7 @@ ci_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$ci_dir/.."
 stages=(environment gcc clang format tidy cppcheck complexity asan-ubsan tsan)
 
-ci_jobs() {
-    local available
-    available=$(nproc)
-    if (( available > 2 )); then
-        printf '%s\n' "$((available - 2))"
-    else
-        printf '1\n'
-    fi
-}
+ci_jobs() { bash "$ci_dir/parallel_jobs.sh"; }
 
 run_build() {
     local preset=$1 jobs
@@ -51,12 +43,14 @@ run_stage() {
         tidy)
             jobs=$(ci_jobs)
             cmake --preset clang
+            cmake --build --preset clang --target iqscope_build_info --parallel "$jobs"
             find src tests -type f -name '*.cpp' -print0 \
                 | xargs -0 -r -n 1 -P "$jobs" clang-tidy -p build/clang
             ;;
         cppcheck)
             jobs=$(ci_jobs)
             cmake --preset gcc
+            cmake --build --preset gcc --target iqscope_build_info --parallel "$jobs"
             mkdir -p build/gcc/cppcheck
             cppcheck -j "$jobs" --cppcheck-build-dir=build/gcc/cppcheck \
                 --project=build/gcc/compile_commands.json --library=googletest \

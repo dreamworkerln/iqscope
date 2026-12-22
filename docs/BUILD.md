@@ -105,6 +105,8 @@ CMake и закреплённой версии spdlog. Release собирает�
 
 Сборка, CTest, clang-tidy, Cppcheck и Lizard используют число доступных
 логических CPU по `nproc` минус два, минимум один worker.
+То же правило применяется к сборке Ubuntu Release и компиляции Cppcheck
+при сборке образа статанализа. [Расчёт числа jobs](../ci/parallel_jobs.sh).
 Статический анализ использует реальные compile commands. Cppcheck загружает
 поставляемую модель `--library=googletest` для корректного разбора тестовых
 макросов. В локальном `iqscope-ci:2` с ID

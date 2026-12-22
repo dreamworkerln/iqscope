@@ -1,0 +1,23 @@
+FROM iqscope-ci:2 AS cppcheck-build
+ARG CPPCHECK_BUILD_JOBS
+COPY cppcheck-2.23.0.tar.gz /tmp/cppcheck-2.23.0.tar.gz
+RUN printf '%s  %s\n' ea25fe22db2b8570f8a08b38ffd1d669ef08428a84e64a22089e5a9c5a1d17b6 /tmp/cppcheck-2.23.0.tar.gz \
+        | sha256sum -c - \
+    && tar -xzf /tmp/cppcheck-2.23.0.tar.gz -C /tmp \
+    && cmake -S /tmp/cppcheck-2.23.0 -B /tmp/cppcheck-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/cppcheck-2.23.0 \
+        -DBUILD_GUI=OFF -DBUILD_TESTING=OFF -DHAVE_RULES=OFF \
+    && cmake --build /tmp/cppcheck-build --parallel "$CPPCHECK_BUILD_JOBS" \
+    && cmake --install /tmp/cppcheck-build
+
+FROM iqscope-ci:2
+COPY --from=cppcheck-build /opt/cppcheck-2.23.0 /opt/cppcheck-2.23.0
+ENV PATH="/opt/cppcheck-2.23.0/bin:${PATH}"
+RUN cppcheck --version | grep -Fx 'Cppcheck 2.23.0'
+COPY requirements.txt /tmp/iqscope-analysis-requirements.txt
+RUN /usr/bin/python3 -m venv /opt/iqscope-analysis \
+    && /opt/iqscope-analysis/bin/python -m pip install --no-cache-dir \
+        --only-binary=:all: --require-hashes -r /tmp/iqscope-analysis-requirements.txt \
+    && rm /tmp/iqscope-analysis-requirements.txt
+ENV PATH="/opt/iqscope-analysis/bin:${PATH}"
+RUN clang-tidy --version && clang-format --version && lizard --version

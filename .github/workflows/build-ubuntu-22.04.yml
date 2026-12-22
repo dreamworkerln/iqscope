@@ -21,7 +21,7 @@ jobs:
           CXX: g++
         run: |
           cmake --preset release -DBUILD_TESTING=OFF
-          cmake --build --preset release --target iqscope
+          cmake --build --preset release --target iqscope --parallel "$(bash ci/parallel_jobs.sh)"
       - name: Smoke-test on clean Ubuntu 22.04
         run: |
           docker run --rm \
