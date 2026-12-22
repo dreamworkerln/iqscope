@@ -13,6 +13,7 @@
 #include <QMetaObject>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -332,15 +333,12 @@ void PerformanceMonitorDock::sampleMemory() {
     samplePending_ = true;
     sampler_.start([this] {
         const auto snapshot = resources::readProcessMemoryStats();
-        QMetaObject::invokeMethod(
-            this,
-            [this, snapshot] {
-                samplePending_ = false;
-                for (std::size_t index = 0; index < memoryMetrics.size(); ++index) {
-                    memoryValues_[index]->setText(formatMemory(snapshot.*memoryMetrics[index].value));
-                }
-            },
-            Qt::QueuedConnection);
+        QTimer::singleShot(0, this, [this, snapshot] {
+            samplePending_ = false;
+            for (std::size_t index = 0; index < memoryMetrics.size(); ++index) {
+                memoryValues_[index]->setText(formatMemory(snapshot.*memoryMetrics[index].value));
+            }
+        });
     });
 }
 

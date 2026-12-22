@@ -104,24 +104,24 @@ void StftPrefetch::refresh() {
     });
 }
 
-void StftPrefetch::update(std::shared_ptr<const io::IIqDataSource> source, const StftPrefetchViewport& view,
-                          std::uint64_t group, std::size_t depth) {
+std::vector<fft::StftTilePlan> StftPrefetch::update(std::uint64_t group,
+                                                    const std::shared_ptr<const io::IIqDataSource>& source,
+                                                    const StftPrefetchViewport& view, std::size_t depth) {
     refresh();
     if (!source || view.firstVisibleTile >= view.endVisibleTile || depth == 0) {
         clear();
-        return;
+        return {};
     }
+    auto desired = neighbors(source->snapshot(), view, view.corridor ? maxDepth : std::min(depth, maxDepth));
     const auto scheduler = pipeline_.scheduler().snapshot();
     if (scheduler.waitingForMemory != 0 || scheduler.waitingForContext != 0 ||
         budget_.snapshot().availableBytes == 0) {
         clear();
         stats_.paused = true;
-        return;
+        return desired;
     }
 
     stats_.paused = false;
-    const auto desired =
-        neighbors(source->snapshot(), view, view.corridor ? maxDepth : std::min(depth, maxDepth));
     std::erase_if(pending_, [&](Pending& entry) {
         const auto needed =
             std::ranges::any_of(desired, [&](const auto& plan) { return sameTile(entry.plan, plan); });
@@ -152,6 +152,7 @@ void StftPrefetch::update(std::shared_ptr<const io::IIqDataSource> source, const
         pending_.push_back({plan, std::move(submission.request)});
         ++stats_.submitted;
     }
+    return desired;
 }
 
 void StftPrefetch::markUsed(const fft::StftTilePlan& plan) {

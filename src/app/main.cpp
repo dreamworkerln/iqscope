@@ -16,24 +16,28 @@
 #include "Technodrama.hpp"
 #include "ViewerCompute.hpp"
 #include "ViewerControlHints.hpp"
+#include "ViewerPlotLayout.hpp"
 #include "WaveformPrototype.hpp"
 
+#include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDebug>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
-#include <QEventLoop>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLine>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -42,21 +46,41 @@
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
-#include <QSignalBlocker>
 #include <QShortcut>
+#include <QSignalBlocker>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QString>
 #include <QStringList>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
 namespace {
 
 // Keep the event loop alive until each current producer has stopped and its pool has drained.
+class SourceSelector final : public QComboBox {
+  public:
+    using QComboBox::QComboBox;
+
+  protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        const auto text = event->text();
+        // Typing outside the popup must not replace the current recording.
+        if (!view()->isVisible() && !text.isEmpty() && text.front().isLetterOrNumber()) {
+            event->ignore();
+            return;
+        }
+        QComboBox::keyPressEvent(event);
+    }
+};
+
 class MainWindow final : public QMainWindow {
     const std::shared_ptr<iqscope::app::ViewerCompute> compute_ =
         std::make_shared<iqscope::app::ViewerCompute>();
@@ -64,14 +88,16 @@ class MainWindow final : public QMainWindow {
   public:
     MainWindow(iqscope::app::BenchmarkDiagnostics& diagnostics, iqscope::logging::Logger& logger)
         : spectrogram(new iqscope::app::SpectrogramPrototype(this, compute_)),
-          fullSpan(new iqscope::app::FullSpanPrototype(this)),
+          fullSpanPage(new QWidget(this)), fullSpan(new iqscope::app::FullSpanPrototype(fullSpanPage)),
+          timeOverview(new iqscope::app::WaveformPrototype(this, compute_,
+                                                           iqscope::app::WaveformPrototype::Display::Power)),
           waveform(new iqscope::app::WaveformPrototype(this, compute_)),
           monitor(new iqscope::app::PerformanceMonitorDock(this, diagnostics, *spectrogram)),
           benchmark(new iqscope::app::BenchmarkDialog(this, diagnostics)), logger_(logger) {
         auto* workspace = new QWidget(this);
         auto* layout = new QVBoxLayout(workspace);
         auto* signalRow = new QHBoxLayout;
-        signal_ = new QComboBox(workspace);
+        signal_ = new SourceSelector(workspace);
         signal_->setObjectName(QStringLiteral("prototypeSignal"));
         signal_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         signal_->setMinimumContentsLength(14);
@@ -94,15 +120,38 @@ class MainWindow final : public QMainWindow {
         layout->addLayout(signalRow);
         instruments_ = new QTabWidget(workspace);
         instruments_->setObjectName(QStringLiteral("viewerPrototypes"));
-        instruments_->addTab(fullSpan, QStringLiteral("Full Span"));
+        using namespace iqscope::app;
+        auto* fullSpanLayout = new QVBoxLayout(fullSpanPage);
+        auto* fullSpanHeader = addViewerPlotHeader(*fullSpanLayout);
+        auto* fullSpanTools = new QHBoxLayout;
+        fullSpanTools->addWidget(powerLegend(QStringLiteral("Peak hold")));
+        fullSpanTools->addStretch();
+        fullSpanTools->addWidget(fullSpan->scanDetails());
+        fullSpanHeader->addLayout(fullSpanTools);
+        addViewerPlot(*fullSpanLayout, *fullSpan);
+        const auto headerName = QStringLiteral("viewerPlotHeader");
+        const auto headerHeight = spectrogram->findChild<QWidget*>(headerName)->sizeHint().height();
+        for (auto* page : {fullSpanPage, static_cast<QWidget*>(timeOverview),
+                           static_cast<QWidget*>(spectrogram), static_cast<QWidget*>(waveform)}) {
+            page->findChild<QWidget*>(headerName)->setFixedHeight(headerHeight);
+        }
+        instruments_->addTab(fullSpanPage, QStringLiteral("Full Span"));
+        instruments_->addTab(timeOverview, QStringLiteral("Time Overview"));
         instruments_->addTab(spectrogram, QStringLiteral("Spectrogram"));
         instruments_->addTab(waveform, QStringLiteral("I/Q Waveform"));
-        instruments_->setCurrentWidget(fullSpan);
+        instruments_->setCurrentWidget(fullSpanPage);
         layout->addWidget(instruments_, 1);
         fullSpan->onBandChanged([this](auto band) { spectrogram->setFrequencyBand(band); });
         spectrogram->onFullBand([this] { fullSpan->clearBand(); });
-        spectrogram->onTimeSelection([this] { followLive_->setChecked(false); },
-                                     [this](auto range) { waveform->setTimeSelection(range); });
+        const auto pauseFollow = [this] { followLive_->setChecked(false); };
+        timeOverview->onTimeSelection(pauseFollow, [this](auto range) {
+            overviewTimeRange_ = range;
+            spectrogram->setTimeLimit(range);
+            waveform->setTimeSelection(range);
+        });
+        spectrogram->onTimeSelection(pauseFollow, [this](auto range) {
+            waveform->setTimeSelection(range ? range : overviewTimeRange_);
+        });
         setCentralWidget(workspace);
         new iqscope::app::ViewerControlHints(workspace);
         connect(signal_, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -116,6 +165,7 @@ class MainWindow final : public QMainWindow {
         connect(&livePoll_, &QTimer::timeout, this, &MainWindow::refreshLive);
         connect(followLive_, &QCheckBox::toggled, this, [this](bool follow) {
             if (follow) {
+                timeOverview->clearTimeSelection();
                 spectrogram->clearTimeSelection();
             }
             refreshLive();
@@ -126,7 +176,9 @@ class MainWindow final : public QMainWindow {
     }
 
     iqscope::app::SpectrogramPrototype* const spectrogram;
+    QWidget* const fullSpanPage;
     iqscope::app::FullSpanPrototype* const fullSpan;
+    iqscope::app::WaveformPrototype* const timeOverview;
     iqscope::app::WaveformPrototype* const waveform;
     iqscope::app::PerformanceMonitorDock* const monitor;
     iqscope::app::BenchmarkDialog* const benchmark;
@@ -198,14 +250,16 @@ class MainWindow final : public QMainWindow {
             .waveform = iqscope::io::IqLinearChirp{-15'000, 15'000, -1}};
         auto synth = std::make_unique<iqscope::io::IqSynthesizer>(
             iqscope::io::SourceId{"viewer-stream-" + std::to_string(++fileSourceRevision_)}, settings);
-        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(std::move(synth), 10ms, 20s),
-                         QStringLiteral("Live chirp"), {}, settings.sampleRateHz);
+        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(
+                             std::move(synth), iqscope::io::PacedIqSource::Timing{10ms, 20s}),
+                         {QStringLiteral("Live chirp"), {}}, settings.sampleRateHz);
     }
 
     void startTechnodrama(std::unique_ptr<iqscope::io::IIqDataSource> show) {
         using namespace std::chrono_literals;
-        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(std::move(show), 10ms, 30s),
-                         QStringLiteral("Technodrama"), {}, iqscope::app::demoSampleRate);
+        selectFileSource(std::make_shared<iqscope::io::PacedIqSource>(
+                             std::move(show), iqscope::io::PacedIqSource::Timing{10ms, 30s}),
+                         {QStringLiteral("Technodrama"), {}}, iqscope::app::demoSampleRate);
         showElapsed_.start();
         const auto showCue = [this] {
             const auto cue = iqscope::app::technodramaCueAt(std::chrono::milliseconds(showElapsed_.elapsed()));
@@ -218,7 +272,7 @@ class MainWindow final : public QMainWindow {
                 instruments_->setCurrentWidget(spectrogram);
                 break;
             case iqscope::app::TechnodramaView::FullSpan:
-                instruments_->setCurrentWidget(fullSpan);
+                instruments_->setCurrentWidget(fullSpanPage);
                 break;
             case iqscope::app::TechnodramaView::Waveform:
                 instruments_->setCurrentWidget(waveform);
@@ -249,6 +303,7 @@ class MainWindow final : public QMainWindow {
             monitor->beginShutdown();
             spectrogram->beginShutdown();
             fullSpan->beginShutdown();
+            timeOverview->beginShutdown();
             waveform->beginShutdown();
             compute_->beginShutdown();
         }
@@ -258,7 +313,9 @@ class MainWindow final : public QMainWindow {
         const bool viewerStopped = spectrogram->shutdownComplete() && compute_->shutdownComplete();
         const bool fullSpanStopped = fullSpan->shutdownComplete();
         const bool waveformStopped = waveform->shutdownComplete();
-        if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped && waveformStopped) {
+        const bool timeOverviewStopped = timeOverview->shutdownComplete();
+        if (benchmarkStopped && monitorStopped && viewerStopped && fullSpanStopped && waveformStopped &&
+            timeOverviewStopped) {
             shutdownPoll_.stop();
             logger_.log(Category::App, Level::Info,
                         "Background tasks stopped in " + std::to_string(elapsed) + " ms");
@@ -359,11 +416,13 @@ class MainWindow final : public QMainWindow {
             QSettings().setValue(QStringLiteral("viewer/iqDirectory"), file.absolutePath());
             std::shared_ptr<const iqscope::io::IIqDataSource> source;
             if (replay) {
-                source = std::make_shared<iqscope::io::PacedIqSource>(std::move(recording.source), 10ms, 20s);
+                source = std::make_shared<iqscope::io::PacedIqSource>(
+                    std::move(recording.source), iqscope::io::PacedIqSource::Timing{10ms, 20s});
             } else {
                 source = std::move(recording.source);
             }
-            selectFileSource(std::move(source), file.fileName(), path, replay ? metadata.sampleRateHz : 0.0);
+            selectFileSource(std::move(source), {file.fileName(), path},
+                             replay ? metadata.sampleRateHz : 0.0);
         } catch (const std::exception& error) {
             QMessageBox::critical(this, QStringLiteral("Cannot open I/Q recording"),
                                   QString::fromLocal8Bit(error.what()));
@@ -371,8 +430,14 @@ class MainWindow final : public QMainWindow {
         return true;
     }
 
-    void selectFileSource(std::shared_ptr<const iqscope::io::IIqDataSource> source, const QString& name,
-                          const QString& path, double liveRate) {
+    struct FileSourceLabel {
+        QString name;
+        QString path;
+    };
+
+    void selectFileSource(std::shared_ptr<const iqscope::io::IIqDataSource> source,
+                          const FileSourceLabel& label, double liveRate) {
+        const auto& [name, path] = label;
         fileSource_ = std::move(source);
         fileRate_ = liveRate;
         const QSignalBlocker block(signal_);
@@ -398,8 +463,10 @@ class MainWindow final : public QMainWindow {
             followLive_->setVisible(liveSource_ != nullptr);
         }
         liveStatus_->clear();
+        overviewTimeRange_.reset();
         spectrogram->setSource(source, liveSource_ != nullptr);
         fullSpan->setSource(source, liveSource_ != nullptr);
+        timeOverview->setSource(source, liveSource_ != nullptr);
         waveform->setSource(std::move(source), liveSource_ != nullptr);
         if (liveSource_) {
             livePoll_.start();
@@ -415,6 +482,7 @@ class MainWindow final : public QMainWindow {
         const bool follow = followLive_->isChecked();
         spectrogram->refreshLive(snapshot, follow);
         fullSpan->refreshLive(snapshot, follow);
+        timeOverview->refreshLive(snapshot, follow);
         waveform->refreshLive(snapshot, follow);
         liveStatus_->setText(snapshot.completed ? QStringLiteral("Replay complete")
                                                : follow ? QStringLiteral("Live") : QStringLiteral("View paused"));
@@ -425,6 +493,7 @@ class MainWindow final : public QMainWindow {
 
     static constexpr int fileSourceIndex = 2;
     QTabWidget* instruments_{};
+    std::optional<iqscope::io::SampleRange> overviewTimeRange_;
     QComboBox* signal_{};
     QLabel* sampleRateLabel_{};
     QLabel* liveStatus_{};
@@ -491,7 +560,7 @@ void showAbout(QMainWindow& window) {
     dialog->show();
 }
 
-template <class IsReady> bool waitForSample(IsReady ready) {
+template <class IsReady> bool waitForSample(IsReady ready, int timeoutMs = 3000) {
     if (ready()) {
         return true;
     }
@@ -503,9 +572,267 @@ template <class IsReady> bool waitForSample(IsReady ready) {
         }
     });
     poll.start(20);
-    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
     loop.exec();
     return ready();
+}
+
+void sendPlotWheel(QWidget& plot, Qt::KeyboardModifiers modifiers, QPoint angle) {
+    const auto position = plot.rect().center();
+    QWheelEvent wheel(position, plot.mapToGlobal(position), {}, angle, Qt::NoButton, modifiers,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&plot, &wheel);
+}
+
+void sendPlotWheel(QWidget& plot, Qt::KeyboardModifiers modifiers, int delta = 120) {
+    sendPlotWheel(plot, modifiers, QPoint(0, delta));
+}
+
+bool checkSpectrogramWheel(iqscope::app::SpectrogramPrototype& spectrogram, QWidget& plot) {
+    const auto* frequency = spectrogram.findChild<QScrollBar*>(QStringLiteral("spectrogramFrequencyScroll"));
+    if (!frequency) {
+        return false;
+    }
+
+    const auto beforeTime = spectrogram.visibleFrames();
+    const auto initialFrequencySpan = frequency->pageStep();
+    sendPlotWheel(plot, Qt::NoModifier);
+    if (spectrogram.visibleFrames() != beforeTime || frequency->pageStep() != initialFrequencySpan) {
+        return false;
+    }
+    sendPlotWheel(plot, Qt::ControlModifier);
+    const auto timeZoomed = spectrogram.visibleFrames();
+    if (timeZoomed.count() >= beforeTime.count() || frequency->pageStep() != initialFrequencySpan) {
+        return false;
+    }
+
+    sendPlotWheel(plot, Qt::AltModifier);
+    const auto frequencyZoomed = frequency->pageStep();
+    if (frequencyZoomed >= initialFrequencySpan || spectrogram.visibleFrames() != timeZoomed) {
+        return false;
+    }
+
+    sendPlotWheel(plot, Qt::AltModifier, QPoint(120, 0));
+    const auto horizontalZoom = frequency->pageStep();
+    if (horizontalZoom >= frequencyZoomed || spectrogram.visibleFrames() != timeZoomed) {
+        return false;
+    }
+
+    const auto frequencyStart = frequency->value();
+    sendPlotWheel(plot, Qt::ShiftModifier);
+    const auto panned = spectrogram.visibleFrames();
+    return panned.first < timeZoomed.first && panned.count() == timeZoomed.count() &&
+           frequency->pageStep() == horizontalZoom && frequency->value() == frequencyStart;
+}
+
+bool checkTimePlotWheel(iqscope::app::WaveformPrototype& instrument, const QString& plotName,
+                        const QString& scrollName) {
+    auto* plot = instrument.findChild<QWidget*>(plotName);
+    auto* scroll = instrument.findChild<QScrollBar*>(scrollName);
+    if (!plot || !scroll) {
+        return false;
+    }
+    plot->repaint();
+    const auto original = instrument.displayedRange();
+    sendPlotWheel(*plot, Qt::ControlModifier, 6 * 120);
+    if (instrument.visibleRange().count() >= original.count()) {
+        return false;
+    }
+
+    // Warm one window on each side, then traverse both without polling for new tiles.
+    for (const int delta : {-120, 120}) {
+        scroll->setValue(scroll->maximum() / 2);
+        if (!waitForSample([&] { return instrument.viewSettled(); })) {
+            return false;
+        }
+        plot->repaint();
+        for (int step = 0; step < 8; ++step) {
+            const auto before = instrument.displayedRange();
+            sendPlotWheel(*plot, Qt::ShiftModifier, delta);
+            const auto target = instrument.visibleRange();
+            if (target == before || (target.first.value > before.first.value) != (delta < 0) ||
+                target.count() != before.count() || !instrument.viewReady()) {
+                return false;
+            }
+            plot->repaint();
+            if (instrument.displayedRange() != target) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void sendPlotDrag(QWidget& plot, QLine drag, Qt::MouseButton button = Qt::LeftButton) {
+    const auto start = drag.p1();
+    const auto end = drag.p2();
+    QMouseEvent press(QEvent::MouseButtonPress, start, plot.mapToGlobal(start), button, button,
+                      Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, end, plot.mapToGlobal(end), Qt::NoButton, button, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, end, plot.mapToGlobal(end), button, Qt::NoButton,
+                        Qt::NoModifier);
+    QCoreApplication::sendEvent(&plot, &press);
+    if (!drag.isNull()) {
+        QCoreApplication::sendEvent(&plot, &move);
+    }
+    QCoreApplication::sendEvent(&plot, &release);
+}
+
+bool checkLinkedTimeSelection(MainWindow& window, QTabWidget& tabs) {
+    auto* overviewPlot = window.timeOverview->findChild<QWidget*>(QStringLiteral("timeOverviewPlot"));
+    auto* spectrogramPlot = window.spectrogram->findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
+    const auto* hop = window.spectrogram->findChild<QSpinBox*>(QStringLiteral("spectrogramHop"));
+    const auto* fft = window.spectrogram->findChild<QComboBox*>(QStringLiteral("spectrogramFftSize"));
+    if (!overviewPlot || !spectrogramPlot || !hop || !fft) {
+        qWarning("Linked selection: missing plots or STFT controls");
+        return false;
+    }
+    overviewPlot->repaint();
+    const auto overview = window.timeOverview->visibleRange();
+    const auto center = overviewPlot->rect().center();
+    const QPoint offset(overviewPlot->width() / 5, 0);
+    sendPlotDrag(*overviewPlot, {center - offset, center + offset});
+    const auto initialSelection = window.waveform->visibleRange();
+    if (initialSelection.first.value <= overview.first.value ||
+        initialSelection.end.value >= overview.end.value || initialSelection.count() == 0 ||
+        window.timeOverview->visibleRange() != overview) {
+        qWarning("Linked selection: overview selection did not set the waveform range");
+        return false;
+    }
+
+    const auto rightEdge = center + offset;
+    sendPlotDrag(*overviewPlot, {rightEdge, rightEdge - QPoint(32, 0)});
+    const auto selected = window.waveform->visibleRange();
+    if (selected.first != initialSelection.first || selected.count() >= initialSelection.count() ||
+        selected.count() == 0) {
+        qWarning("Linked selection: resizing the overview interval did not update the waveform");
+        return false;
+    }
+
+    tabs.setCurrentWidget(window.spectrogram);
+    const auto sampleAtFrame = [&](std::uint64_t frame) {
+        return frame * static_cast<std::uint64_t>(hop->value()) +
+               static_cast<std::uint64_t>(fft->currentData().toInt()) / 2;
+    };
+    const auto inSelection = [&] {
+        const auto frames = window.spectrogram->visibleFrames();
+        return frames.count() > 0 && sampleAtFrame(frames.first) >= selected.first.value &&
+               sampleAtFrame(frames.end) <= selected.end.value;
+    };
+    sendPlotWheel(*spectrogramPlot, Qt::ControlModifier, -1200);
+    sendPlotWheel(*spectrogramPlot, Qt::ShiftModifier, -1200);
+    if (!inSelection() || !waitForSample([&] { return window.spectrogram->snapshot().fullViewReady; })) {
+        qWarning("Linked selection: spectrogram exceeded the overview range or did not render it");
+        return false;
+    }
+    spectrogramPlot->repaint();
+    const auto subCenter = spectrogramPlot->rect().center();
+    const QPoint subOffset(spectrogramPlot->width() / 10, 0);
+    sendPlotDrag(*spectrogramPlot, {subCenter - subOffset, subCenter + subOffset});
+    const auto nested = window.waveform->visibleRange();
+    if (nested.count() == 0 || nested.count() >= selected.count() ||
+        nested.first.value < selected.first.value || nested.end.value > selected.end.value) {
+        qWarning("Linked selection: spectrogram selection did not narrow the waveform range");
+        return false;
+    }
+    sendPlotDrag(*spectrogramPlot, {subCenter, subCenter});
+    if (window.waveform->visibleRange() != selected) {
+        qWarning("Linked selection: clearing spectrogram selection did not restore the overview range");
+        return false;
+    }
+
+    tabs.setCurrentWidget(window.timeOverview);
+    overviewPlot->repaint();
+    sendPlotDrag(*overviewPlot, {center, center});
+    tabs.setCurrentWidget(window.spectrogram);
+    auto* timeScroll = window.spectrogram->findChild<QScrollBar*>(QStringLiteral("spectrogramTimeScroll"));
+    if (!timeScroll) {
+        return false;
+    }
+    timeScroll->setValue(timeScroll->minimum());
+    if (inSelection()) {
+        const auto frames = window.spectrogram->visibleFrames();
+        qWarning("Linked selection: clearing overview did not release the limit (%llu,%llu within %llu,%llu)",
+                 static_cast<unsigned long long>(sampleAtFrame(frames.first)),
+                 static_cast<unsigned long long>(sampleAtFrame(frames.end)),
+                 static_cast<unsigned long long>(selected.first.value),
+                 static_cast<unsigned long long>(selected.end.value));
+        return false;
+    }
+    tabs.setCurrentWidget(window.waveform);
+    auto* waveformPlot = window.waveform->findChild<QWidget*>(QStringLiteral("waveformPlot"));
+    if (!waveformPlot) {
+        qWarning("Linked selection: missing waveform plot");
+        return false;
+    }
+    sendPlotWheel(*waveformPlot, Qt::ControlModifier, -1200);
+    return window.waveform->visibleRange().count() > selected.count();
+}
+
+bool checkWarmSpectrogramPan(iqscope::app::SpectrogramPrototype& spectrogram) {
+    auto* plot = spectrogram.findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
+    auto* scroll = spectrogram.findChild<QScrollBar*>(QStringLiteral("spectrogramTimeScroll"));
+    if (!plot || !scroll) {
+        return false;
+    }
+
+    const auto midpoint = scroll->maximum() / 2;
+    for (const int delta : {120, -120}) {
+        scroll->setValue(midpoint);
+        if (!waitForSample([&] {
+                const auto stats = spectrogram.snapshot();
+                return stats.fullViewReady && stats.prefetchedRasters >= 6;
+            })) {
+            return false;
+        }
+        const auto before = spectrogram.snapshot();
+        const auto range = spectrogram.visibleFrames();
+        sendPlotWheel(*plot, Qt::ShiftModifier, delta);
+        const auto after = spectrogram.snapshot();
+        if (spectrogram.visibleFrames() == range || !after.fullViewReady ||
+            after.rasterPrefetchHits == before.rasterPrefetchHits ||
+            after.visibleRasterBuilds != before.visibleRasterBuilds) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool checkSpectrogramFftZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
+    auto* fft = spectrogram.findChild<QComboBox*>(QStringLiteral("spectrogramFftSize"));
+    const auto* hop = spectrogram.findChild<QSpinBox*>(QStringLiteral("spectrogramHop"));
+    auto* plot = spectrogram.findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
+    if (!fft || !hop || !plot) {
+        return false;
+    }
+
+    // Use a shorter interval for the largest FFT so this stays a navigation
+    // check even on unoptimized builds.
+    constexpr int zoomIn = 6 * 120;
+    sendPlotWheel(*plot, Qt::ControlModifier, zoomIn);
+    const auto original = spectrogram.visibleFrames();
+    const auto originalFft = fft->currentData().toInt();
+    const auto originalHop = hop->value();
+    const auto largeFft = fft->findData(4096);
+    if (largeFft < 0 || originalHop <= 0) {
+        return false;
+    }
+    fft->setCurrentIndex(largeFft);
+    const auto changed = spectrogram.visibleFrames();
+    const auto unavailableAtEdges =
+        static_cast<std::uint64_t>((4096 - originalFft + originalHop - 1) / originalHop);
+    if (hop->value() != originalHop || changed.count() > original.count() ||
+        changed.count() + unavailableAtEdges < original.count() ||
+        !waitForSample([&] { return spectrogram.snapshot().fullViewReady; }, 8000)) {
+        return false;
+    }
+    fft->setCurrentIndex(fft->findData(originalFft));
+    if (spectrogram.visibleFrames().count() != changed.count() ||
+        !waitForSample([&] { return spectrogram.snapshot().fullViewReady; })) {
+        return false;
+    }
+    sendPlotWheel(*plot, Qt::ControlModifier, -zoomIn);
+    return waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
 }
 
 bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram) {
@@ -522,19 +849,54 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
         return false;
     }
 
-    const QPoint start = plot->rect().center();
-    const auto end = start - QPoint(90, 0);
-    QMouseEvent press(QEvent::MouseButtonPress, start, plot->mapToGlobal(start), Qt::LeftButton,
-                      Qt::LeftButton, Qt::NoModifier);
-    QMouseEvent move(QEvent::MouseMove, end, plot->mapToGlobal(end), Qt::NoButton, Qt::LeftButton,
-                     Qt::NoModifier);
-    QMouseEvent release(QEvent::MouseButtonRelease, end, plot->mapToGlobal(end), Qt::LeftButton, Qt::NoButton,
-                        Qt::NoModifier);
-    QCoreApplication::sendEvent(plot, &press);
-    QCoreApplication::sendEvent(plot, &move);
-    QCoreApplication::sendEvent(plot, &release);
-    return spectrogram.visibleFrames().first > zoomed.first &&
+    plot->repaint();
+    const auto center = plot->rect().center();
+    sendPlotDrag(*plot, {center, center - QPoint(90, 0)});
+    if (spectrogram.visibleFrames() != zoomed) {
+        return false;
+    }
+    spectrogram.clearTimeSelection();
+    if (!checkSpectrogramWheel(spectrogram, *plot)) {
+        return false;
+    }
+    const auto* frequency = spectrogram.findChild<QScrollBar*>(QStringLiteral("spectrogramFrequencyScroll"));
+    if (!frequency) {
+        return false;
+    }
+    const auto beforePan = spectrogram.visibleFrames();
+    const auto frequencyStart = frequency->value();
+    const auto frequencySpan = frequency->pageStep();
+    sendPlotDrag(*plot, {center, center - QPoint(60, 45)}, Qt::MiddleButton);
+    const auto panned = spectrogram.visibleFrames();
+    return panned.first > beforePan.first && panned.count() == beforePan.count() &&
+           frequency->value() > frequencyStart && frequency->pageStep() == frequencySpan &&
            waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); });
+}
+
+bool checkAlignedPlots(MainWindow& window, QTabWidget& tabs) {
+    const auto plotOrigin = [&](const QWidget& canvas) {
+        const auto plot = iqscope::app::viewerPlotRect(canvas);
+        return QRect(canvas.mapTo(&tabs, plot.topLeft()), plot.size());
+    };
+    auto* originalTab = tabs.currentWidget();
+    const auto expected = plotOrigin(*window.fullSpan);
+    const std::array pages{
+        std::pair{static_cast<QWidget*>(window.timeOverview), QStringLiteral("timeOverviewPlot")},
+        std::pair{static_cast<QWidget*>(window.spectrogram), QStringLiteral("spectrogramPlot")},
+        std::pair{static_cast<QWidget*>(window.waveform), QStringLiteral("waveformPlot")},
+    };
+    bool matches = !expected.isEmpty();
+    for (const auto& [page, name] : pages) {
+        tabs.setCurrentWidget(page);
+        const auto* canvas = page->findChild<QWidget*>(name);
+        if (!canvas || plotOrigin(*canvas) != expected) {
+            qWarning() << "Viewer plot geometry differs on" << name << "expected" << expected << "actual"
+                       << (canvas ? plotOrigin(*canvas) : QRect{});
+            matches = false;
+        }
+    }
+    tabs.setCurrentWidget(originalTab);
+    return matches;
 }
 
 bool checkFloatingMonitor(QMainWindow& window, iqscope::app::PerformanceMonitorDock& monitor,
@@ -664,10 +1026,15 @@ int main(int argc, char* argv[]) {
         }
         auto* prototypes = window.findChild<QTabWidget*>(QStringLiteral("viewerPrototypes"));
         auto* signal = window.findChild<QComboBox*>(QStringLiteral("prototypeSignal"));
-        if (!prototypes || !signal || prototypes->widget(0) != window.fullSpan ||
-            prototypes->currentWidget() != window.fullSpan) {
+        if (!prototypes || !signal || prototypes->widget(0) != window.fullSpanPage ||
+            prototypes->currentWidget() != window.fullSpanPage) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Full Span must be the first and selected Viewer tab at startup");
+            return EXIT_FAILURE;
+        }
+        if (!checkAlignedPlots(window, *prototypes)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Viewer plot bounds changed while switching tabs");
             return EXIT_FAILURE;
         }
         prototypes->setCurrentWidget(window.spectrogram);
@@ -676,12 +1043,22 @@ int main(int argc, char* argv[]) {
                        "Spectrogram did not present an exact STFT tile");
             return EXIT_FAILURE;
         }
+        if (!checkSpectrogramFftZoom(*window.spectrogram)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Changing FFT size unexpectedly changed the Spectrogram time scale");
+            return EXIT_FAILURE;
+        }
         if (!checkSpectrogramNavigation(*window.spectrogram)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Spectrogram did not present data after zooming or panning");
             return EXIT_FAILURE;
         }
-        prototypes->setCurrentWidget(window.fullSpan);
+        if (!checkWarmSpectrogramPan(*window.spectrogram)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Spectrogram pan did not reuse the prefetched raster");
+            return EXIT_FAILURE;
+        }
+        prototypes->setCurrentWidget(window.fullSpanPage);
         if (!waitForSample([&window] {
                 const auto peak = window.fullSpan->peakFrequencyHz();
                 return peak && std::abs(*peak) <= 16'000.0;
@@ -697,6 +1074,36 @@ int main(int argc, char* argv[]) {
             })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Full Span did not present the 6 kHz tone after a source switch");
+            return EXIT_FAILURE;
+        }
+        signal->setFocus();
+        QKeyEvent sourceKey(QEvent::KeyPress, Qt::Key_R, Qt::NoModifier, QStringLiteral("r"));
+        QCoreApplication::sendEvent(signal, &sourceKey);
+        if (signal->currentIndex() != 1) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Typing in the closed source selector changed the active I/Q source");
+            return EXIT_FAILURE;
+        }
+        if (prototypes->widget(1) != window.timeOverview) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Time Overview must be the second Viewer tab");
+            return EXIT_FAILURE;
+        }
+        prototypes->setCurrentWidget(window.timeOverview);
+        if (!waitForSample([&window] { return window.timeOverview->viewReady(); })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Time Overview did not present the shared signal");
+            return EXIT_FAILURE;
+        }
+        if (!checkTimePlotWheel(*window.timeOverview, QStringLiteral("timeOverviewPlot"),
+                                QStringLiteral("timeOverviewScroll"))) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Time Overview did not paint a complete frame during warm scrolling");
+            return EXIT_FAILURE;
+        }
+        if (!checkLinkedTimeSelection(window, *prototypes)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Time Overview selection did not constrain and release both linked instruments");
             return EXIT_FAILURE;
         }
         prototypes->setCurrentWidget(window.waveform);
@@ -719,12 +1126,18 @@ int main(int argc, char* argv[]) {
             return EXIT_FAILURE;
         }
         const auto beforePan = window.waveform->visibleRange();
-        QKeyEvent pan(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
-        QCoreApplication::sendEvent(waveformPlot, &pan);
+        const auto waveformCenter = waveformPlot->rect().center();
+        sendPlotDrag(*waveformPlot, {waveformCenter, waveformCenter - QPoint(60, 0)}, Qt::MiddleButton);
         if (window.waveform->visibleRange().first.value <= beforePan.first.value ||
             !waitForSample([&window] { return window.waveform->viewReady(); })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "I/Q Waveform did not update after panning");
+            return EXIT_FAILURE;
+        }
+        if (!checkTimePlotWheel(*window.waveform, QStringLiteral("waveformPlot"),
+                                QStringLiteral("waveformTimeScroll"))) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "I/Q Waveform did not paint a complete frame during warm scrolling");
             return EXIT_FAILURE;
         }
         about->trigger();

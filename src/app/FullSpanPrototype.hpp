@@ -11,6 +11,8 @@
 #include <future>
 #include <optional>
 
+class QLabel;
+
 namespace iqscope::app {
 
 class FullSpanPrototype final : public QWidget {
@@ -27,6 +29,7 @@ class FullSpanPrototype final : public QWidget {
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
     [[nodiscard]] std::optional<double> peakFrequencyHz() const;
+    [[nodiscard]] QLabel* scanDetails() const { return scanDetails_; }
 
   protected:
     void showEvent(QShowEvent* event) override;
@@ -45,7 +48,7 @@ class FullSpanPrototype final : public QWidget {
     [[nodiscard]] QString cursorText(QPointF point) const;
     [[nodiscard]] std::pair<double, double> bandEdges(coordinates::BasebandBand band) const;
     [[nodiscard]] std::optional<SelectionEdge> edgeAt(QPointF point) const;
-    [[nodiscard]] coordinates::BasebandBand draggedBand() const;
+    [[nodiscard]] coordinates::BasebandBand draggedBand(const PlotSelectionDrag& drag) const;
     void updateEdgeCursor(QPointF point);
 
     std::shared_ptr<const io::IIqDataSource> source_;
@@ -63,6 +66,7 @@ class FullSpanPrototype final : public QWidget {
     bool live_{};
     bool failed_{};
     bool closing_{};
+    QLabel* scanDetails_;
     PlotCursorHint cursorHint_;
 };
 

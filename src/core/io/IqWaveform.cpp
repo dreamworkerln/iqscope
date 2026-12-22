@@ -29,7 +29,7 @@ std::size_t waveformWorkspaceBytes(SampleRange range) noexcept {
 }
 
 WaveformReadResult readWaveform(const IIqDataSource& source, SampleRange range, std::size_t maxPoints,
-                                std::stop_token stop) {
+                                const std::stop_token& stop) {
     if (stop.stop_requested()) {
         return ReadError::Cancelled;
     }
@@ -77,6 +77,14 @@ WaveformReadResult readWaveform(const IIqDataSource& source, SampleRange range, 
             const auto sample = samples.at(index - first);
             addSample(point->i, sample.i);
             addSample(point->q, sample.q);
+            if (std::isfinite(sample.i) && std::isfinite(sample.q)) {
+                const double i = sample.i;
+                const double q = sample.q;
+                const auto power = i * i + q * q;
+                point->powerSum += power;
+                point->peakPower = std::max(point->peakPower, power);
+                ++point->powerSampleCount;
+            }
         }
         first = end;
     }

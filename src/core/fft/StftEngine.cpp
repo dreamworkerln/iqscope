@@ -71,7 +71,13 @@ std::span<const std::complex<float>> StftBlock::complexBins() const noexcept {
 }
 
 std::size_t StftBlock::payloadCapacityBytes() const noexcept {
-    return std::visit([](const auto& bins) { return bins.capacity() * sizeof(bins.front()); }, bins_);
+    if (const auto* real = std::get_if<std::vector<float>>(&bins_)) {
+        return real->capacity() * sizeof(float);
+    }
+    if (const auto* complex = std::get_if<std::vector<std::complex<float>>>(&bins_)) {
+        return complex->capacity() * sizeof(std::complex<float>);
+    }
+    return 0;
 }
 
 void StftBlock::writeFrame(std::size_t offset, std::span<const std::complex<float>> native,

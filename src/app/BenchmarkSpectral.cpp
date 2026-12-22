@@ -20,7 +20,7 @@ qint64 elapsedNs(Clock::time_point started) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - started).count();
 }
 
-bool fillFftInput(FftContext& context, std::stop_token stop) {
+bool fillFftInput(FftContext& context, const std::stop_token& stop) {
     const auto size = context.size();
     const IqSynthesizer tone({"benchmark-tone"}, {.sampleCount = size,
                                                   .sampleRateHz = quickSampleRateHz,
@@ -41,7 +41,7 @@ bool fillFftInput(FftContext& context, std::stop_token stop) {
     throw std::runtime_error("Cannot prepare the FFT benchmark tone.");
 }
 
-BenchmarkBatch measureFftBatch(FftContext& context, int limit, std::stop_token stop) {
+BenchmarkBatch measureFftBatch(FftContext& context, int limit, const std::stop_token& stop) {
     const auto started = Clock::now();
     int completed = 0;
     for (; completed < limit && !stop.stop_requested(); ++completed) {
@@ -50,7 +50,8 @@ BenchmarkBatch measureFftBatch(FftContext& context, int limit, std::stop_token s
     return {completed, elapsedNs(started)};
 }
 
-void measureFft(BenchmarkSpectralCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+void measureFft(BenchmarkSpectralCase& result, const std::stop_token& stop,
+                const BenchmarkProgress& progress) {
     const auto size = static_cast<std::size_t>(result.fftSize);
     FftPlanManager manager;
     FftContext context(manager, size, fftBuffers(size));
@@ -62,12 +63,12 @@ void measureFft(BenchmarkSpectralCase& result, std::stop_token stop, const Bench
     for (int batch = 0; batch < quickSpectralBatches && !stop.stop_requested(); ++batch) {
         result.measurements.add(measureFftBatch(context, quickFftsPerBatch, stop));
         progress(static_cast<int>(result.measurements.operations * 100 /
-                                  (quickSpectralBatches * quickFftsPerBatch)));
+                                  (static_cast<qint64>(quickSpectralBatches) * quickFftsPerBatch)));
     }
 }
 
 BenchmarkBatch measureStftBlock(const IqSynthesizer& source, const fft::StftRequest& request,
-                                FftContext& context, const fft::Window& window, std::stop_token stop) {
+                                FftContext& context, const fft::Window& window, const std::stop_token& stop) {
     const auto started = Clock::now();
     const auto output = fft::StftEngine::compute(source, request, context, window, stop);
     const auto duration = elapsedNs(started);
@@ -80,7 +81,8 @@ BenchmarkBatch measureStftBlock(const IqSynthesizer& source, const fft::StftRequ
     throw std::runtime_error("STFT benchmark computation failed.");
 }
 
-void measureStft(BenchmarkSpectralCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+void measureStft(BenchmarkSpectralCase& result, const std::stop_token& stop,
+                 const BenchmarkProgress& progress) {
     constexpr auto size = static_cast<std::size_t>(quickStftFftSize);
     constexpr auto payloadBytes = size * quickStftFramesPerBlock * sizeof(float);
     const IqSynthesizer chirp({"benchmark-chirp"},
@@ -104,13 +106,13 @@ void measureStft(BenchmarkSpectralCase& result, std::stop_token stop, const Benc
     for (int batch = 0; batch < quickSpectralBatches && !stop.stop_requested(); ++batch) {
         result.measurements.add(measureStftBlock(chirp, request, context, window, stop));
         progress(static_cast<int>(result.measurements.operations * 100 /
-                                  (quickSpectralBatches * quickStftFramesPerBlock)));
+                                  (static_cast<qint64>(quickSpectralBatches) * quickStftFramesPerBlock)));
     }
 }
 
 } // namespace
 
-void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, std::stop_token stop,
+void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, const std::stop_token& stop,
                           const BenchmarkProgress& progress) {
     for (qsizetype i = 0; i < cases.size() && !stop.stop_requested(); ++i) {
         auto& current = cases[i];

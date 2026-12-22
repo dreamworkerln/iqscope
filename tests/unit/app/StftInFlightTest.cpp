@@ -22,7 +22,9 @@ TEST(StftInFlight, SharesOneCalculationAndCancelsOnlyTheSelectedConsumer) {
     const auto plan =
         fft::planStftTile(snapshot, snapshot.segments.front().id, 1,
                           {64, 32, fft::WindowType::Hann, fft::SpectrumQuantity::TonePower, 512}, 0);
-    ASSERT_TRUE(plan);
+    if (!plan) {
+        FAIL() << "Missing value: plan";
+    }
     ASSERT_TRUE(pipeline.advanceRevision(snapshot.id, 1));
 
     StftConsumer first;

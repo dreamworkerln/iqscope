@@ -24,7 +24,7 @@ constexpr ReservationRequest reservation{
     .accuracy = MemoryAccuracy::Exact,
 };
 
-BenchmarkBatch measurePairs(ResourceBudget& budget, int limit, std::stop_token stop) {
+BenchmarkBatch measurePairs(ResourceBudget& budget, int limit, const std::stop_token& stop) {
     const auto started = Clock::now();
     int completed = 0;
     for (; completed < limit; ++completed) {
@@ -41,7 +41,7 @@ BenchmarkBatch measurePairs(ResourceBudget& budget, int limit, std::stop_token s
     return {.operations = completed, .elapsedNs = elapsed.count()};
 }
 
-void measureBudget(BenchmarkMeasurements& measurements, std::stop_token stop,
+void measureBudget(BenchmarkMeasurements& measurements, const std::stop_token& stop,
                    const BenchmarkProgress& progress) {
     ResourceBudget budget(quickLimitBytes);
     measurements.batches.reserve(quickBatchCount);
@@ -83,7 +83,7 @@ void BenchmarkMeasurements::add(BenchmarkBatch batch) {
 }
 
 BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInputs& inputs,
-                               std::stop_token stop, const BenchmarkProgress& progress) {
+                               const std::stop_token& stop, const BenchmarkProgress& progress) {
     BenchmarkRun run;
     run.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     run.started = QDateTime::currentDateTimeUtc();

@@ -4,6 +4,7 @@
 #include "iqscope/resources/ResourceBudget.hpp"
 
 #include <chrono>
+#include <cstdint>
 
 namespace iqscope::fft {
 
@@ -12,7 +13,7 @@ struct FftPoolState;
 struct FftPoolEntry;
 } // namespace detail
 
-enum class FftCheckoutStatus { Granted, NoSlot, Deferred, Impossible, Invalid };
+enum class FftCheckoutStatus : std::uint8_t { Granted, NoSlot, Deferred, Impossible, Invalid };
 
 class FftContextLease {
   public:

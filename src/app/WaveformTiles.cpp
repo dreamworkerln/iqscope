@@ -149,8 +149,9 @@ void WaveformTiles::updateInterests() {
         } else if (!job.cancelled) {
             const auto visibleNow = wanted(job.key);
             if (job.visible->exchange(visibleNow) != visibleNow) {
-                compute_->scheduler->reprioritize(job.id, priority(visibleNow), revision_->number,
-                                                  ++job.priorityVersion);
+                compute_->scheduler->reprioritize(job.id, {.priority = priority(visibleNow),
+                                                           .group = revision_->number,
+                                                           .version = ++job.priorityVersion});
             }
         }
     }
@@ -248,7 +249,7 @@ void WaveformTiles::submit(std::uint64_t index, bool visible) {
     }
 }
 
-TaskOutcome WaveformTiles::TileWork::operator()(TaskResources& resources, std::stop_token stop) const {
+TaskOutcome WaveformTiles::TileWork::operator()(TaskResources& resources, const std::stop_token& stop) const {
     auto result = io::readWaveform(*source, range, pointsPerTile, stop);
     auto* points = std::get_if<WaveformTile>(&result);
     if (!points || stop.stop_requested()) {
@@ -308,9 +309,13 @@ bool WaveformTiles::showingPreview() const noexcept {
     return !ready_ && presentation_.preview(failed_) != nullptr;
 }
 
-std::span<const WaveformLease> WaveformTiles::leases() const noexcept {
-    const auto* complete = ready_ ? presentation_.complete() : presentation_.preview(failed_);
-    return complete ? std::span<const WaveformLease>(complete->tiles) : std::span<const WaveformLease>(partial_);
+WaveformTiles::DisplayFrame WaveformTiles::displayFrame(bool followLive) const noexcept {
+    const auto* complete =
+        ready_ || (atomicUpdates_ && followLive) ? presentation_.complete() : presentation_.preview(failed_);
+    if (complete) {
+        return {complete->viewport, complete->tiles, !ready_};
+    }
+    return {viewport_, partial_};
 }
 
 void WaveformTiles::beginShutdown() {

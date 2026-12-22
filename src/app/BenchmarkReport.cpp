@@ -99,8 +99,14 @@ QJsonObject workloadJson() {
     };
 }
 
-QJsonObject resultsJson(const BenchmarkMeasurements& measurements, const QString& countKey,
-                        const QString& unit, const QString& rateKey) {
+struct ResultKeys {
+    QString count;
+    QString unit;
+    QString rate;
+};
+
+QJsonObject resultsJson(const BenchmarkMeasurements& measurements, const ResultKeys& keys) {
+    const auto& [countKey, unit, rateKey] = keys;
     QJsonObject result{
         {countKey, measurements.operations},
         {QStringLiteral("elapsed_ns"), measurements.elapsedNs},
@@ -141,8 +147,9 @@ QJsonArray samplesJson(const BenchmarkMeasurements& measurements, const QString&
 QJsonObject budgetScenario(const BenchmarkMeasurements& measurements) {
     return {
         {QStringLiteral("workload"), workloadJson()},
-        {QStringLiteral("result"), resultsJson(measurements, QStringLiteral("reservation_release_pairs"),
-                                               QStringLiteral("pair"), QStringLiteral("pairs_per_second"))},
+        {QStringLiteral("result"),
+         resultsJson(measurements, {QStringLiteral("reservation_release_pairs"), QStringLiteral("pair"),
+                                    QStringLiteral("pairs_per_second")})},
         {QStringLiteral("samples"), samplesJson(measurements, QStringLiteral("pairs"))},
     };
 }
@@ -188,7 +195,7 @@ QJsonObject spectralScenario(const BenchmarkSpectralCase& spectral) {
     const auto unit = isFft ? QStringLiteral("fft") : QStringLiteral("frame");
     const auto countKey = unit + u's';
     auto result =
-        resultsJson(spectral.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
+        resultsJson(spectral.measurements, {countKey, unit, countKey + QStringLiteral("_per_second")});
     if (!isFft && !spectral.measurements.batches.isEmpty()) {
         result.insert(QStringLiteral("mean_block_ns"),
                       static_cast<double>(spectral.measurements.elapsedNs) /
@@ -213,8 +220,8 @@ QJsonObject contentionScenario(const BenchmarkContentionCase& contention) {
         {QStringLiteral("batches_planned"), quickContentionBatchCount},
         {QStringLiteral("attempts_per_batch_planned"), quickContentionAttemptsPerBatch},
     };
-    auto result = resultsJson(contention.measurements, QStringLiteral("attempts"), QStringLiteral("attempt"),
-                              QStringLiteral("attempts_per_second"));
+    auto result = resultsJson(contention.measurements, {QStringLiteral("attempts"), QStringLiteral("attempt"),
+                                                        QStringLiteral("attempts_per_second")});
     result.insert(QStringLiteral("granted"), contention.granted);
     result.insert(QStringLiteral("deferred"), contention.deferred);
     result.insert(QStringLiteral("rejected"), contention.rejected);
@@ -319,7 +326,7 @@ QJsonObject coreScenario(const BenchmarkCoreCase& core) {
         break;
     }
     const auto countKey = unit + u's';
-    auto result = resultsJson(core.measurements, countKey, unit, countKey + QStringLiteral("_per_second"));
+    auto result = resultsJson(core.measurements, {countKey, unit, countKey + QStringLiteral("_per_second")});
     if (core.operation == CoreOperation::StftDeduplication) {
         result.insert(QStringLiteral("physical_jobs"), core.physicalJobs);
         result.insert(QStringLiteral("joined_requests"), core.joined);
@@ -471,19 +478,19 @@ QByteArray makeArchive(const ReportFiles& files) {
     out.setByteOrder(QDataStream::LittleEndian);
     central.setByteOrder(QDataStream::LittleEndian);
     constexpr quint16 zero = 0;
-    constexpr quint16 version = 20;
+    constexpr quint16 zipVersion = 20;
     constexpr quint16 dosDate = 0x21; // Jan 1, 1980. Actual run times are in the report.
     for (const auto& file : files) {
         const auto offset = static_cast<quint32>(archive.size());
         const auto size = static_cast<quint32>(file.contents.size());
         const auto nameSize = static_cast<quint16>(file.name.size());
         const auto checksum = crc32(file.contents);
-        out << quint32{0x04034b50} << version << zero << zero << zero << dosDate << checksum << size << size
+        out << quint32{0x04034b50} << zipVersion << zero << zero << zero << dosDate << checksum << size << size
             << nameSize << zero;
         out.writeRawData(file.name.constData(), nameSize);
         out.writeRawData(file.contents.constData(), static_cast<int>(size));
 
-        central << quint32{0x02014b50} << version << version << zero << zero << zero << dosDate << checksum
+        central << quint32{0x02014b50} << zipVersion << zipVersion << zero << zero << zero << dosDate << checksum
                 << size << size << nameSize << zero << zero << zero << zero << quint32{0} << offset;
         central.writeRawData(file.name.constData(), nameSize);
     }

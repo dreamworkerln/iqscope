@@ -16,8 +16,11 @@ class PacedIqSource final : public IIqDataSource {
     using Clock = std::chrono::steady_clock;
     using Now = std::function<Clock::time_point()>;
 
-    PacedIqSource(std::unique_ptr<const IIqDataSource> source, std::chrono::nanoseconds publicationPeriod,
-                  std::chrono::nanoseconds history, Now now = Clock::now);
+    struct Timing {
+        std::chrono::nanoseconds publicationPeriod;
+        std::chrono::nanoseconds history;
+    };
+    PacedIqSource(std::unique_ptr<const IIqDataSource> source, Timing timing, Now now = Clock::now);
 
     [[nodiscard]] SourceSnapshot snapshot() const override;
     [[nodiscard]] ReadResult acquireSamples(SampleRange range, std::stop_token stop = {}) const override;

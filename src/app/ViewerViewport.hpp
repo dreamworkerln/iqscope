@@ -7,6 +7,14 @@
 
 namespace iqscope::app {
 
+// One wheel notch pans by a tenth of the visible span.
+inline constexpr double wheelPanFraction = 0.1;
+
+struct ViewZoom {
+    double factor;
+    double anchor;
+};
+
 struct TileInterval {
     std::uint64_t first{};
     std::uint64_t end{};
@@ -25,8 +33,7 @@ struct ViewportTilePlan {
     if (stride == 0 || first >= end || end > limit) {
         return {};
     }
-    const auto count = end - first;
-    const auto margin = count / 2 + count % 2;
+    const auto margin = end - first;
     const auto before = first - std::min(first, margin);
     const auto after = end + std::min(limit - end, margin);
     return {{first / stride, 1 + (end - 1) / stride}, {before / stride, 1 + (after - 1) / stride}};

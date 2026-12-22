@@ -48,10 +48,14 @@ class StftTilePlan {
     friend std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot&, io::SegmentId, std::uint64_t,
                                                     const StftTileSettings&, std::uint64_t);
 
-    StftTilePlan(StftTileKey key, StftRequest request, std::size_t reservationBytes,
-                 std::size_t workspaceBytes)
-        : key_(std::move(key)), request_(std::move(request)), reservationBytes_(reservationBytes),
-          workspaceBytes_(workspaceBytes) {}
+    struct MemoryCharge {
+        std::size_t reservation;
+        std::size_t workspace;
+    };
+
+    StftTilePlan(StftTileKey key, StftRequest request, MemoryCharge memory)
+        : key_(std::move(key)), request_(std::move(request)), reservationBytes_(memory.reservation),
+          workspaceBytes_(memory.workspace) {}
 
     StftTileKey key_;
     StftRequest request_;
@@ -61,7 +65,7 @@ class StftTilePlan {
 
 // Empty for an unavailable tile. Invalid settings throw invalid_argument.
 [[nodiscard]] std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot& source,
-                                                       io::SegmentId segment, std::uint64_t dataRevision,
+                                                       io::SegmentId segmentId, std::uint64_t revision,
                                                        const StftTileSettings& settings,
                                                        std::uint64_t tileIndex);
 

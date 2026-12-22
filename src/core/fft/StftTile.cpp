@@ -160,7 +160,7 @@ std::optional<StftTilePlan> planStftTile(const io::SourceSnapshot& source, io::S
     // preserving the segment origin and keeping full tiles stable on append.
     segment.range.end = grid.frameSamples(end - 1).end;
     return StftTilePlan(key, {source.id, segment, settings.hop, {first, end}, settings.quantity, payload},
-                        charge, workspace);
+                        {.reservation = charge, .workspace = workspace});
 }
 
 bool StftTileCache::advanceRevision(const io::SourceId& source, std::uint64_t revision) {
@@ -228,6 +228,9 @@ cache::CachePublishResult StftTileCache::publish(const StftTilePlan& plan,
     const auto& key = plan.key();
     if (value && key.lod.level > 0) {
         const auto framesPerRow = stftFramesPerAggregate(key.lod.level);
+        if (framesPerRow == 0 || plan.request().frames.count() == 0) {
+            return Result::Invalid;
+        }
         const auto rows = 1 + (plan.request().frames.count() - 1) / framesPerRow;
         const auto& coverage = value->metadata().coverage;
         if (coverage.size() != rows || coverage.capacity() > rows) {

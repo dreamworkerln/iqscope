@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <limits>
 #include <list>
 #include <vector>
@@ -19,7 +20,7 @@ using Source = std::shared_ptr<const io::IIqDataSource>;
 
 template <class CanEvict>
 TaskOutcome computeTile(const io::IIqDataSource& source, fft::StftTileCache& cache, const Plan& plan,
-                        TaskResources& resources, std::stop_token stop, bool& stalePublication,
+                        TaskResources& resources, const std::stop_token& stop, bool& stalePublication,
                         CanEvict canEvict) {
     if (cache.acquire(plan)) {
         return TaskOutcome::Completed;
@@ -107,7 +108,7 @@ struct StftRequestControl {
     StftRequestControl(std::weak_ptr<StftInFlightState> registry, std::shared_ptr<Subscription> subscription)
         : registry(std::move(registry)), subscription(std::move(subscription)) {}
     ~StftRequestControl();
-    void observe(std::stop_token token);
+    void observe(const std::stop_token& token);
     void cancel() noexcept;
 
     std::weak_ptr<StftInFlightState> registry;
@@ -182,7 +183,8 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
 
     void applyPriority(const PriorityChange& change) {
         if (change.job != 0) {
-            scheduler->reprioritize(change.job, change.priority, change.group, change.version);
+            scheduler->reprioritize(
+                change.job, {.priority = change.priority, .group = change.group, .version = change.version});
         }
     }
 
@@ -221,7 +223,7 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
         return attach(std::move(source), sub, found);
     }
 
-    std::shared_ptr<StftRequestControl> coalesce(Flight& flight, const Subscription& request,
+    std::shared_ptr<StftRequestControl> coalesce(const Flight& flight, const Subscription& request,
                                                  const std::shared_ptr<StftGeneration>& generation) {
         for (const auto& sub : flight.subscribers) {
             if (sub->generation.lock() == generation &&
@@ -302,7 +304,7 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
         return true;
     }
 
-    void abandon(Subscription& sub) noexcept {
+    void abandon(Subscription& sub) noexcept try {
         if (sub.revoked.exchange(true) || !sub.pending.load()) {
             return;
         }
@@ -334,6 +336,9 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
             (void)scheduler->cancel(stopId);
         }
         applyPriority(change);
+    } catch (...) {
+        // A partially cancelled subscription cannot safely be reused.
+        std::terminate();
     }
 
     Lease readyLease(const Subscription& sub) {
@@ -401,7 +406,7 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
 
     TaskSubmission makeTask(const std::shared_ptr<Flight>& job, const LaunchTarget& target) {
         auto work = [source = target.source, cache = cache, plan = target.plan, weak = weak_from_this(),
-                     job](TaskResources& resources, std::stop_token stop) {
+                     job](TaskResources& resources, const std::stop_token& stop) {
             const auto canEvict = [&] {
                 if (const auto state = weak.lock()) {
                     const std::scoped_lock lock(state->mutex);
@@ -446,9 +451,9 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
             if (outcome == TaskOutcome::Cancelled) {
                 ++stats.cancelledJobs;
             }
-            if (job->stopped) {
+            if (const auto stopped = job->stopped) {
                 const auto elapsed =
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - *job->stopped);
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - *stopped);
                 cancellationTimes[nextCancellation] = elapsed;
                 nextCancellation = (nextCancellation + 1) % cancellationTimes.size();
                 cancellationCount = std::min(cancellationCount + 1, cancellationTimes.size());
@@ -532,7 +537,7 @@ void StftRequestControl::cancel() noexcept {
     }
 }
 
-void StftRequestControl::observe(std::stop_token token) {
+void StftRequestControl::observe(const std::stop_token& token) {
     generationStop = std::make_unique<StopCallback>(token, [weak = registry, sub = subscription] {
         if (const auto state = weak.lock()) {
             state->abandon(*sub);

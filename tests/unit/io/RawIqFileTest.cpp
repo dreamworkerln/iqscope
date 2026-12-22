@@ -70,8 +70,8 @@ TEST(PacedIqSourceTest, SynthesizerHistoryExpiresWithoutInvalidatingIssuedBlocks
     using namespace std::chrono_literals;
     PacedIqSource::Clock::time_point now{};
     const IqSynthesisParameters parameters{16, 1000.0, 1.0F, 0.0, IqTone{125.0}};
-    PacedIqSource source(std::make_unique<IqSynthesizer>(SourceId{"replay-synth"}, parameters),
-                         2ms, 4ms, [&] { return now; });
+    PacedIqSource source(std::make_unique<IqSynthesizer>(SourceId{"replay-synth"}, parameters), {2ms, 4ms},
+                         [&] { return now; });
     now += 1ms;
     EXPECT_EQ(std::get<ReadError>(source.acquireSamples({{0}, {1}})), ReadError::NotYetAvailable);
     EXPECT_TRUE(source.snapshot().segments.empty());

@@ -49,7 +49,7 @@ template <class Predicate> bool waitFor(WaveformTiles& tiles, Predicate ready) {
     return false;
 }
 
-TEST(WaveformTiles, PrefetchesHalfAViewportOnBothSides) {
+TEST(WaveformTiles, PrefetchesOneViewportOnBothSides) {
     auto compute = std::make_shared<ViewerCompute>();
     WaveformTiles tiles(compute);
     auto source = std::make_shared<CountingSource>();
@@ -57,16 +57,16 @@ TEST(WaveformTiles, PrefetchesHalfAViewportOnBothSides) {
     tiles.setViewport({{1024}, {2048}}, 1024);
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
     const auto reads = source->reads.load();
-    ASSERT_EQ(reads, 16); // Eight visible tiles and four on either side.
+    ASSERT_EQ(reads, 24); // Eight visible tiles and eight on either side.
 
-    tiles.setViewport({{512}, {1536}}, 1024);
+    tiles.setViewport({{0}, {1024}}, 1024);
     ASSERT_TRUE(tiles.ready());
-    ASSERT_FALSE(tiles.leases().empty());
-    EXPECT_EQ(tiles.leases().front()->front().first.value, 512U);
+    ASSERT_FALSE(tiles.displayFrame().tiles.empty());
+    EXPECT_EQ(tiles.displayFrame().tiles.front()->front().first.value, 0U);
 
-    tiles.setViewport({{1536}, {2560}}, 1024);
+    tiles.setViewport({{2048}, {3072}}, 1024);
     ASSERT_TRUE(tiles.ready());
-    EXPECT_EQ(tiles.leases().back()->back().end.value, 2560U);
+    EXPECT_EQ(tiles.displayFrame().tiles.back()->back().end.value, 3072U);
     EXPECT_EQ(source->reads.load(), reads);
 }
 
@@ -79,9 +79,10 @@ TEST(WaveformTiles, UpdatesPublishedTileEdgesAndKeepsExistingLeasesValid) {
     auto signal = std::make_unique<io::IqSynthesizer>(
         io::SourceId{"live-waveform"}, io::IqSynthesisParameters{
             .sampleCount = 256, .sampleRateHz = 1000, .waveform = io::IqTone{125}});
-    auto source = std::make_shared<io::PacedIqSource>(std::move(signal), 1ms, 128ms, [&] {
-        return io::PacedIqSource::Clock::time_point{} + std::chrono::milliseconds(elapsedMs.load());
-    });
+    auto source =
+        std::make_shared<io::PacedIqSource>(std::move(signal), io::PacedIqSource::Timing{1ms, 128ms}, [&] {
+            return io::PacedIqSource::Clock::time_point{} + std::chrono::milliseconds(elapsedMs.load());
+        });
     tiles.setSource(source, source->snapshot().available);
 
     const auto publish = [&](std::int64_t time) {
@@ -89,11 +90,11 @@ TEST(WaveformTiles, UpdatesPublishedTileEdgesAndKeepsExistingLeasesValid) {
         const auto snapshot = source->snapshot();
         tiles.updateAvailability(snapshot);
         tiles.setViewport(snapshot.available, 128);
-        return waitFor(tiles, [&] { return tiles.ready() && !tiles.leases().empty(); });
+        return waitFor(tiles, [&] { return tiles.ready() && !tiles.displayFrame().tiles.empty(); });
     };
 
     ASSERT_TRUE(publish(64));
-    const auto oldEdge = tiles.leases().back();
+    const auto oldEdge = tiles.displayFrame().tiles.back();
     ASSERT_NE(tiles.completeFrame(), nullptr);
     EXPECT_EQ(tiles.completeFrame()->viewport, (io::SampleRange{{0}, {64}}));
     EXPECT_EQ(oldEdge->back().end.value, 64U);
@@ -107,12 +108,12 @@ TEST(WaveformTiles, UpdatesPublishedTileEdgesAndKeepsExistingLeasesValid) {
     EXPECT_EQ(tiles.completeFrame()->viewport, (io::SampleRange{{0}, {64}}));
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
     EXPECT_EQ(tiles.completeFrame()->viewport, snapshot.available);
-    EXPECT_EQ(tiles.leases().back()->back().end.value, 96U);
+    EXPECT_EQ(tiles.displayFrame().tiles.back()->back().end.value, 96U);
     EXPECT_EQ(oldEdge->back().end.value, 64U);
 
     ASSERT_TRUE(publish(150));
-    EXPECT_EQ(tiles.leases().front()->front().first.value, 22U);
-    EXPECT_EQ(tiles.leases().back()->back().end.value, 150U);
+    EXPECT_EQ(tiles.displayFrame().tiles.front()->front().first.value, 22U);
+    EXPECT_EQ(tiles.displayFrame().tiles.back()->back().end.value, 150U);
 }
 
 TEST(WaveformTiles, HoldsTheCompleteViewUntilColdZoomFinishes) {
@@ -122,24 +123,24 @@ TEST(WaveformTiles, HoldsTheCompleteViewUntilColdZoomFinishes) {
     tiles.setSource(source, source->snapshot().available);
     tiles.setViewport({{1024}, {2048}}, 128);
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
-    ASSERT_FALSE(tiles.leases().empty());
-    const auto previous = tiles.leases().front();
+    ASSERT_FALSE(tiles.displayFrame().tiles.empty());
+    const auto previous = tiles.displayFrame().tiles.front();
 
     source->gate = true;
     tiles.setViewport({{1280}, {1792}}, 128);
     EXPECT_FALSE(tiles.ready());
     ASSERT_TRUE(tiles.showingPreview());
-    ASSERT_FALSE(tiles.leases().empty());
-    EXPECT_EQ(tiles.leases().front().get(), previous.get());
+    ASSERT_FALSE(tiles.displayFrame().tiles.empty());
+    EXPECT_EQ(tiles.displayFrame().tiles.front().get(), previous.get());
     EXPECT_FALSE(tiles.advance());
     source->gate = false;
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
     EXPECT_FALSE(tiles.showingPreview());
-    ASSERT_FALSE(tiles.leases().empty());
-    EXPECT_NE(tiles.leases().front().get(), previous.get());
+    ASSERT_FALSE(tiles.displayFrame().tiles.empty());
+    EXPECT_NE(tiles.displayFrame().tiles.front().get(), previous.get());
 
     tiles.setSource(std::make_shared<CountingSource>(), source->snapshot().available);
-    EXPECT_TRUE(tiles.leases().empty());
+    EXPECT_TRUE(tiles.displayFrame().tiles.empty());
     EXPECT_FALSE(tiles.showingPreview());
 }
 
@@ -157,15 +158,23 @@ TEST(WaveformTiles, PublishesTheLeadingEdgeAfterItsLastTileAndSupportsLiveToggle
     ASSERT_TRUE(waitFor(tiles, [&] { return compute->waveformCache->snapshot().publications == 5; }));
     ASSERT_FALSE(tiles.ready());
     ASSERT_TRUE(tiles.showingPreview());
-    ASSERT_FALSE(tiles.leases().empty());
-    EXPECT_EQ(tiles.leases().back()->back().end.value, 1536U);
+    const auto held = tiles.displayFrame();
+    ASSERT_TRUE(held.held);
+    EXPECT_EQ(held.viewport, (io::SampleRange{{1024}, {1536}}));
+    ASSERT_FALSE(held.tiles.empty());
+    EXPECT_EQ(held.tiles.back()->back().end.value, 1536U);
     tiles.setAtomicUpdates(false);
     EXPECT_FALSE(tiles.showingPreview());
-    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.leases().back()->back().end.value == 1664; }));
+    EXPECT_EQ(tiles.displayFrame().viewport, (io::SampleRange{{1280}, {1792}}));
+    ASSERT_TRUE(waitFor(tiles, [&] { return tiles.displayFrame().tiles.back()->back().end.value == 1664; }));
     tiles.setAtomicUpdates(true);
     source->blockedFirst = std::numeric_limits<std::uint64_t>::max();
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready(); }));
-    EXPECT_EQ(tiles.leases().back()->back().end.value, 1792U);
+    const auto complete = tiles.displayFrame();
+    EXPECT_FALSE(complete.held);
+    EXPECT_EQ(complete.viewport, (io::SampleRange{{1280}, {1792}}));
+    ASSERT_FALSE(complete.tiles.empty());
+    EXPECT_EQ(complete.tiles.back()->back().end.value, 1792U);
 }
 
 TEST(WaveformTiles, DispatchesIndependentTilesConcurrently) {
@@ -192,7 +201,7 @@ TEST(WaveformTiles, SourceReplacementRetiresLeasedPayloadAndReadsTheNewBinding) 
     const io::SampleRange view{{1024}, {1152}};
     tiles.setViewport(view, 128);
     ASSERT_TRUE(waitFor(tiles, [&] { return tiles.ready() && !tiles.active(); }));
-    auto retained = tiles.leases().front();
+    auto retained = tiles.displayFrame().tiles.front();
     EXPECT_GT(compute->waveformCache->snapshot().pinnedBytes, 0U);
 
     auto second = std::make_shared<CountingSource>();

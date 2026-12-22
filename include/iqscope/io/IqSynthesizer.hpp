@@ -40,7 +40,11 @@ class IqSynthesizer final : public IIqDataSource {
     [[nodiscard]] ReadResult acquireSamples(SampleRange range, std::stop_token stop = {}) const override;
 
   private:
-    [[nodiscard]] IqSample sampleAt(std::uint64_t indexInSweep, long double sweepOffset) const noexcept;
+    struct SweepPosition {
+        std::uint64_t index;
+        long double offset;
+    };
+    [[nodiscard]] IqSample sampleAt(SweepPosition position) const noexcept;
 
     SourceId source_;
     IqSynthesisParameters parameters_;

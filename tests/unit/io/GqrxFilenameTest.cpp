@@ -27,7 +27,9 @@ TEST(GqrxFilenameTest, ReadsFrequencyAndRateBeforeUserNotes) {
         std::string_view{"gqrx_20261207_135432_469400000_2500000_fc._bw41_7_sf7.raw"}};
     for (const auto name : annotated) {
         const auto hints = parseGqrxFilename(name);
-        ASSERT_TRUE(hints.has_value()) << name;
+        if (!hints) {
+            FAIL() << name;
+        }
         EXPECT_DOUBLE_EQ(hints->sampleRateHz, 2'500'000.0);
         EXPECT_DOUBLE_EQ(hints->centerFrequencyHz, 469'400'000.0);
         EXPECT_EQ(hints->suggestedFormat, SampleFormat::Cf32Le);

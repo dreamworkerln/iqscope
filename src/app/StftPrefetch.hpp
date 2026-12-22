@@ -3,6 +3,7 @@
 #include "StftTilePipeline.hpp"
 #include "ViewerViewport.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace iqscope::app {
@@ -11,7 +12,7 @@ namespace iqscope::app {
 [[nodiscard]] std::optional<std::uint8_t> chooseStftLod(std::uint64_t visibleFrames, std::size_t timePixels,
                                                         std::optional<std::uint8_t> previous = {}) noexcept;
 
-enum class StftPan { Still, Forward, Backward };
+enum class StftPan : std::uint8_t { Still, Forward, Backward };
 
 struct StftPrefetchViewport {
     io::SegmentId segment;
@@ -43,8 +44,10 @@ class StftPrefetch {
 
     StftPrefetch(StftTilePipeline& pipeline, const resources::ResourceBudget& budget);
 
-    void update(std::shared_ptr<const io::IIqDataSource> source, const StftPrefetchViewport& viewport,
-                std::uint64_t group, std::size_t depth = defaultDepth);
+    std::vector<fft::StftTilePlan> update(std::uint64_t group,
+                                          const std::shared_ptr<const io::IIqDataSource>& source,
+                                          const StftPrefetchViewport& view,
+                                          std::size_t depth = defaultDepth);
     // Call after visible demand acquires its tile. Pending interests remain independent.
     void markUsed(const fft::StftTilePlan& plan);
     void clear();

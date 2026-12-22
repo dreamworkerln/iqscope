@@ -18,6 +18,7 @@
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTextCursor>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -105,13 +106,11 @@ QTreeWidgetItem* addScenario(QTreeWidget* list, const QString& name) {
     return item;
 }
 
-std::optional<qint64> probeGui(QObject* gui, std::stop_token stop) {
+std::optional<qint64> probeGui(QObject& gui, const std::stop_token& stop) {
     using Clock = std::chrono::steady_clock;
     const auto received = std::make_shared<std::binary_semaphore>(0);
     const auto start = Clock::now();
-    if (!QMetaObject::invokeMethod(gui, [received] { received->release(); }, Qt::QueuedConnection)) {
-        throw std::runtime_error("Cannot queue the Qt event loop benchmark event.");
-    }
+    QTimer::singleShot(0, &gui, [received] { received->release(); });
     while (!stop.stop_requested()) {
         if (received->try_acquire_for(std::chrono::milliseconds(10))) {
             return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
@@ -323,24 +322,20 @@ void BenchmarkDialog::startRun() {
         const BenchmarkInputs inputs{
             .platform = platform,
             .reportRoot = root,
-            .guiRoundTrip = [this](std::stop_token token) { return probeGui(this, token); },
+            .guiRoundTrip = [this](const std::stop_token& token) { return probeGui(*this, token); },
             .diagnostics = &diagnostics_,
         };
         const auto run = runQuickBenchmark(selected, inputs, stop, [this](int percent) {
-            QMetaObject::invokeMethod(
-                this, [this, percent] { progress_->setValue(percent); }, Qt::QueuedConnection);
+            QTimer::singleShot(0, this, [this, percent] { progress_->setValue(percent); });
         });
         {
             const std::scoped_lock lock(diagnostics_.mutex);
             diagnostics_.running = false;
         }
-        QMetaObject::invokeMethod(
-            this,
-            [this] {
-                cancelButton_->setEnabled(false);
-                results_->setPlainText(QStringLiteral("Saving report…"));
-            },
-            Qt::QueuedConnection);
+        QTimer::singleShot(0, this, [this] {
+            cancelButton_->setEnabled(false);
+            results_->setPlainText(QStringLiteral("Saving report…"));
+        });
 
         BenchmarkReportFiles files;
         try {
@@ -348,7 +343,7 @@ void BenchmarkDialog::startRun() {
         } catch (const std::exception& error) {
             files.error = QString::fromUtf8(error.what());
         }
-        QMetaObject::invokeMethod(this, [this, run, files] { finishRun(run, files); }, Qt::QueuedConnection);
+        QTimer::singleShot(0, this, [this, run, files] { finishRun(run, files); });
     });
 }
 

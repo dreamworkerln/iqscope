@@ -16,10 +16,10 @@
 
 namespace iqscope::cache {
 
-enum class CacheEntryState { Present, Evicted, Removed };
+enum class CacheEntryState : std::uint8_t { Present, Evicted, Removed };
 using CacheEntryObservation = std::shared_ptr<const std::atomic<CacheEntryState>>;
 
-enum class CachePublishResult { Published, Duplicate, Stale, Invalid, TooLarge, Deferred };
+enum class CachePublishResult : std::uint8_t { Published, Duplicate, Stale, Invalid, TooLarge, Deferred };
 
 struct CacheSnapshot {
     std::size_t limitBytes{};

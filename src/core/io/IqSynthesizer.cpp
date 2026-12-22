@@ -41,7 +41,13 @@ long double cyclesPerSample(double frequencyHz, double sampleRateHz) {
 }
 
 // Reduce as we multiply so distant sweep indices do not swallow fractional cycles.
-long double cycleOffset(std::uint64_t sweep, long double cyclesPerSweep) noexcept {
+struct SweepPhase {
+    std::uint64_t sweep;
+    long double cyclesPerSweep;
+};
+
+long double cycleOffset(SweepPhase phase) noexcept {
+    auto [sweep, cyclesPerSweep] = phase;
     long double cycles = 0.0L;
     while (sweep != 0) {
         if ((sweep & 1U) != 0) {
@@ -63,7 +69,7 @@ void encodeFloat(float value, std::byte* output) noexcept {
 } // namespace
 
 IqSynthesizer::IqSynthesizer(SourceId source, IqSynthesisParameters parameters)
-    : source_(std::move(source)), parameters_(std::move(parameters)), availableEnd_(parameters_.sampleCount),
+    : source_(std::move(source)), parameters_(parameters), availableEnd_(parameters_.sampleCount),
       sweepSamples_(parameters_.sampleCount) {
     validate(source_, parameters_);
     const auto rate = parameters_.sampleRateHz;
@@ -102,7 +108,8 @@ SourceSnapshot IqSynthesizer::snapshot() const {
     return {source_, range, availableEnd_ != addressableEnd, {{segment, range, metadata, 0}}};
 }
 
-IqSample IqSynthesizer::sampleAt(std::uint64_t indexInSweep, long double sweepOffset) const noexcept {
+IqSample IqSynthesizer::sampleAt(SweepPosition position) const noexcept {
+    const auto [indexInSweep, sweepOffset] = position;
     const auto n = static_cast<long double>(indexInSweep);
     // Integral of the normalized, linearly swept frequency in sample time.
     const auto cycles = std::remainder(n * std::fma(quadraticCycles_, n, initialCyclesPerSample_), 1.0L);
@@ -130,16 +137,16 @@ ReadResult IqSynthesizer::acquireSamples(SampleRange range, std::stop_token stop
     auto bytes = std::make_unique<std::byte[]>(byteCount);
     auto sweep = range.first.value / sweepSamples_;
     auto indexInSweep = range.first.value % sweepSamples_;
-    auto sweepOffset = cycleOffset(sweep, cyclesPerSweep_);
+    auto sweepOffset = cycleOffset({sweep, cyclesPerSweep_});
     for (std::size_t offset = 0; offset < static_cast<std::size_t>(count); ++offset) {
         if (offset % 256 == 0 && stop.stop_requested()) {
             return ReadError::Cancelled;
         }
         if (indexInSweep == sweepSamples_) {
             indexInSweep = 0;
-            sweepOffset = cycleOffset(++sweep, cyclesPerSweep_);
+            sweepOffset = cycleOffset({++sweep, cyclesPerSweep_});
         }
-        const auto sample = sampleAt(indexInSweep++, sweepOffset);
+        const auto sample = sampleAt({indexInSweep++, sweepOffset});
         auto* output = bytes.get() + offset * cf32LeSampleBytes;
         encodeFloat(sample.i, output);
         encodeFloat(sample.q, output + sizeof(float));

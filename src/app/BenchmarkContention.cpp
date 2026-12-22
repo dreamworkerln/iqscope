@@ -47,8 +47,8 @@ struct ContentionBatch {
     std::exception_ptr error;
 };
 
-WorkerResult reserveAndRelease(ResourceBudget& budget, int attempts, std::stop_token stop,
-                               std::stop_token threadStop) {
+WorkerResult reserveAndRelease(ResourceBudget& budget, int attempts, const std::stop_token& stop,
+                               const std::stop_token& threadStop) {
     WorkerResult result;
     try {
         for (int i = 0; i < attempts; ++i) {
@@ -85,7 +85,7 @@ ContentionBatch runBatch(ResourceBudget& budget, int workers, int attempts, std:
     threads.reserve(static_cast<std::size_t>(workers));
     try {
         for (int i = 0; i < workers; ++i) {
-            threads.emplace_back([&, i](std::stop_token threadStop) {
+            threads.emplace_back([&, i](const std::stop_token& threadStop) {
                 ready.count_down();
                 start.wait();
                 results[static_cast<std::size_t>(i)] =
@@ -117,7 +117,7 @@ ContentionBatch runBatch(ResourceBudget& budget, int workers, int attempts, std:
     return batch;
 }
 
-void checkBatch(const ContentionBatch& batch, int planned, std::stop_token stop) {
+void checkBatch(const ContentionBatch& batch, int planned, const std::stop_token& stop) {
     if (batch.error) {
         std::rethrow_exception(batch.error);
     }
@@ -127,7 +127,8 @@ void checkBatch(const ContentionBatch& batch, int planned, std::stop_token stop)
     }
 }
 
-void measureCase(BenchmarkContentionCase& result, std::stop_token stop, const BenchmarkProgress& progress) {
+void measureCase(BenchmarkContentionCase& result, const std::stop_token& stop,
+                 const BenchmarkProgress& progress) {
     ResourceBudget budget(quickContentionLimitBytes);
     result.measurements.batches.reserve(quickContentionBatchCount);
     const auto warmup = runBatch(budget, result.workers, quickContentionWarmupAttempts, stop);
@@ -149,7 +150,7 @@ void measureCase(BenchmarkContentionCase& result, std::stop_token stop, const Be
 
 } // namespace
 
-void measureQuickContention(QList<BenchmarkContentionCase>& cases, std::stop_token stop,
+void measureQuickContention(QList<BenchmarkContentionCase>& cases, const std::stop_token& stop,
                             const BenchmarkProgress& progress) {
     for (qsizetype i = 0; i < cases.size() && !stop.stop_requested(); ++i) {
         measureCase(cases[i], stop,

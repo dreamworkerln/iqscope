@@ -43,7 +43,13 @@ struct CpuTopology {
     }
 };
 
-void readProcessorField(Processor& processor, QByteArray& model, QByteArray& hardware, const Field& field) {
+struct CpuNames {
+    QByteArray model;
+    QByteArray hardware;
+};
+
+void readProcessorField(Processor& processor, CpuNames& names, const Field& field) {
+    auto& [model, hardware] = names;
     const auto& [key, value] = field;
     if (key == "processor") {
         processor.present = true;
@@ -70,21 +76,20 @@ void readCpu(SystemInfo& info) {
     }
     Processor processor;
     CpuTopology topology;
-    QByteArray model;
-    QByteArray hardware;
+    CpuNames names;
     for (auto line = file.readLine(); !line.isEmpty(); line = file.readLine()) {
         if (line.trimmed().isEmpty()) {
             topology.add(processor);
             processor = {};
         } else {
-            readProcessorField(processor, model, hardware, readField(line));
+            readProcessorField(processor, names, readField(line));
         }
     }
     topology.add(processor);
     if (topology.complete && !topology.cores.isEmpty()) {
         info.physicalCores = static_cast<quint64>(topology.cores.size());
     }
-    info.cpuModel = QString::fromUtf8(model.isEmpty() ? hardware : model);
+    info.cpuModel = QString::fromUtf8(names.model.isEmpty() ? names.hardware : names.model);
 }
 
 std::optional<quint64> countCpuList(const QByteArray& list) {

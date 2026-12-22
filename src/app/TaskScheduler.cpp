@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <list>
 #include <mutex>
@@ -24,7 +26,7 @@ using resources::ReservationStatus;
 
 constexpr std::array<std::size_t, 15> weights{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3};
 constexpr auto agingInterval = std::chrono::seconds(2);
-enum class WaitReason { Ready, Memory, Context };
+enum class WaitReason : std::uint8_t { Ready, Memory, Context };
 using Duration = std::chrono::nanoseconds;
 constexpr auto idleLifetime = std::chrono::seconds(30);
 
@@ -76,7 +78,7 @@ void complete(Job& job, TaskOutcome outcome) {
         try {
             job.request.onCompleted(outcome);
         } catch (...) {
-            // An observer cannot invalidate an already completed scheduler job.
+            std::fputs("IQScope: scheduler completion callback threw an exception\n", stderr);
         }
     }
 }
@@ -333,13 +335,11 @@ struct TaskScheduler::Impl {
     }
 
     JobPtr oldestProtected(Clock::time_point now) {
-        for (const auto& job : queue) {
-            if (job->wait == WaitReason::Memory && job->request.priority != TaskPriority::Prefetch &&
-                now - job->submitted >= agingInterval) {
-                return job;
-            }
-        }
-        return {};
+        const auto found = std::ranges::find_if(queue, [now](const auto& job) {
+            return job->wait == WaitReason::Memory && job->request.priority != TaskPriority::Prefetch &&
+                   now - job->submitted >= agingInterval;
+        });
+        return found != queue.end() ? *found : JobPtr{};
     }
 
     JobPtr choose(std::uint64_t pass) {
@@ -351,7 +351,7 @@ struct TaskScheduler::Impl {
                 job->effective = priority;
             }
         }
-        const auto protectedJob = oldestProtected(now);
+        auto protectedJob = oldestProtected(now);
         if (protectedJob && protectedJob->pass != pass) {
             protectedJob->pass = pass;
             return protectedJob;
@@ -578,8 +578,8 @@ bool TaskScheduler::cancel(std::uint64_t id) {
     return true;
 }
 
-void TaskScheduler::reprioritize(std::uint64_t id, TaskPriority priority, std::uint64_t group,
-                                 std::uint64_t version) {
+void TaskScheduler::reprioritize(std::uint64_t id, PriorityUpdate update) {
+    const auto [priority, group, version] = update;
     if (index(priority) >= 4) {
         return;
     }
@@ -598,7 +598,7 @@ void TaskScheduler::reprioritize(std::uint64_t id, TaskPriority priority, std::u
 
 void TaskScheduler::shutdown() { impl_->shutdown(); }
 
-void TaskScheduler::setLimits(SchedulerLimits limits) {
+void TaskScheduler::setLimits(const SchedulerLimits& limits) {
     validateLimits(limits);
     const std::scoped_lock lock(impl_->mutex);
     impl_->limits = limits;

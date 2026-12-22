@@ -27,7 +27,12 @@ class WaveformTiles {
     [[nodiscard]] bool failed() const noexcept { return failed_; }
     [[nodiscard]] bool active() const noexcept { return retryVisible_ || !jobs_.empty(); }
     [[nodiscard]] bool showingPreview() const noexcept;
-    [[nodiscard]] std::span<const WaveformLease> leases() const noexcept;
+    struct DisplayFrame {
+        io::SampleRange viewport;
+        std::span<const WaveformLease> tiles;
+        bool held{};
+    };
+    [[nodiscard]] DisplayFrame displayFrame(bool followLive = false) const noexcept;
 
     struct Frame {
         io::SampleRange viewport;
@@ -60,7 +65,7 @@ class WaveformTiles {
         std::shared_ptr<Revision> revision;
         std::shared_ptr<std::atomic<bool>> visible;
 
-        [[nodiscard]] TaskOutcome operator()(TaskResources& resources, std::stop_token stop) const;
+        [[nodiscard]] TaskOutcome operator()(TaskResources& resources, const std::stop_token& stop) const;
     };
 
     struct Job {

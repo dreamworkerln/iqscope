@@ -3,6 +3,7 @@
 #include "iqscope/fft/FftContextPool.hpp"
 
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <future>
 #include <stop_token>
@@ -10,9 +11,9 @@
 namespace iqscope::app {
 
 enum class TaskPriority : std::uint8_t { Interactive, Visible, Prefetch, Background };
-enum class TaskOutcome { Completed, Cancelled, Failed, Impossible, Deferred };
+enum class TaskOutcome : std::uint8_t { Completed, Cancelled, Failed, Impossible, Deferred };
 enum class TaskKind : std::uint8_t { Generic, StftTile };
-enum class TaskSubmitStatus { Accepted, Overload, Dropped, Backpressure, Invalid, Closed };
+enum class TaskSubmitStatus : std::uint8_t { Accepted, Overload, Dropped, Backpressure, Invalid, Closed };
 
 struct SchedulerLimits {
     int workers; // Use defaultSchedulerLimits() to size to the available CPUs.
@@ -79,9 +80,14 @@ class TaskScheduler {
 
     [[nodiscard]] TaskSubmission submit(TaskRequest request);
     [[nodiscard]] bool cancel(std::uint64_t id);
-    void reprioritize(std::uint64_t id, TaskPriority priority, std::uint64_t group, std::uint64_t version);
+    struct PriorityUpdate {
+        TaskPriority priority;
+        std::uint64_t group;
+        std::uint64_t version;
+    };
+    void reprioritize(std::uint64_t id, PriorityUpdate update);
     void shutdown();
-    void setLimits(SchedulerLimits limits);
+    void setLimits(const SchedulerLimits& limits);
     // Session owners call this after external reservations/leases are released.
     void notifyResourcesChanged();
     [[nodiscard]] SchedulerSnapshot snapshot() const;

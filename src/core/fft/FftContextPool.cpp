@@ -82,7 +82,7 @@ std::optional<FftWorkspaceCharge> fftWorkspaceCharge(std::size_t size) noexcept 
         return std::nullopt;
     }
     const auto buffers = resources::checkedByteSize(size, 2 * sizeof(std::complex<float>));
-    constexpr std::size_t overhead = 64 * 1024;
+    constexpr std::size_t overhead = std::size_t{64} * 1024;
     if (!buffers || *buffers > (std::numeric_limits<std::size_t>::max() - overhead) / 2) {
         return std::nullopt;
     }

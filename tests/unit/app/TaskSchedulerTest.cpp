@@ -16,12 +16,12 @@ TEST(TaskScheduler, SkipsWaitingJobAndRetriesAfterExternalRelease) {
     auto first = scheduler.submit({.priority = TaskPriority::Visible,
                                    .group = 1,
                                    .resultBytes = 200,
-                                   .work = [](TaskResources& resources, std::stop_token) {
+                                   .work = [](const TaskResources& resources, const std::stop_token&) {
                                        return resources.result.bytes() == 200 ? TaskOutcome::Completed
                                                                               : TaskOutcome::Failed;
                                    }});
     auto second = scheduler.submit(
-        {.priority = TaskPriority::Visible, .group = 2, .work = [](TaskResources&, std::stop_token) {
+        {.priority = TaskPriority::Visible, .group = 2, .work = [](TaskResources&, const std::stop_token&) {
              return TaskOutcome::Completed;
          }});
     ASSERT_EQ(first.status, TaskSubmitStatus::Accepted);

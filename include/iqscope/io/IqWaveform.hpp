@@ -16,6 +16,9 @@ struct WaveformPoint {
     SampleIndex end;
     WaveformExtrema i;
     WaveformExtrema q;
+    double powerSum{};
+    double peakPower{};
+    std::uint64_t powerSampleCount{};
 };
 
 using WaveformReadResult = std::variant<std::vector<WaveformPoint>, ReadError>;
@@ -26,6 +29,6 @@ using WaveformReadResult = std::variant<std::vector<WaveformPoint>, ReadError>;
 // sample at high zoom; otherwise preserve extrema independently for I and Q.
 // Keep one read block in memory. An unavailable interval fails the request.
 [[nodiscard]] WaveformReadResult readWaveform(const IIqDataSource& source, SampleRange range,
-                                              std::size_t maxPoints, std::stop_token stop = {});
+                                              std::size_t maxPoints, const std::stop_token& stop = {});
 
 } // namespace iqscope::io

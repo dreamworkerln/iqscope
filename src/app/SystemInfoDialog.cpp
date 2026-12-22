@@ -10,6 +10,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace iqscope::app {
@@ -82,14 +83,11 @@ void SystemInfoDialog::showEvent(QShowEvent* event) {
     copy_->setEnabled(false);
     collector_.start([this, platform = QGuiApplication::platformName()] {
         const auto info = readSystemInfo(platform);
-        QMetaObject::invokeMethod(
-            this,
-            [this, info] {
-                reading_ = false;
-                summary_->setPlainText(describeSystemInfo(info));
-                copy_->setEnabled(true);
-            },
-            Qt::QueuedConnection);
+        QTimer::singleShot(0, this, [this, info] {
+            reading_ = false;
+            summary_->setPlainText(describeSystemInfo(info));
+            copy_->setEnabled(true);
+        });
     });
 }
 

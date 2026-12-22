@@ -17,7 +17,9 @@ TEST(StftLod, ReducesAllExactFramesAndReportsSparseTailCoverage) {
     const auto segment = snapshot.segments.front().id;
     StftTileSettings settings{n, hop, WindowType::Hann, SpectrumQuantity::TonePower, 12 * n * sizeof(float)};
     const auto base = planStftTile(snapshot, segment, 1, settings, 0);
-    ASSERT_TRUE(base);
+    if (!base) {
+        FAIL() << "Missing value: base";
+    }
     settings.lod.level = 2;
     const auto maximum = planStftTile(snapshot, segment, 1, settings, 0);
     settings.lod.reduction = StftLodReduction::Mean;
@@ -25,7 +27,9 @@ TEST(StftLod, ReducesAllExactFramesAndReportsSparseTailCoverage) {
     settings.lod.mode = StftLodMode::Sparse;
     settings.lod.previewSamples = 1;
     const auto sparse = planStftTile(snapshot, segment, 1, settings, 0);
-    ASSERT_TRUE(maximum && mean && sparse);
+    if (!maximum || !mean || !sparse) {
+        FAIL() << "Missing an STFT LOD plan";
+    }
     EXPECT_NE(maximum->key(), mean->key());
     EXPECT_NE(mean->key(), sparse->key());
 

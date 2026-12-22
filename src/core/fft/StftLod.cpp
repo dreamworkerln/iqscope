@@ -57,7 +57,7 @@ struct FrameReader {
     StftRequest request;
 
     [[nodiscard]] std::optional<io::ReadError> reduce(StftLodCoverage coverage, StftLodReduction method,
-                                                      Reduction& reduction, std::stop_token stop) {
+                                                      Reduction& reduction, const std::stop_token& stop) {
         reduction.reset();
         for (std::uint64_t i = 0; i < coverage.observedFrames; ++i) {
             const auto frame =
@@ -76,7 +76,8 @@ struct FrameReader {
 } // namespace
 
 StftReadResult StftLodEngine::compute(const io::IIqDataSource& source, const StftTilePlan& plan,
-                                      FftContext& context, const Window& window, std::stop_token stop) {
+                                      FftContext& context, const Window& window,
+                                      const std::stop_token& stop) {
     if (stop.stop_requested()) {
         return io::ReadError::Cancelled;
     }
@@ -91,6 +92,9 @@ StftReadResult StftLodEngine::compute(const io::IIqDataSource& source, const Stf
         return io::ReadError::InvalidRange;
     }
     const auto framesPerRow = stftFramesPerAggregate(lod.level);
+    if (framesPerRow == 0 || request.frames.count() == 0) {
+        return io::ReadError::InvalidRange;
+    }
     const auto rows = static_cast<std::size_t>(1 + (request.frames.count() - 1) / framesPerRow);
     const auto elements = resources::checkedByteSize(rows, n);
     if (!elements || *elements > request.payloadBudgetBytes / sizeof(float)) {

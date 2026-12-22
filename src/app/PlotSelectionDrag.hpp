@@ -1,14 +1,16 @@
 #pragma once
 
+#include <QPainter>
 #include <QRectF>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 #include <utility>
 
 namespace iqscope::app {
 
-enum class SelectionEdge { Left, Right };
+enum class SelectionEdge : std::uint8_t { Left, Right };
 
 inline constexpr double selectionDragThreshold = 4.0;
 
@@ -25,6 +27,37 @@ inline constexpr double selectionDragThreshold = 4.0;
         return SelectionEdge::Left;
     }
     return hit(edges.second) ? std::optional{SelectionEdge::Right} : std::nullopt;
+}
+
+inline void drawSelectionDelta(QPainter& painter, const QRectF& plot, std::pair<double, double> edges,
+                               const QString& value) {
+    const auto label = QStringLiteral("Δ ") + value;
+    const auto metrics = painter.fontMetrics();
+    const auto width = static_cast<double>(metrics.horizontalAdvance(label) + 12);
+    const auto center = (std::max(edges.first, plot.left()) + std::min(edges.second, plot.right())) / 2.0;
+    const auto x = std::clamp(center - width / 2, plot.left(), std::max(plot.left(), plot.right() - width));
+    const QRectF badge(x, plot.top() + 5, width, metrics.height() + 6);
+    painter.fillRect(badge, QColor(21, 28, 38, 220));
+    painter.setPen(QColor(83, 207, 240));
+    painter.drawText(badge, Qt::AlignCenter, label);
+}
+
+inline void drawTimeRangeSelection(QPainter& painter, const QRectF& plot, std::pair<double, double> edges,
+                                   double seconds) {
+    const auto [first, end] = edges;
+    const auto left = std::max(first, plot.left());
+    const auto right = std::min(end, plot.right());
+    if (left >= right) {
+        return;
+    }
+    painter.fillRect(QRectF(left, plot.top(), right - left, plot.height()), QColor(83, 207, 240, 38));
+    painter.setPen(QColor(83, 207, 240));
+    for (const auto edge : {first, end}) {
+        if (edge >= plot.left() && edge <= plot.right()) {
+            painter.drawLine(QPointF(edge, plot.top()), QPointF(edge, plot.bottom()));
+        }
+    }
+    drawSelectionDelta(painter, plot, edges, QString::number(seconds, 'f', 6) + QStringLiteral(" s"));
 }
 
 class PlotSelectionDrag {

@@ -106,6 +106,16 @@ Classic Waterfall перенесён к этапу живого обзора в�
 Реальная запись Anritsu и открытие GQRX проверены
 [offscreen](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md#anritsu-offscreen).
 
+[TODO_024 — готовый растр при прокрутке Spectrogram](todos/TODO_024_SPECTROGRAM_RASTER_PREFETCH/TODO.md)
+реализован. Готовые растры из коридора переиспользуются при прокрутке.
+[Замер на записи GQRX и синтезаторе](todos/TODO_024_SPECTROGRAM_RASTER_PREFETCH/TODO.md#offscreen).
+I/Q Waveform и Time Overview используют общий кадр со шкалой времени.
+[Прогретая прокрутка проверена offscreen на записи GQRX](todos/TODO_024_SPECTROGRAM_RASTER_PREFETCH/TODO.md#waveform-offscreen).
+
+[TODO_025 — обновление статического анализа CI](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md)
+фиксирует отдельную работу над Cppcheck 2.23.0 и остальными анализаторами.
+[Сравнение версий и рецепт тестового образа](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#тестовый-образ-cppcheck-2230).
+
 ## Next Action
 
 [Передача на настольный ПК](HANDOFF.md) описывает состояние Viewer,

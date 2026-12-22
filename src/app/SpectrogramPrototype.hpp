@@ -22,6 +22,7 @@ class SpectrogramPrototype final : public QWidget {
     void onFullBand(std::function<void()> handler);
     void onTimeSelection(std::function<void()> started, std::function<void(std::optional<io::SampleRange>)> selected);
     void clearTimeSelection();
+    void setTimeLimit(std::optional<io::SampleRange> range);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
 
@@ -34,6 +35,10 @@ class SpectrogramPrototype final : public QWidget {
         qint64 availableFrames{};
         bool fullViewReady{};
         bool showingPreviousView{};
+        std::size_t prefetchedRasters{};
+        std::uint64_t rasterPrefetchHits{};
+        std::uint64_t visibleRasterBuilds{};
+        qint64 rasterBuildNs{};
     };
     [[nodiscard]] Snapshot snapshot();
     [[nodiscard]] fft::StftFrameRange visibleFrames() const;

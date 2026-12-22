@@ -32,7 +32,9 @@ TEST(StftTile, AppendKeepsFullTileAndExtendsTailWithoutChangingOldLease) {
     const auto sameFirst = planStftTile(extended.snapshot(), {1}, 0, settings, 0);
     const auto tail = planStftTile(initial.snapshot(), {1}, 0, settings, 1);
     const auto longer = planStftTile(extended.snapshot(), {1}, 0, settings, 1);
-    ASSERT_TRUE(first && sameFirst && tail && longer);
+    if (!first || !sameFirst || !tail || !longer) {
+        FAIL() << "Missing an STFT tile plan";
+    }
     EXPECT_EQ(first->key(), sameFirst->key());
     EXPECT_EQ(first->request().segment.range, sameFirst->request().segment.range);
     EXPECT_EQ(tail->key(), longer->key());
@@ -44,7 +46,9 @@ TEST(StftTile, AppendKeepsFullTileAndExtendsTailWithoutChangingOldLease) {
     auto oldValue = compute(budget, initial, *tail);
     ASSERT_EQ(cache.publish(*tail, oldValue), cache::CachePublishResult::Published);
     auto lease = cache.acquire(*tail);
-    ASSERT_TRUE(lease);
+    if (!lease) {
+        FAIL() << "Missing value: lease";
+    }
     EXPECT_FALSE(cache.acquire(*longer));
     auto replacement = compute(budget, extended, *longer);
     ASSERT_EQ(cache.publish(*longer, replacement), cache::CachePublishResult::Published);
@@ -62,7 +66,7 @@ TEST(FftContextPool, ReusesIdleContextAndKeepsLeaseAcrossShrink) {
     FftContextPool pool(budget, 1);
     auto first = pool.checkout(1024);
     ASSERT_EQ(first.status, FftCheckoutStatus::Granted);
-    auto* context = &first.lease.context();
+    const auto* context = &first.lease.context();
     EXPECT_EQ(pool.checkout(1024).status, FftCheckoutStatus::NoSlot);
     first.lease.reset();
 

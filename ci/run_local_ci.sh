@@ -3,11 +3,23 @@ set -euo pipefail
 ci_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$ci_dir/.."
 stages=(environment gcc clang format tidy cppcheck complexity asan-ubsan tsan)
+
+ci_jobs() {
+    local available
+    available=$(nproc)
+    if (( available > 2 )); then
+        printf '%s\n' "$((available - 2))"
+    else
+        printf '1\n'
+    fi
+}
+
 run_build() {
-    local preset=$1
+    local preset=$1 jobs
+    jobs=$(ci_jobs)
     cmake --preset "$preset"
-    cmake --build --preset "$preset"
-    ctest --preset "$preset"
+    cmake --build --preset "$preset" --parallel "$jobs"
+    ctest --preset "$preset" --parallel "$jobs"
 }
 source_files() { find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) -print0; }
 check_format() (
@@ -27,23 +39,31 @@ check_format() (
     return "$result"
 )
 run_stage() {
+    local jobs
     echo "=== $1 ==="
     case "$1" in
-        environment) scripts/bootstrap.sh --check ;;
+        environment)
+            printf '[iqscope-ci] parallel jobs: %s\n' "$(ci_jobs)"
+            scripts/bootstrap.sh --check
+            ;;
         gcc|clang|asan-ubsan|tsan) run_build "$1" ;;
         format) source_files | check_format ;;
         tidy)
+            jobs=$(ci_jobs)
             cmake --preset clang
             find src tests -type f -name '*.cpp' -print0 \
-                | xargs -0 -r -n 1 -P "${IQSCOPE_TIDY_JOBS:-8}" clang-tidy -p build/clang
+                | xargs -0 -r -n 1 -P "$jobs" clang-tidy -p build/clang
             ;;
         cppcheck)
+            jobs=$(ci_jobs)
             cmake --preset gcc
-            cppcheck --project=build/gcc/compile_commands.json --library=googletest \
+            mkdir -p build/gcc/cppcheck
+            cppcheck -j "$jobs" --cppcheck-build-dir=build/gcc/cppcheck \
+                --project=build/gcc/compile_commands.json --library=googletest \
                 --enable=warning,style,performance,portability \
                 --inconclusive --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
             ;;
-        complexity) lizard -l cpp -C 10 -L 80 -a 5 src include ;;
+        complexity) lizard -t "$(ci_jobs)" -l cpp -C 10 -L 80 -a 5 src include ;;
         *) echo "Unknown stage: $1" >&2; return 2 ;;
     esac
 }

@@ -3,6 +3,11 @@
 #include <QThread>
 
 namespace iqscope::app {
+namespace {
+
+constexpr std::size_t mib = std::size_t{1} << 20U;
+
+} // namespace
 
 std::size_t WaveformTileKeyHash::operator()(const WaveformTileKey& key) const noexcept {
     std::size_t hash = 0;
@@ -14,9 +19,9 @@ std::size_t WaveformTileKeyHash::operator()(const WaveformTileKey& key) const no
 }
 
 ViewerCompute::ViewerCompute()
-    : limits{.workers = std::clamp(QThread::idealThreadCount(), 1, 4)}, budget(128U * 1024U * 1024U),
-      stftCache(std::make_shared<fft::StftTileCache>(budget, 64U * 1024U * 1024U)),
-      waveformCache(std::make_shared<WaveformCache>(budget, 4U * 1024U * 1024U)),
+    : limits{.workers = std::clamp(QThread::idealThreadCount(), 1, 4)}, budget(256U * mib),
+      stftCache(std::make_shared<fft::StftTileCache>(budget, 128U * mib)),
+      waveformCache(std::make_shared<WaveformCache>(budget, 8U * mib)),
       scheduler(std::make_shared<TaskScheduler>(
           budget, limits, [waveform = waveformCache, stft = stftCache](std::size_t bytes) {
               const auto freed = waveform->evictBytes(bytes);

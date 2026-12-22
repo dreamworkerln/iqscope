@@ -3,6 +3,7 @@
 #include "StftPrefetch.hpp"
 #include "SystemInfo.hpp"
 
+#include <cstdint>
 #include <mutex>
 
 #include <QDateTime>
@@ -15,9 +16,9 @@
 
 namespace iqscope::app {
 
-enum class BenchmarkOutcome { Completed, Cancelled, Failed };
-enum class SpectralOperation { Fft, Stft };
-enum class CoreOperation {
+enum class BenchmarkOutcome : std::uint8_t { Completed, Cancelled, Failed };
+enum class SpectralOperation : std::uint8_t { Fft, Stft };
+enum class CoreOperation : std::uint8_t {
     CacheAcquire,
     CachePublish,
     CacheEvict,
@@ -177,15 +178,15 @@ using BenchmarkProgress = std::function<void(int)>;
 
 // Call from one background worker. Progress reports measured work only.
 [[nodiscard]] BenchmarkRun runQuickBenchmark(BenchmarkSelection selected, const BenchmarkInputs& inputs,
-                                             std::stop_token stop, const BenchmarkProgress& progress);
-void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, std::stop_token stop,
+                                             const std::stop_token& stop, const BenchmarkProgress& progress);
+void measureQuickSpectral(QList<BenchmarkSpectralCase>& cases, const std::stop_token& stop,
                           const BenchmarkProgress& progress);
 
-void measureQuickContention(QList<BenchmarkContentionCase>& cases, std::stop_token stop,
+void measureQuickContention(QList<BenchmarkContentionCase>& cases, const std::stop_token& stop,
                             const BenchmarkProgress& progress);
 
-void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& inputs, std::stop_token stop,
-                      const BenchmarkProgress& progress);
+void measureQuickCore(QList<BenchmarkCoreCase>& cases, const BenchmarkInputs& inputs,
+                      const std::stop_token& stop, const BenchmarkProgress& progress);
 [[nodiscard]] QString coreOperationName(CoreOperation operation);
 
 [[nodiscard]] QString benchmarkOutcomeName(BenchmarkOutcome outcome);

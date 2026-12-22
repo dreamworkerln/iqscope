@@ -7,10 +7,10 @@
 
 namespace iqscope::io {
 
-PacedIqSource::PacedIqSource(std::unique_ptr<const IIqDataSource> source, std::chrono::nanoseconds publicationPeriod,
-                             std::chrono::nanoseconds history, Now now)
-    : source_(std::move(source)), publicationPeriod_(publicationPeriod), now_(std::move(now)) {
-    if (!source_ || !now_ || publicationPeriod_ <= std::chrono::nanoseconds::zero() || history < publicationPeriod_) {
+PacedIqSource::PacedIqSource(std::unique_ptr<const IIqDataSource> source, Timing timing, Now now)
+    : source_(std::move(source)), publicationPeriod_(timing.publicationPeriod), now_(std::move(now)) {
+    if (!source_ || !now_ || publicationPeriod_ <= std::chrono::nanoseconds::zero() ||
+        timing.history < publicationPeriod_) {
         throw std::invalid_argument("Replay requires a source, a clock, and history covering one publication period");
     }
     original_ = source_->snapshot();
@@ -20,7 +20,7 @@ PacedIqSource::PacedIqSource(std::unique_ptr<const IIqDataSource> source, std::c
         original_.segments.front().metadata.sampleRateHz <= 0) {
         throw std::invalid_argument("Replay requires an immutable, nonempty single-segment source");
     }
-    historySamples_ = samplesFor(history);
+    historySamples_ = samplesFor(timing.history);
     if (historySamples_ == 0) {
         throw std::invalid_argument("Replay history must cover at least one sample");
     }
@@ -50,7 +50,7 @@ SourceSnapshot PacedIqSource::snapshot() const {
     if (available.count() != 0) {
         auto segment = original_.segments.front();
         segment.range.end = available.end;
-        result.segments.push_back(std::move(segment));
+        result.segments.push_back(segment);
     }
     return result;
 }

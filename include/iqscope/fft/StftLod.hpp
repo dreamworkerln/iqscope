@@ -8,7 +8,7 @@ class StftLodEngine {
   public:
     [[nodiscard]] static StftReadResult compute(const io::IIqDataSource& source, const StftTilePlan& plan,
                                                 FftContext& context, const Window& window,
-                                                std::stop_token stop = {});
+                                                const std::stop_token& stop = {});
 };
 
 } // namespace iqscope::fft

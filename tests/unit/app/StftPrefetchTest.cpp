@@ -24,7 +24,7 @@ TEST(StftPrefetch, ShiftsFixedDepthForwardAndCountsOneSubsequentUse) {
                                     5,
                                     StftPan::Forward};
     StftPrefetch prefetch(pipeline, budget);
-    prefetch.update(source, view, 1);
+    prefetch.update(1, source, view);
     const auto deadline = std::chrono::steady_clock::now() + 3s;
     while (prefetch.snapshot().active != 0 && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(1ms);
@@ -32,11 +32,15 @@ TEST(StftPrefetch, ShiftsFixedDepthForwardAndCountsOneSubsequentUse) {
     ASSERT_EQ(prefetch.snapshot().completed, 4U);
     for (std::uint64_t tile = 0; tile < 10; ++tile) {
         const auto plan = fft::planStftTile(snapshot, view.segment, 1, view.settings, tile);
-        ASSERT_TRUE(plan);
+        if (!plan) {
+            FAIL() << "Missing value: plan";
+        }
         EXPECT_EQ(pipeline.contains(*plan), tile == 2 || (tile >= 5 && tile <= 7));
     }
     const auto demand = fft::planStftTile(snapshot, view.segment, 1, view.settings, 5);
-    ASSERT_TRUE(demand);
+    if (!demand) {
+        FAIL() << "Missing value: demand";
+    }
     ASSERT_TRUE(pipeline.acquire(*demand));
     prefetch.markUsed(*demand);
     prefetch.markUsed(*demand);
@@ -63,16 +67,18 @@ TEST(StftPrefetch, ExplicitCorridorUsesTheViewportWidthAndSourceBounds) {
                                     StftPan::Forward,
                                     plan.corridor};
     StftPrefetch prefetch(pipeline, budget);
-    prefetch.update(source, view, 1);
+    prefetch.update(1, source, view);
     const auto deadline = std::chrono::steady_clock::now() + 3s;
     while (prefetch.snapshot().active != 0 && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(1ms);
     }
-    ASSERT_EQ(prefetch.snapshot().completed, 4U);
+    ASSERT_EQ(prefetch.snapshot().completed, 7U);
     for (std::uint64_t index = 0; index < 16; ++index) {
         const auto tile = fft::planStftTile(snapshot, view.segment, 1, view.settings, index);
-        ASSERT_TRUE(tile);
-        EXPECT_EQ(pipeline.contains(*tile), index == 0 || (index >= 7 && index < 10));
+        if (!tile) {
+            FAIL() << "Missing value: tile";
+        }
+        EXPECT_EQ(pipeline.contains(*tile), index == 0 || (index >= 7 && index < 13));
     }
 }
 

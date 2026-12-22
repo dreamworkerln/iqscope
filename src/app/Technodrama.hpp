@@ -3,13 +3,14 @@
 #include "iqscope/io/IIqDataSource.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 
 namespace iqscope::app {
 
 inline constexpr auto technodramaDuration = std::chrono::seconds(30);
 
-enum class TechnodramaView { Spectrogram, FullSpan, Waveform };
+enum class TechnodramaView : std::uint8_t { Spectrogram, FullSpan, Waveform };
 
 struct TechnodramaCue {
     const char* title;

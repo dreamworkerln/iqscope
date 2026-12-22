@@ -35,6 +35,7 @@ run_workflow() (
         --directory "$repo_dir" \
         --workflows "$repo_dir/.github/workflows/ci.yml" \
         --platform "iqscope-ci=$image" \
+        --cache-server-addr 127.0.0.1 \
         --input "profile=$profile" \
         --var "IQSCOPE_TSAN_SECCOMP=$seccomp" \
         --env-file /dev/null --secret-file /dev/null --var-file /dev/null --input-file /dev/null \

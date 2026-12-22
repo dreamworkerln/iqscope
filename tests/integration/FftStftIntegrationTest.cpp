@@ -139,7 +139,7 @@ TEST(FftStftIntegration, ComparesOfflineAndPacedReadsOfTheSameRawRecording) {
     const IqFixture file(samples);
     const auto offline = file.open();
     io::PacedIqSource::Clock::time_point now{};
-    io::PacedIqSource replay(file.open({"paced-integration"}).source, 1ms, 10ms, [&] { return now; });
+    io::PacedIqSource replay(file.open({"paced-integration"}).source, {1ms, 10ms}, [&] { return now; });
 
     const auto full = offline.source->snapshot();
     ASSERT_EQ(full.available.count(), 4 * n);

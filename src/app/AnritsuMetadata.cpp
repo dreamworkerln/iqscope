@@ -56,7 +56,7 @@ Fields readParameters(QXmlStreamReader& xml) {
 } // namespace
 
 std::variant<AnritsuMetadata, QString> readAnritsuMetadata(const QString& xmlPath, const QFileInfo& recording) {
-    constexpr qint64 maxXmlBytes = 1024 * 1024;
+    constexpr qint64 maxXmlBytes = 1024LL * 1024;
     constexpr qint64 bytesPerSample = io::cf32LeSampleBytes;
     QFile file(xmlPath);
     if (!file.open(QIODevice::ReadOnly)) {
