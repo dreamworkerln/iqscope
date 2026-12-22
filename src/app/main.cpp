@@ -546,6 +546,7 @@ QString buildDetails(const iqscope::BuildInfo& build) {
         QStringLiteral("Sanitizer: ") + toQString(build.sanitizer),
         QStringLiteral("GUI enabled: ") + toQString(build.guiEnabled ? "yes" : "no"),
         QStringLiteral("Tests enabled: ") + toQString(build.testsEnabled ? "yes" : "no"),
+        QStringLiteral("Slopware: yes"),
     }
         .join(u'\n');
 }
@@ -1162,7 +1163,8 @@ int main(int argc, char* argv[]) {
         auto* dialog = window.findChild<QDialog*>(QStringLiteral("aboutDialog"));
         const auto* details = dialog ? dialog->findChild<QLabel*>(QStringLiteral("aboutBuildDetails")) : nullptr;
         const auto shaLine = QStringLiteral("Git SHA: ") + toQString(iqscope::buildInfo().gitSha);
-        if (!dialog || !dialog->isVisible() || !details || !details->text().contains(shaLine)) {
+        if (!dialog || !dialog->isVisible() || !details || !details->text().contains(shaLine) ||
+            !details->text().endsWith(QStringLiteral("\nSlopware: yes"))) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Failed to display BuildInfo in Help > About");
             return EXIT_FAILURE;
