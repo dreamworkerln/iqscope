@@ -27,10 +27,10 @@ FftContext, Spectrum, StftEngine, SelectionFft, сетки времени и ч�
 
 Синхронный расчёт, тайлы и пул контекстов реализованы.
 [Тайлы с временным LOD](STFT_PREFETCH_LOD.md) доступны через STFT pipeline.
-Прототип Full Span строит обзор всего синтетического сегмента:
-максимум и среднее линейной мощности по Hann-окнам. Обработка
-использует STFT ограниченными блоками, с полным окном у конца сегмента,
-если остаётся неполный хвост.
+Full Span строит обзор однородного сегмента или заданного диапазона у
+фронта Replay. Результат содержит максимум и среднее линейной мощности
+по окнам Ханна. Обработка использует ограниченные блоки STFT; при
+неполном хвосте последнее полное окно выравнивается по концу диапазона.
 
 ### Сохранённое описание и навигация
 
@@ -52,6 +52,7 @@ Qt-free FFTW слой предоставляет FftContext, окна, норм�
 | --- | --- |
 | Specification | [Согласованные спектральные контракты](#l3-spectral) |
 | Source | [StftEngine.cpp](../../../src/core/fft/StftEngine.cpp) |
+| Source | [FullSpanSpectrum.cpp](../../../src/core/fft/FullSpanSpectrum.cpp) |
 | Tests | [StftEngineTest.cpp](../../../tests/unit/fft/StftEngineTest.cpp) |
 | Evidence | [Исторические результаты с ограничениями](../../history/PROGRESS.md) |
 | ADR | [Сетка FFT/STFT](../../adr/ADR-041-stft-grid.md) |

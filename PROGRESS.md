@@ -95,14 +95,15 @@ Quick CI завершился на имеющихся диагностическ
 Classic Waterfall перенесён к этапу живого обзора во вторую очередь.
 
 [TODO_023 — живой Viewer](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md)
-подключает потоковый повтор из GQRX-записи и синтезатора в ветке
-`dev-viewer-live-source`. Обычное открытие и повтор той же записи при
+подключает потоковый повтор из записи и синтезатора. Работа из
+`dev-viewer-live-source` интегрирована в локальную `dev` fast-forward до
+`6085028`. Обычное открытие и повтор той же GQRX-записи при
 15 Мвыб/с проверены offscreen и на рабочем столе X11.
 [Результаты smoke](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md#paired-viewer-smoke).
 
 [TODO_022 — импорт записей](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md)
-подключает Anritsu MS2830A DGZ/XML к общему диапазонному источнику в ветке
-`dev-viewer-live-source`. Реальная запись Anritsu и открытие GQRX проверены
+подключает Anritsu MS2830A DGZ/XML к общему диапазонному источнику в `dev`.
+Реальная запись Anritsu и открытие GQRX проверены
 [offscreen](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md#anritsu-offscreen).
 
 ## Next Action
@@ -110,8 +111,9 @@ Classic Waterfall перенесён к этапу живого обзора в�
 [Передача на настольный ПК](HANDOFF.md) описывает состояние Viewer,
 ближайшие проверки и перенос локальной ветки.
 
-Дальнейшие прототипы приборов и проверка визуализации. Компоновка и связь приборов
-рассматриваются отдельно по [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).
+На настольном ПК собрать интегрированную `dev`, проверить файл и Replay
+в обычном окне, затем запустить полный локальный CI. Компоновка и связь
+приборов рассматриваются отдельно по [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).
 Владелец подтвердил разовое исключение для уже реализованного Help → About.
 Работа над базовым GUI ведётся в [TODO_003](todos/TODO_003_BASE_GUI/TODO.md).
 

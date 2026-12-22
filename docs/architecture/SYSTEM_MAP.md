@@ -24,9 +24,9 @@
 | stft-prefetch-lod | StftPrefetch, StftLodEngine, Exact Aggregate, Sparse Preview | Qt application / интерес viewport, Qt-free core / агрегация | Partial | [Обзор](systems/STFT_PREFETCH_LOD.md#l2-stft-prefetch-lod) |
 | fft-context-pool | FftContextPool, workspace | Qt-free FFT / контексты | Implemented | [Обзор](systems/PLANNED.md#l2-fft-context-pool) |
 | application-shutdown | shutdown, drain, main window close | Qt application / завершение фоновой работы | Partial | [Обзор](systems/APPLICATION_SHUTDOWN.md#l2-application-shutdown) |
-| viewer-presentation | Viewer, spectrogram, waveform, viewport, measurements | Qt Viewer / представление; владелец общих вычислительных ресурсов прототипов | Partial | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
+| viewer-presentation | Viewer, Full Span, Spectrogram, I/Q Waveform, AnritsuMetadata, viewport, measurements | Qt Viewer / открытие источников, представление и общие ресурсы прототипов | Partial | [Обзор](systems/PLANNED.md#l2-viewer-presentation) |
 | roi-workflow | ROI collection, IqSourceView, time crop, DSP export | ROI-1–4 / границы коллекций, views и материализации | Planned | [Обзор](systems/PLANNED.md#l2-roi-workflow) |
-| sdr-live | SDR backends, live source, air history | SDR / получение и история живого сигнала | Partial | [Обзор](systems/PLANNED.md#l2-sdr-live) |
+| sdr-live | PacedIqSource, Replay, live source, SDR backends, air history | Публикация доступного I/Q, далее аппаратный приём и история | Partial | [Обзор](systems/PLANNED.md#l2-sdr-live) |
 | recording | Recording, raw formats, recovery | Прикладная запись / recovery | Planned | [Обзор](systems/PLANNED.md#l2-recording) |
 | post-mvp-analysis | Phase, channel waveform, selection spectrum | Инструменты после MVP / интерфейсы отдельных приборов уточняются | Planned | [Обзор](systems/PLANNED.md#l2-post-mvp-analysis) |
 
@@ -36,8 +36,8 @@
 
 | Механизм и поисковые названия | Владелец и маршрут | Реализация и проверка |
 | --- | --- | --- |
-| Managed memory, admission, ResourceBudget, MemoryReservation, ProcessMemoryStats | Qt-free core, [ресурсы и интеграция](systems/RESOURCE_BUDGET.md) | Базовый бюджет и наблюдение за памятью реализованы. TODO_001 закрыт, Standard CI PASS; интеграция в Cache/Scheduler предстоит |
-| FFT, STFT, Window, Spectrum, selection FFT | Qt-free core, [спектральные механизмы](systems/SPECTRAL.md) | Расчёт и сетки реализованы частично относительно Viewer. Тайлы реализованы, Viewer предстоит |
+| Managed memory, admission, ResourceBudget, MemoryReservation, ProcessMemoryStats | Qt-free core, [ресурсы и интеграция](systems/RESOURCE_BUDGET.md) | Базовый бюджет и наблюдение за памятью реализованы. TODO_001 закрыт, Standard CI PASS; Viewer использует общий бюджет с Cache/Scheduler |
+| FFT, STFT, Window, Spectrum, selection FFT | Qt-free core, [спектральные механизмы](systems/SPECTRAL.md) | Расчёт и сетки реализованы частично относительно Viewer. Тайлы используются Spectrogram; измерения Viewer остаются отдельным этапом |
 | SampleCoordinates, TimeCoordinates, FrequencyCoordinates, PhysicalRoi | Qt-free core, [карточка](systems/COORDINATES.md), [ADR-040](../adr/ADR-040-coordinates.md), [API](../../include/iqscope/coordinates), [тесты](../../tests/unit/coordinates) | Базовые типы и физические ROI реализованы. Экранные преобразования и полный ROI workflow имеют отдельные контракты |
 | RawIqFile, SampleBlock, GQRX, SyntheticIqSource | Qt-free core, [карточка](systems/IQ_IO.md), [контракт чтения](../IO.md), [API](../../include/iqscope/io), [тесты](../../tests/unit/io) | Диапазонное чтение и тестовый источник. Контракт live — отдельный |
 | Sidecar, codec, preflight, store | Qt-free IO и application, [карточка](systems/SIDECAR.md), [формат и границы владения](../SIDECAR.md), [application](../../src/app), [тесты](../../tests/unit/app) | Базовые codec, read-only preflight и store; recording/recovery — отдельный scope |
