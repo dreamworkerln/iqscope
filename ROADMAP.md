@@ -13,9 +13,10 @@ FFTW3f, CMake/Ninja. Отметки этапа 1 означают утвержд
 
 ## Документация и текущий порядок работ
 
-Ветка dev — пилот миграции P7. Статус и разрешённое действие — в
-[PROGRESS](PROGRESS.md), порядок работ — в [TODO inventory](TODO_INVENTORY.md)
-и [согласованном плане](docs/history/CONTINUE.md).
+Ветка dev — пилот миграции P7. Текущее состояние и следующий шаг указаны
+в [PROGRESS](PROGRESS.md#next-action), задачи и их статусы — в
+[TODO inventory](TODO_INVENTORY.md). Порядок работ до миграции P7
+сохранён в [архиве](docs/history/CONTINUE.md).
 [Предыдущий план организации документации](docs/history/ROADMAP_DOCUMENTATION.md)
 доступен для сверки исходного scope.
 
