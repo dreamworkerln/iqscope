@@ -122,15 +122,19 @@ class MainWindow final : public QMainWindow {
         instruments_ = new QTabWidget(workspace);
         instruments_->setObjectName(QStringLiteral("viewerPrototypes"));
         using namespace iqscope::app;
+        const auto headerName = QStringLiteral("viewerPlotHeader");
+        const auto* overviewHeader = timeOverview->findChild<QWidget*>(headerName);
+        const auto overviewRowHeight = overviewHeader->layout()->itemAt(0)->sizeHint().height();
         auto* fullSpanLayout = new QVBoxLayout(fullSpanPage);
         auto* fullSpanHeader = addViewerPlotHeader(*fullSpanLayout);
         auto* fullSpanTools = new QHBoxLayout;
-        fullSpanTools->addWidget(powerLegend(QStringLiteral("Peak hold")));
+        auto* fullSpanLegend = powerLegend(QStringLiteral("Peak hold"));
+        fullSpanLegend->setMinimumHeight(overviewRowHeight);
+        fullSpanTools->addWidget(fullSpanLegend);
         fullSpanTools->addStretch();
         fullSpanTools->addWidget(fullSpan->scanDetails());
         fullSpanHeader->addLayout(fullSpanTools);
         addViewerPlot(*fullSpanLayout, *fullSpan);
-        const auto headerName = QStringLiteral("viewerPlotHeader");
         const auto headerHeight = spectrogram->findChild<QWidget*>(headerName)->sizeHint().height();
         for (auto* page : {fullSpanPage, static_cast<QWidget*>(timeOverview),
                            static_cast<QWidget*>(spectrogram), static_cast<QWidget*>(waveform)}) {
