@@ -91,6 +91,11 @@ if(IQSCOPE_BUILD_GUI)
         src/app/SidecarFile.cpp
         src/app/RecordingMetadataStore.cpp
     )
+    qt_add_resources(iqscope about_assets
+        PREFIX "/iqscope"
+        BASE src/app/resources
+        FILES src/app/resources/femme-soule-drunken-goddess-reflux-transparent.gif
+    )
     target_link_libraries(iqscope PRIVATE iqscope_core Qt6::Widgets Qt6::OpenGLWidgets OpenGL::GL)
     iqscope_target_options(iqscope)
 endif()

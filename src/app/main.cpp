@@ -45,6 +45,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMouseEvent>
+#include <QMovie>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
@@ -550,13 +551,30 @@ QString buildDetails(const iqscope::BuildInfo& build) {
 }
 
 void showAbout(QMainWindow& window) {
-    auto* dialog = new QMessageBox(QMessageBox::Information, QStringLiteral("About IQScope"), {},
-                                   QMessageBox::Ok, &window);
+    auto* dialog = new QDialog(&window);
+    dialog->setObjectName(QStringLiteral("aboutDialog"));
+    dialog->setWindowTitle(QStringLiteral("About IQScope"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowModality(Qt::WindowModal);
-    dialog->setTextFormat(Qt::PlainText);
-    dialog->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-    dialog->setText(buildDetails(iqscope::buildInfo()));
+
+    auto* layout = new QVBoxLayout(dialog);
+    auto* details = new QLabel(buildDetails(iqscope::buildInfo()), dialog);
+    details->setObjectName(QStringLiteral("aboutBuildDetails"));
+    details->setTextFormat(Qt::PlainText);
+    details->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    layout->addWidget(details);
+
+    auto* animation = new QLabel(dialog);
+    animation->setObjectName(QStringLiteral("aboutAnimation"));
+    auto* movie = new QMovie(animation);
+    movie->setFileName(QStringLiteral(":/iqscope/femme-soule-drunken-goddess-reflux-transparent.gif"));
+    animation->setMovie(movie);
+    layout->addWidget(animation, 0, Qt::AlignHCenter);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    layout->addWidget(buttons);
+    movie->start();
     dialog->show();
 }
 
@@ -1141,11 +1159,19 @@ int main(int argc, char* argv[]) {
             return EXIT_FAILURE;
         }
         about->trigger();
-        auto* dialog = window.findChild<QMessageBox*>();
+        auto* dialog = window.findChild<QDialog*>(QStringLiteral("aboutDialog"));
+        const auto* details = dialog ? dialog->findChild<QLabel*>(QStringLiteral("aboutBuildDetails")) : nullptr;
         const auto shaLine = QStringLiteral("Git SHA: ") + toQString(iqscope::buildInfo().gitSha);
-        if (dialog == nullptr || !dialog->isVisible() || !dialog->text().contains(shaLine)) {
+        if (!dialog || !dialog->isVisible() || !details || !details->text().contains(shaLine)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Failed to display BuildInfo in Help > About");
+            return EXIT_FAILURE;
+        }
+        const auto* animation = dialog->findChild<QLabel*>(QStringLiteral("aboutAnimation"));
+        const auto* movie = animation ? animation->movie() : nullptr;
+        if (!movie || !waitForSample([movie] { return movie->currentFrameNumber() > 0; })) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Failed to play the animation in Help > About");
             return EXIT_FAILURE;
         }
         dialog->close();
