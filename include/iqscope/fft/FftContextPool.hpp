@@ -40,7 +40,7 @@ class FftContextLease {
 };
 
 struct FftCheckoutResult {
-    FftCheckoutStatus status;
+    FftCheckoutStatus status{FftCheckoutStatus::Invalid};
     FftContextLease lease;
 };
 

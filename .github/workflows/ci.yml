@@ -29,7 +29,7 @@ jobs:
     needs: full
     runs-on: iqscope-ci
     container:
-      image: iqscope-ci:2
+      image: iqscope-ci:3
       options: --security-opt "seccomp=${{ vars.IQSCOPE_TSAN_SECCOMP }}"
     steps:
       - uses: actions/checkout@v5

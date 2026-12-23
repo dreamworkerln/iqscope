@@ -46,10 +46,10 @@ using StftReadResult = std::variant<StftBlock, io::ReadError>;
 struct StftRequest {
     io::SourceId source;
     io::SignalSegment segment;
-    std::uint64_t hopSize;
+    std::uint64_t hopSize{};
     StftFrameRange frames;
     SpectrumResult::Quantity quantity;
-    std::size_t payloadBudgetBytes;
+    std::size_t payloadBudgetBytes{};
 };
 
 // Synchronous, no scheduler or cache. Caller supplies a snapshot's source and

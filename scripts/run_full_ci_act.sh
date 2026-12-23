@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-image=iqscope-ci:2
+image=iqscope-ci:3
 usage() { printf 'Usage: %s [full|quick]\n' "$0" >&2; }
 if (( $# > 1 )); then
     usage

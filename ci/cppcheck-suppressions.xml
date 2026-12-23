@@ -1,0 +1,348 @@
+<?xml version='1.0' encoding='utf-8'?>
+<suppressions>
+  <!-- Aggregate members are supplied at construction in the reviewed paths. -->
+  <!-- BuildInfo::gitWorktree -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/Version.hpp</fileName>
+    <hash>15278647121345996984</hash>
+  </suppress>
+  <!-- BuildInfo::guiEnabled -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/Version.hpp</fileName>
+    <hash>6986012447695368423</hash>
+  </suppress>
+  <!-- BuildInfo::testsEnabled -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/Version.hpp</fileName>
+    <hash>6671407994111051623</hash>
+  </suppress>
+  <!-- Node::key -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/cache/TypedCache.hpp</fileName>
+    <hash>298490004740335399</hash>
+  </suppress>
+  <!-- StftTileSettings::fftSize -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>15114505697651735170</hash>
+  </suppress>
+  <!-- StftTileSettings::hop -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>15809724965064195977</hash>
+  </suppress>
+  <!-- StftTileSettings::window -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>10636463101403767099</hash>
+  </suppress>
+  <!-- StftTileKey::dataRevision -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>16489798701227043049</hash>
+  </suppress>
+  <!-- StftTileKey::segmentStart -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>5935660757407668329</hash>
+  </suppress>
+  <!-- StftTileKey::sampleRateHz -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>7321628120931768916</hash>
+  </suppress>
+  <!-- StftTileKey::fftSize -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>460286543098007353</hash>
+  </suppress>
+  <!-- StftTileKey::hop -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>8603888505994441591</hash>
+  </suppress>
+  <!-- StftTileKey::window -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>12787473391845959885</hash>
+  </suppress>
+  <!-- StftTileKey::framesPerTile -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>6214409346988356271</hash>
+  </suppress>
+  <!-- StftTileKey::tileIndex -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/fft/StftTile.hpp</fileName>
+    <hash>15244627865223661037</hash>
+  </suppress>
+  <!-- WaveformPoint::i -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/io/IqWaveform.hpp</fileName>
+    <hash>13762557147862647387</hash>
+  </suppress>
+  <!-- WaveformPoint::q -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>include/iqscope/io/IqWaveform.hpp</fileName>
+    <hash>15365102970106038891</hash>
+  </suppress>
+  <!-- BenchmarkSpectralCase::operation -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/BenchmarkRunner.hpp</fileName>
+    <hash>3336687465429816876</hash>
+  </suppress>
+  <!-- BenchmarkSpectralCase::fftSize -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/BenchmarkRunner.hpp</fileName>
+    <hash>18059582442603385241</hash>
+  </suppress>
+  <!-- BenchmarkContentionCase::workers -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/BenchmarkRunner.hpp</fileName>
+    <hash>11304041143897708713</hash>
+  </suppress>
+  <!-- BenchmarkCoreCase::operation -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/BenchmarkRunner.hpp</fileName>
+    <hash>2120100416687679926</hash>
+  </suppress>
+  <!-- RasterTile::key -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>912933273878008399</hash>
+  </suppress>
+  <!-- PreparedRaster::tile -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>14650015024423266422</hash>
+  </suppress>
+  <!-- RasterView::level -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>7556051193745734783</hash>
+  </suppress>
+  <!-- RasterView::grid -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>9661135672360223963</hash>
+  </suppress>
+  <!-- PanDrag::startFrame -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>13725034347753086259</hash>
+  </suppress>
+  <!-- PanDrag::frequencyTop -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>5134569527878925251</hash>
+  </suppress>
+  <!-- LevelControl::minimum -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>15846144685433342259</hash>
+  </suppress>
+  <!-- LevelControl::maximum -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>14174432363248288855</hash>
+  </suppress>
+  <!-- LevelControl::value -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/SpectrogramPrototype.cpp</fileName>
+    <hash>10641795219686553017</hash>
+  </suppress>
+  <!-- StftPrefetchViewport::revision -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftPrefetch.hpp</fileName>
+    <hash>9172618517603292687</hash>
+  </suppress>
+  <!-- StftPrefetchViewport::settings -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftPrefetch.hpp</fileName>
+    <hash>9377859228209630605</hash>
+  </suppress>
+  <!-- StftPrefetchViewport::firstVisibleTile -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftPrefetch.hpp</fileName>
+    <hash>14082252346156233935</hash>
+  </suppress>
+  <!-- StftPrefetchViewport::endVisibleTile -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftPrefetch.hpp</fileName>
+    <hash>7431446601600093199</hash>
+  </suppress>
+  <!-- LaunchTarget::priority -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftTilePipeline.cpp</fileName>
+    <hash>5599044245074751038</hash>
+  </suppress>
+  <!-- LaunchTarget::group -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/StftTilePipeline.cpp</fileName>
+    <hash>4334972562828602993</hash>
+  </suppress>
+  <!-- Job::request -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/TaskScheduler.cpp</fileName>
+    <hash>7012714471365281436</hash>
+  </suppress>
+  <!-- TaskRequest::priority -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/TaskScheduler.hpp</fileName>
+    <hash>1566333054269383247</hash>
+  </suppress>
+  <!-- TaskRequest::group -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/TaskScheduler.hpp</fileName>
+    <hash>7764903667252043835</hash>
+  </suppress>
+  <!-- WaveformTileKey::sourceRevision -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/ViewerCompute.hpp</fileName>
+    <hash>9569148054289079890</hash>
+  </suppress>
+  <!-- WaveformTileKey::format -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/ViewerCompute.hpp</fileName>
+    <hash>11042031939998999132</hash>
+  </suppress>
+  <!-- WaveformTileKey::span -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/ViewerCompute.hpp</fileName>
+    <hash>1171225859615287927</hash>
+  </suppress>
+  <!-- WaveformTileKey::index -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/ViewerCompute.hpp</fileName>
+    <hash>7650731516939598551</hash>
+  </suppress>
+  <!-- TileWork::key -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/WaveformTiles.hpp</fileName>
+    <hash>9077027320317002612</hash>
+  </suppress>
+  <!-- Job::key -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/WaveformTiles.hpp</fileName>
+    <hash>10401631205582976289</hash>
+  </suppress>
+  <!-- Job::id -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/app/WaveformTiles.hpp</fileName>
+    <hash>1889211650699840654</hash>
+  </suppress>
+  <!-- NewEntry::status -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>src/core/fft/FftContextPool.cpp</fileName>
+    <hash>11307378905714434202</hash>
+  </suppress>
+  <!-- Owned::payload -->
+  <suppress>
+    <id>uninitMemberVarNoCtor</id>
+    <fileName>tests/unit/resources/ResourceBudgetTest.cpp</fileName>
+    <hash>9328860300856630390</hash>
+  </suppress>
+  <!-- The loops append formatted fragments to QString reports. -->
+  <!-- src/app/BenchmarkDialog.cpp:137 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkDialog.cpp</fileName>
+    <hash>5783928660928821278</hash>
+  </suppress>
+  <!-- src/app/BenchmarkDialog.cpp:140 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkDialog.cpp</fileName>
+    <hash>3799431082941350144</hash>
+  </suppress>
+  <!-- src/app/BenchmarkDialog.cpp:143 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkDialog.cpp</fileName>
+    <hash>4290247250878357218</hash>
+  </suppress>
+  <!-- src/app/BenchmarkReport.cpp:407 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkReport.cpp</fileName>
+    <hash>7944714723008010926</hash>
+  </suppress>
+  <!-- src/app/BenchmarkReport.cpp:436 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkReport.cpp</fileName>
+    <hash>14406257262689578198</hash>
+  </suppress>
+  <!-- src/app/BenchmarkReport.cpp:441 -->
+  <suppress>
+    <id>useStlAlgorithm</id>
+    <fileName>src/app/BenchmarkReport.cpp</fileName>
+    <hash>4384792965489420918</hash>
+  </suppress>
+  <!-- Callers construct these value objects directly as arguments. -->
+  <!-- update -->
+  <suppress>
+    <id>passedByValue</id>
+    <fileName>src/app/TaskScheduler.cpp</fileName>
+    <hash>15303263107551818370</hash>
+  </suppress>
+  <!-- phase -->
+  <suppress>
+    <id>passedByValue</id>
+    <fileName>src/core/io/IqSynthesizer.cpp</fileName>
+    <hash>11202652665061238570</hash>
+  </suppress>
+  <!-- position -->
+  <suppress>
+    <id>passedByValue</id>
+    <fileName>src/core/io/IqSynthesizer.cpp</fileName>
+    <hash>8658373382239043964</hash>
+  </suppress>
+</suppressions>

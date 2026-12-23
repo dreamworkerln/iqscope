@@ -16,7 +16,7 @@ enum class TaskKind : std::uint8_t { Generic, StftTile };
 enum class TaskSubmitStatus : std::uint8_t { Accepted, Overload, Dropped, Backpressure, Invalid, Closed };
 
 struct SchedulerLimits {
-    int workers; // Use defaultSchedulerLimits() to size to the available CPUs.
+    int workers{}; // Use defaultSchedulerLimits() to size to the available CPUs.
     std::array<std::size_t, 4> waiting{32, 128, 64, 32};
     std::size_t totalWaiting = 256;
 };
@@ -42,7 +42,7 @@ struct TaskRequest {
 };
 
 struct TaskSubmission {
-    TaskSubmitStatus status;
+    TaskSubmitStatus status{TaskSubmitStatus::Invalid};
     std::uint64_t id{};
     std::future<TaskOutcome> completion;
 };

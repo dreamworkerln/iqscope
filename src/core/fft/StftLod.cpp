@@ -56,7 +56,7 @@ struct FrameReader {
     const Window& window;
     StftRequest request;
 
-    [[nodiscard]] std::optional<io::ReadError> reduce(StftLodCoverage coverage, StftLodReduction method,
+    [[nodiscard]] std::optional<io::ReadError> reduce(const StftLodCoverage& coverage, StftLodReduction method,
                                                       Reduction& reduction, const std::stop_token& stop) {
         reduction.reset();
         for (std::uint64_t i = 0; i < coverage.observedFrames; ++i) {

@@ -1,0 +1,15 @@
+FROM iqscope-ci:analysis
+ARG GCC_PACKAGE_VERSION=14.2.0-4ubuntu2~24.04.2
+RUN apt-get -o Dir::Etc::sourceparts=- -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
+        -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 install -y --no-install-recommends \
+        "gcc-14=$GCC_PACKAGE_VERSION" "g++-14=$GCC_PACKAGE_VERSION" \
+        "libstdc++-14-dev=$GCC_PACKAGE_VERSION" "libstdc++6=$GCC_PACKAGE_VERSION" \
+    && apt-get clean && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/iqscope-gcc14/bin \
+    && ln -s /usr/bin/gcc-14 /opt/iqscope-gcc14/bin/gcc \
+    && ln -s /usr/bin/gcc-14 /opt/iqscope-gcc14/bin/cc \
+    && ln -s /usr/bin/g++-14 /opt/iqscope-gcc14/bin/g++ \
+    && ln -s /usr/bin/g++-14 /opt/iqscope-gcc14/bin/c++
+ENV PATH="/opt/iqscope-gcc14/bin:${PATH}"
+RUN g++ -dumpfullversion | grep -Fx 14.2.0

@@ -358,6 +358,8 @@ TEST(FftStftIntegration, SparseRawFileAt64BitSampleOffset) {
 
 TEST(FftStftIntegration, NoisePsdIntegratesToKnownPowerForAllWindows) {
     std::array<Complex, 4 * n> samples{};
+    // A fixed seed keeps the PSD regression input reproducible.
+    // NOLINTNEXTLINE(bugprone-random-generator-seed)
     std::mt19937 random(1729);
     for (auto& sample : samples) {
         const float i = (random() & 1U) != 0 ? 0.5F : -0.5F;

@@ -654,10 +654,7 @@ bool checkSpectrogramWheel(iqscope::app::SpectrogramPrototype& spectrogram, QWid
            frequency->pageStep() == horizontalZoom && frequency->value() == frequencyStart;
 }
 
-bool checkTimePlotWheel(iqscope::app::WaveformPrototype& instrument, const QString& plotName,
-                        const QString& scrollName) {
-    auto* plot = instrument.findChild<QWidget*>(plotName);
-    auto* scroll = instrument.findChild<QScrollBar*>(scrollName);
+bool checkTimePlotWheel(iqscope::app::WaveformPrototype& instrument, QWidget* plot, QScrollBar* scroll) {
     if (!plot || !scroll) {
         return false;
     }
@@ -1130,8 +1127,10 @@ int main(int argc, char* argv[]) {
                        "Time Overview did not present the shared signal");
             return EXIT_FAILURE;
         }
-        if (!checkTimePlotWheel(*window.timeOverview, QStringLiteral("timeOverviewPlot"),
-                                QStringLiteral("timeOverviewScroll"))) {
+        auto* overviewPlot = window.timeOverview->findChild<QWidget*>(QStringLiteral("timeOverviewPlot"));
+        auto* overviewScroll =
+            window.timeOverview->findChild<QScrollBar*>(QStringLiteral("timeOverviewScroll"));
+        if (!checkTimePlotWheel(*window.timeOverview, overviewPlot, overviewScroll)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Time Overview did not paint a complete frame during warm scrolling");
             return EXIT_FAILURE;
@@ -1169,8 +1168,9 @@ int main(int argc, char* argv[]) {
                        "I/Q Waveform did not update after panning");
             return EXIT_FAILURE;
         }
-        if (!checkTimePlotWheel(*window.waveform, QStringLiteral("waveformPlot"),
-                                QStringLiteral("waveformTimeScroll"))) {
+        auto* waveformScroll =
+            window.waveform->findChild<QScrollBar*>(QStringLiteral("waveformTimeScroll"));
+        if (!checkTimePlotWheel(*window.waveform, waveformPlot, waveformScroll)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "I/Q Waveform did not paint a complete frame during warm scrolling");
             return EXIT_FAILURE;

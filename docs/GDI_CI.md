@@ -1,42 +1,56 @@
-# GDI CI для IQScope
+# Образ локального CI IQScope
 
-GDI CI для IQScope отключён. Действующий способ проверки —
-[локальный CI через Docker и act](BUILD.md#ci). Здесь сохранены настройки
-образа, профиля TSan и история удалённого запуска.
+Штатный CI запускается через Docker и `act` на Linux x86_64.
+GDI CI отключён. [Прежние инструкции и образ :2](history/GDI_CI_V2.md)
+сохранены в архиве.
 
 ## Настройка окружения
 
-### Собрать образ на машине воркера
+### Собрать iqscope-ci:3
 
-В образе `iqscope-ci:2` заранее устанавливаются APT-пакеты из
-`scripts/apt-packages.txt`, закреплённая версия Lizard и `libclang-rt-18-dev`
-для ThreadSanitizer. Сетевой доступ к APT и PyPI нужен при сборке образа.
-Во время CI инструменты и библиотеки уже доступны в контейнере. Исходники
-поступают из проверяемого коммита при checkout.
-
-При изменении зависимостей соберите образ под новым тегом. Обновите тег в
-`platforms.iqscope-ci` на воркере и в `jobs.tsan.container.image` в workflow.
-
-Из корня IQScope выполните:
+Из корня репозитория:
 
 ```bash
-docker build --pull=false -f ci/Dockerfile -t iqscope-ci:2 .
-docker run --rm --pull=never --network=none -v "$PWD:/workspace:ro" iqscope-ci:2 \
-  bash /workspace/scripts/bootstrap.sh --check
+./scripts/build_static_analysis_image.sh --ci-v3
+docker image inspect iqscope-ci:3 --format '{{.Id}}'
+docker run --rm --pull=never --network=none \
+    --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+    --entrypoint bash iqscope-ci:3 /workspace/scripts/bootstrap.sh --check
 ```
 
-Dockerfile закрепляет базу по digest. При необходимости передайте
-`--build-arg BASE_IMAGE=...` с образом `act`, совместимым с текущим воркером.
+Скрипт сначала собирает локальную базу `iqscope-ci:base-v3` из
+[ci/Dockerfile](../ci/Dockerfile), где базовый образ Ubuntu для `act`
+закреплён по digest. [Следующий Dockerfile](../ci/Dockerfile.static-analysis)
+устанавливает GCC/G++ и libstdc++ 14.2.0, Clang и compiler-rt 23.1.8,
+clang-tidy и clang-format 23.1.8, Cppcheck 2.23.0 и Lizard 1.26.2.
+Версия пакетов GCC закреплена в Dockerfile, целостность пакетов
+проверяется APT по подписанному индексу. SHA-256 исходников Cppcheck,
+[пакетов LLVM](../ci/static-analysis-clang-packages.txt) и
+[Python-пакетов](../ci/static-analysis-requirements.txt) закреплены в
+репозитории.
 
-Если прокси доступен только на loopback хоста, используйте его через сеть
-хоста и передайте переменные из текущего окружения:
+При сборке нужен доступ к Ubuntu APT, apt.llvm.org, GitHub и PyPI.
+Скрипт берёт настройки прокси из окружения хоста: `http_proxy`,
+`https_proxy`, `ftp_proxy`, `all_proxy`, `no_proxy` и их вариантов
+в верхнем регистре. Если прокси слушает на loopback, Docker использует
+сеть хоста на время сборки. При сетевом сбое первой загрузки скрипт
+однократно пробует другой маршрут, если прокси настроен. Во время
+проверок компиляторы и библиотеки уже находятся в образе.
 
-```bash
-docker build --network=host --pull=false \
-  --build-arg HTTP_PROXY --build-arg HTTPS_PROXY \
-  --build-arg http_proxy --build-arg https_proxy \
-  -f ci/Dockerfile -t iqscope-ci:2 .
-```
+### Выпустить следующий тег
+
+Обновите закреплённые версии и контрольные суммы в рецепте и манифестах.
+В скрипте сборки задайте новый тег и отдельный тег промежуточной базы.
+Соберите образ и проверьте версии инструментов и идентификатор образа.
+Сделайте новый тег доступным в Docker на каждом хосте, где запускается CI.
+
+При переключении обновите образ платформы в
+[локальном запускателе](../scripts/run_full_ci_act.sh) и образ отдельной
+задачи TSan в [workflow](../.github/workflows/ci.yml). Проверьте
+совместимость [списка Cppcheck](../ci/cppcheck-suppressions.xml) с выбранной
+версией анализатора. Выполните `./scripts/run_full_ci_act.sh full` и
+проверьте статус обеих задач. Для отката верните одним изменением прежние
+теги и соответствующие правила Cppcheck, сохранив прежний образ локально.
 
 ### Подготовить профиль seccomp для TSan
 
@@ -67,51 +81,13 @@ docker build --network=host --pull=false \
 
 docker run --rm --pull=never --network=none \
   --security-opt "seccomp=$HOME/.config/gdi/iqscope-tsan-seccomp.json" \
-  iqscope-ci:2 setarch x86_64 -R /bin/true
+  iqscope-ci:3 setarch x86_64 -R /bin/true
 ```
 
 Пересоздайте профиль из стандартного профиля при обновлении Docker. Файл читает
 `act` на хосте при создании контейнера, до checkout. Профиль применяется только
 к job `tsan`. Job `full` использует стандартный профиль Docker. Оба job обязательны.
 
-## Подключить образ и профиль на каждом воркере
-
-1. Используйте GDI с поддержкой `workflow_vars`. Образ `iqscope-ci:2` должен
-   быть доступен в локальном Docker Engine каждого воркера.
-2. Добавьте в `worker.json` сопоставление образа и путь к профилю, сохранив
-   остальные настройки. Пример фрагмента конфигурации одного воркера:
-
-   ```json
-   {
-     "platforms": {
-       "iqscope-ci": "iqscope-ci:2"
-     },
-     "workflow_vars": {
-       "IQSCOPE_TSAN_SECCOMP": "/etc/gdi/iqscope-tsan-seccomp.json"
-     }
-   }
-   ```
-
-   Укажите абсолютный путь к подготовленному профилю на этом хосте. На другом
-   хосте путь может отличаться. Workflow читает `vars.IQSCOPE_TSAN_SECCOMP`.
-3. Проверьте запуск контейнера с этим профилем командой `setarch` из раздела
-   выше. Выполните `gdi worker check --runtime`, затем запустите службу
-   через `gdi worker start` или перезапустите её через `gdi worker restart`.
-   После изменения ревизии воркера отправляйте новый CI-запрос.
-
-## Запустить GDI CI
-
-Этот раздел сохраняет прежний способ отправки задания. GDI CI отключён,
-поэтому команды ниже для IQScope не выполнять. Путь к профилю в прежнем
-режиме брался из настроек воркера:
-
-```bash
-gdi ci submit drive --publication PUBLICATION_ID --worker WORKER_ID --profile full \
-  --event workflow_dispatch
-gdi worker job logs -n 50 --follow
-```
-
-В логе job `full` проверяет окружение, запускает обычные сборки, статический
-анализ и ASan/UBSan. Затем job `tsan` использует preset с Clang и запускает
-тесты под ThreadSanitizer. Проверьте, что оба job завершились успешно и GDI
-опубликовал итоговый PASS.
+Запускатель по умолчанию берёт профиль из
+`${XDG_CONFIG_HOME:-$HOME/.config}/gdi/iqscope-tsan-seccomp.json`.
+Другой путь можно передать через `IQSCOPE_TSAN_SECCOMP`.

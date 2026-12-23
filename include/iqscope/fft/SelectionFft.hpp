@@ -12,7 +12,7 @@ using SelectionReadResult = std::variant<SpectrumResult, io::ReadError>;
 struct SelectionFftRequest {
     coordinates::PhysicalRoi roi;
     SpectrumResult::Quantity quantity;
-    std::size_t payloadBudgetBytes;
+    std::size_t payloadBudgetBytes{};
 };
 
 // Analyze exactly one time-only ROI within one segment of the current snapshot.

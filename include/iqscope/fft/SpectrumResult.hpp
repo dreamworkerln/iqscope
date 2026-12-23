@@ -31,7 +31,7 @@ class SpectrumResult {
         io::SourceId source;
         io::SampleRange samples;
         Quantity quantity;
-        std::size_t payloadBudgetBytes;
+        std::size_t payloadBudgetBytes{};
     };
 
     // monostate requests complex coefficients instead of a real quantity.

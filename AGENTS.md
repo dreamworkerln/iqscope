@@ -61,7 +61,7 @@
 - GDI CI для IQScope отключён. Из корня проекта запускать
   `./scripts/run_full_ci_act.sh quick` для промежуточной проверки или
   `./scripts/run_full_ci_act.sh full` перед приёмкой инкремента и по отдельному
-  заданию. Нужен локальный Docker-образ `iqscope-ci:2`. Если его нет,
+  заданию. Нужен локальный Docker-образ `iqscope-ci:3`. Если его нет,
   зафиксировать блокер. Системные компиляторы и анализаторы хоста для CI
   не использовать.
   Порядок запуска — в [BUILD](docs/BUILD.md#ci).
@@ -147,4 +147,4 @@ HANDOFF.md передаётся через Git remote `origin`. При разр�
 | Инженерные ограничения IQScope и границы модулей | [IQSCOPE](docs/development/IQSCOPE.md) |
 | Проверка и публикация IQScope | [WORKFLOW_IQSCOPE](docs/development/WORKFLOW_IQSCOPE.md) |
 | Сборка и локальная CI | [BUILD](docs/BUILD.md) |
-| Справочник образа CI и история GDI | [GDI_CI](docs/GDI_CI.md) |
+| Сборка CI-образа, seccomp и архив | [GDI_CI](docs/GDI_CI.md) |

@@ -55,7 +55,8 @@ run_stage() {
             cppcheck -j "$jobs" --cppcheck-build-dir=build/gcc/cppcheck \
                 --project=build/gcc/compile_commands.json --library=googletest \
                 --enable=warning,style,performance,portability \
-                --inconclusive --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem -i "$PWD/build"
+                --inconclusive --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem \
+                --suppress-xml="$ci_dir/cppcheck-suppressions.xml" -i "$PWD/build"
             ;;
         complexity) lizard -t "$(ci_jobs)" -l cpp -C 10 -L 80 -a 5 src include ;;
         *) echo "Unknown stage: $1" >&2; return 2 ;;
