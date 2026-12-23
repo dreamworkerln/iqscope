@@ -863,6 +863,32 @@ bool checkSpectrogramFftZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
     return waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
 }
 
+bool checkSpectrogramHopZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
+    auto* hop = spectrogram.findChild<QSpinBox*>(QStringLiteral("spectrogramHop"));
+    auto* plot = spectrogram.findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
+    auto* fit = spectrogram.findChild<QPushButton*>(QStringLiteral("spectrogramFitTime"));
+    if (!hop || !plot || !fit) {
+        return false;
+    }
+
+    const auto originalHop = hop->value();
+    sendPlotWheel(*plot, Qt::ControlModifier, 8 * 120);
+    hop->setValue(51);
+    const auto viewport = spectrogram.visibleSamples();
+    for (const int step : {1, 21}) {
+        hop->setValue(step);
+        const auto frames = spectrogram.visibleFrames().count();
+        const auto expectedFrames = viewport.count() / static_cast<std::uint64_t>(step);
+        // Cover the same physical interval, with up to two partial frame cells at the edges.
+        if (spectrogram.visibleSamples() != viewport || frames < expectedFrames || frames > expectedFrames + 2) {
+            return false;
+        }
+    }
+    hop->setValue(originalHop);
+    fit->click();
+    return waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
+}
+
 bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram) {
     auto* zoomIn = spectrogram.findChild<QPushButton*>(QStringLiteral("spectrogramZoomIn"));
     auto* plot = spectrogram.findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
@@ -1078,6 +1104,11 @@ int main(int argc, char* argv[]) {
         if (!checkSpectrogramFftZoom(*window.spectrogram)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Changing FFT size unexpectedly changed the Spectrogram time scale");
+            return EXIT_FAILURE;
+        }
+        if (!checkSpectrogramHopZoom(*window.spectrogram)) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Changing Hop unexpectedly changed the Spectrogram time interval");
             return EXIT_FAILURE;
         }
         if (!checkSpectrogramNavigation(*window.spectrogram)) {

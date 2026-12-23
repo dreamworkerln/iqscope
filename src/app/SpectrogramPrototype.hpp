@@ -42,6 +42,7 @@ class SpectrogramPrototype final : public QWidget {
     };
     [[nodiscard]] Snapshot snapshot();
     [[nodiscard]] fft::StftFrameRange visibleFrames() const;
+    [[nodiscard]] io::SampleRange visibleSamples() const;
 
   private:
     SpectrogramCanvas* canvas_;
