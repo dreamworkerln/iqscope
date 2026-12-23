@@ -112,36 +112,12 @@ Classic Waterfall перенесён к этапу живого обзора в�
 I/Q Waveform и Time Overview используют общий кадр со шкалой времени.
 [Прогретая прокрутка проверена offscreen на записи GQRX](todos/TODO_024_SPECTROGRAM_RASTER_PREFETCH/TODO.md#waveform-offscreen).
 
-[TODO_025 — обновление статического анализа CI](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md)
-содержит закреплённый образ `iqscope-ci:analysis` с Clang 23.1.8
-и результаты разбора диагностик. Release из нового образа прошёл 199 тестов.
-На принимающем хосте повторено расхождение LOD в генерации x87-кода
-Clang 18. Проверки Clang 23.1.8 прошли в Debug (199/199) и TSan (159/159).
-[Результаты и среда](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#проверка-на-принимающем-хосте).
-Минимальный пробник воспроизводит дефект также на LLVM 19.1.7.
-Исправление есть в исходниках LLVM 20.1.0 и подтверждено прогоном
-с backend 20.1.8. [Матрица LLVM 18–23](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#минимальный-ir-и-граница-исправления-llvm).
-Штатный workflow переключён на `iqscope-ci:3`. [Сборка образа](docs/GDI_CI.md).
-[Штатный полный CI на :3](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#штатный-ci-на-iqscope-ci3)
-прошёл с кодом 0, включая отдельную задачу TSan.
+[TODO_025 — обновление статического анализа CI](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#result)
+закрыт. Штатные задачи `full` и `tsan` проходят на `iqscope-ci:3`.
+[Сборка и откат](docs/GDI_CI.md) ·
+[Сравнение и чистый прогон](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#проверка-при-закрытии).
 
 ## Next Action
-
-Для адаптации clang-tidy и Cppcheck выбран `iqscope-ci:toolchain-test`
-с GCC 14.2.0 и Clang 23.1.8. Образ прошёл отдельные Debug, ASan/UBSan
-и TSan-проверки. Открытые диагностики и версии инструментов указаны
-[в результатах проверки](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#проверка-кандидата).
-[Полный профиль на кандидате](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#полный-профиль-на-кандидате)
-остановился на двух замечаниях clang-tidy. Остальные этапы
-выполнены отдельно. ASan/UBSan и TSan прошли по 159 тестов.
-[Повтор только clang-tidy](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#повтор-clang-tidy-после-исправлений)
-на кандидате прошёл с кодом 0.
-[Повтор Cppcheck](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#повтор-cppcheck-после-разбора-блокирующих-диагностик)
-сократил число диагностик с 65 до 57.
-[Точечные подавления на кандидате](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#точечные-подавления-cppcheck-на-кандидате)
-дали код 0. Новая диагностика того же правила дала код 1 в контрольном прогоне.
-[Полный CI с точечными подавлениями](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md#полный-ci-с-точечными-подавлениями)
-на образе-кандидате прошёл с кодом 0, включая отдельную задачу TSan.
 
 Компоновка и связи приборов остаются в [TODO_007](todos/TODO_007_VIEWER_WORKSPACE/TODO.md).
 Независимая приёмка P7 остаётся открытой. Операции GDI приостановлены.

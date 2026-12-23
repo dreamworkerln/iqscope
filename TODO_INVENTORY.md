@@ -54,5 +54,5 @@ Do not edit generated rows or infer permission from READY.
 | [TODO_022](todos/TODO_022_VIEWER_IQ_IMPORT/TODO.md) | Viewer: импорт записей GQRX и Anritsu | ACCEPTED | IMPLEMENTED | PASS | READY |
 | [TODO_023](todos/TODO_023_VIEWER_LIVE_SOURCE/TODO.md) | Viewer: один диапазонный источник для файла и живого потока | ACCEPTED | PARTIAL | PARTIAL | READY |
 | [TODO_024](todos/TODO_024_SPECTROGRAM_RASTER_PREFETCH/TODO.md) | Spectrogram: готовые растровые тайлы для плавной прокрутки | ACCEPTED | IMPLEMENTED | PARTIAL | READY |
-| [TODO_025](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md) | Обновление статического анализа CI и адаптация к Cppcheck 2.23.0 | DRAFT | OPEN | NOT_RUN | READY |
+| [TODO_025](todos/TODO_025_CI_STATIC_ANALYZERS/TODO.md) | Обновление статического анализа CI и адаптация к Cppcheck 2.23.0 | ACCEPTED | CLOSED | PASS | — |
 <!-- END GENERATED TODO INVENTORY -->
