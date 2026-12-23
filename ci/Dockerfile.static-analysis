@@ -10,6 +10,12 @@ RUN printf '%s  %s\n' ea25fe22db2b8570f8a08b38ffd1d669ef08428a84e64a22089e5a9c5a
     && cmake --build /tmp/cppcheck-build --parallel "$CPPCHECK_BUILD_JOBS" \
     && cmake --install /tmp/cppcheck-build
 
+FROM iqscope-ci:2 AS clang-packages
+COPY clang-packages/ /tmp/clang-packages/
+RUN cd /tmp/clang-packages \
+    && sha256sum -c SHA256SUMS \
+    && for package in *.deb; do dpkg-deb -x "$package" /opt/iqscope-clang; done
+
 FROM iqscope-ci:2
 COPY --from=cppcheck-build /opt/cppcheck-2.23.0 /opt/cppcheck-2.23.0
 ENV PATH="/opt/cppcheck-2.23.0/bin:${PATH}"
@@ -19,5 +25,10 @@ RUN /usr/bin/python3 -m venv /opt/iqscope-analysis \
     && /opt/iqscope-analysis/bin/python -m pip install --no-cache-dir \
         --only-binary=:all: --require-hashes -r /tmp/iqscope-analysis-requirements.txt \
     && rm /tmp/iqscope-analysis-requirements.txt
-ENV PATH="/opt/iqscope-analysis/bin:${PATH}"
+COPY --from=clang-packages /opt/iqscope-clang /opt/iqscope-clang
+RUN printf '%s\n' /opt/iqscope-clang/usr/lib/x86_64-linux-gnu /opt/iqscope-clang/usr/lib/llvm-23/lib \
+        > /etc/ld.so.conf.d/iqscope-clang.conf \
+    && ldconfig
+ENV PATH="/opt/iqscope-analysis/bin:/opt/iqscope-clang/usr/lib/llvm-23/bin:${PATH}"
+RUN clang++ --version | grep -F 'clang version 23.1.8'
 RUN clang-tidy --version && clang-format --version && lizard --version

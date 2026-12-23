@@ -86,7 +86,7 @@ TEST(SpectrumResult, RejectsCrossSegmentAndInsufficientBudget) {
 }
 
 TEST(SpectrumResult, ExactCenterBeyondDoubleIntegerRange) {
-    constexpr std::uint64_t first = (std::uint64_t{1} << 53) + 1;
+    constexpr std::uint64_t first = (std::uint64_t{1} << 53U) + 1;
     const io::SignalSegment segment{{1}, {{first}, {first + 10}}, {1000.0, std::nullopt}, std::nullopt};
     const Window window(WindowType::Rectangular, 4, budget);
     const std::array<Complex, 4> native{};

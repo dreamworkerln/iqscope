@@ -220,6 +220,8 @@ struct TaskScheduler::Impl {
         auto job = std::make_shared<Job>(
             Job{.request = std::move(request), .submitted = Clock::now(), .completion = {}, .stop = {}});
         auto completion = job->completion.get_future();
+        // Allocate the list node before locking. The splice below only relinks it.
+        // cppcheck-suppress variableScope
         Queue staging{job};
         JobPtr dropped;
         {

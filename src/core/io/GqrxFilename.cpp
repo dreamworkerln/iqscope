@@ -9,7 +9,7 @@ namespace iqscope::io {
 namespace {
 
 // All accepted integer Hz values must be exactly representable in double.
-constexpr std::int64_t maxExactHz = std::int64_t{1} << 53;
+constexpr std::int64_t maxExactHz = static_cast<std::int64_t>(std::uint64_t{1} << 53U);
 constexpr std::string_view prefix = "gqrx_";
 constexpr std::string_view formatTag = "_fc";
 constexpr std::string_view extension = ".raw";

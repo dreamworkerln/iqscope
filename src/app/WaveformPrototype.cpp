@@ -345,8 +345,8 @@ class WaveformCanvas final : public QWidget {
         }
     }
 
-    void zoom(ViewZoom zoom) {
-        const auto [factor, anchor] = zoom;
+    void zoom(ViewZoom viewZoom) {
+        const auto [factor, anchor] = viewZoom;
         const auto bounds = viewBounds();
         if (bounds.count() == 0) {
             return;

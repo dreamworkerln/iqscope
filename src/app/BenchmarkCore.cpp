@@ -477,7 +477,7 @@ BenchmarkBatch measureLodBatch(StftTilePipeline& pipeline,
 
 void measurePrefetchLod(BenchmarkCoreCase& result, const std::stop_token& stop,
                         const BenchmarkProgress& progress, BenchmarkDiagnostics* diagnostics) {
-    constexpr auto frames = quickLodRowsPerTile * (1 << quickLodLevel);
+    constexpr auto frames = quickLodRowsPerTile * fft::stftFramesPerAggregate(quickLodLevel);
     constexpr auto samples = quickScheduledFftSize + (frames - 1) * quickScheduledHop;
     const auto source = std::make_shared<const io::IqSynthesizer>(
         io::SourceId{"stft-prefetch-lod-benchmark"},

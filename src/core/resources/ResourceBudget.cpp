@@ -176,36 +176,36 @@ std::size_t MemoryReservation::bytes() const noexcept { return request_.bytes; }
 
 MemoryCategory MemoryReservation::category() const noexcept { return request_.category; }
 
-bool MemoryReservation::reclassify(MemoryCategory category) noexcept {
-    if (!state_ || !validCategory(category)) {
+bool MemoryReservation::reclassify(MemoryCategory targetCategory) noexcept {
+    if (!state_ || !validCategory(targetCategory)) {
         return false;
     }
-    if (category != request_.category) {
+    if (targetCategory != request_.category) {
         const auto guard = state_->lock();
         removeCharge(state_->data.categories[index(request_.category)], request_);
-        request_.category = category;
-        addCharge(state_->data.categories[index(category)], request_);
+        request_.category = targetCategory;
+        addCharge(state_->data.categories[index(targetCategory)], request_);
     }
     return true;
 }
 
-bool MemoryReservation::shrinkTo(std::size_t bytes) noexcept {
-    if (!state_ || bytes > request_.bytes) {
+bool MemoryReservation::shrinkTo(std::size_t remainingBytes) noexcept {
+    if (!state_ || remainingBytes > request_.bytes) {
         return false;
     }
-    if (bytes == 0) {
+    if (remainingBytes == 0) {
         reset();
-    } else if (bytes < request_.bytes) {
+    } else if (remainingBytes < request_.bytes) {
         const auto guard = state_->lock();
         auto returned = request_;
-        returned.bytes -= bytes;
+        returned.bytes -= remainingBytes;
         state_->returnBytes(returned);
-        request_.bytes = bytes;
+        request_.bytes = remainingBytes;
     }
     return true;
 }
 
-void MemoryReservation::release(bool rollback) noexcept {
+void MemoryReservation::release(bool isRollback) noexcept {
     if (!state_) {
         return;
     }
@@ -214,7 +214,7 @@ void MemoryReservation::release(bool rollback) noexcept {
     const auto guard = state->lock();
     state->returnBytes(std::exchange(request_, {}));
     --state->data.activeReservations;
-    if (rollback) {
+    if (isRollback) {
         ++state->data.counters.rollbacks;
     }
 }

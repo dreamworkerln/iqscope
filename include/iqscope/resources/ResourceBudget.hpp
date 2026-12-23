@@ -93,9 +93,9 @@ class MemoryReservation {
     [[nodiscard]] MemoryCategory category() const noexcept;
 
     // Transfer existing charge, even while over budget. No new allocation.
-    [[nodiscard]] bool reclassify(MemoryCategory category) noexcept;
+    [[nodiscard]] bool reclassify(MemoryCategory targetCategory) noexcept;
     // Return unused reserved capacity or memory already freed. Never grow.
-    [[nodiscard]] bool shrinkTo(std::size_t bytes) noexcept;
+    [[nodiscard]] bool shrinkTo(std::size_t remainingBytes) noexcept;
     void reset() noexcept;
     // Explicit partial-admission/allocation rollback; release only after free.
     void rollback() noexcept;
@@ -103,7 +103,7 @@ class MemoryReservation {
   private:
     friend class ResourceBudget;
     MemoryReservation(std::shared_ptr<detail::BudgetState> state, ReservationRequest request) noexcept;
-    void release(bool rollback) noexcept;
+    void release(bool isRollback) noexcept;
 
     std::shared_ptr<detail::BudgetState> state_;
     ReservationRequest request_;

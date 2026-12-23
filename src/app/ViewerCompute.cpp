@@ -13,7 +13,7 @@ std::size_t WaveformTileKeyHash::operator()(const WaveformTileKey& key) const no
     std::size_t hash = 0;
     for (const auto value : {key.sourceRevision, key.segment.value, static_cast<std::uint64_t>(key.format),
                              key.span, key.index, key.range.first.value, key.range.end.value}) {
-        hash ^= std::hash<std::uint64_t>{}(value) + 0x9e3779b9U + (hash << 6) + (hash >> 2);
+        hash ^= std::hash<std::uint64_t>{}(value) + 0x9e3779b9U + (hash << 6U) + (hash >> 2U);
     }
     return hash;
 }

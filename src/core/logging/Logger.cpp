@@ -167,13 +167,13 @@ class Logger::Impl {
         }
     }
 
-    void reportLosses(const QueueStats& stats) {
-        const auto drops = std::accumulate(stats.dropped.begin(), stats.dropped.end(), std::uint64_t{});
+    void reportLosses(const QueueStats& totals) {
+        const auto drops = std::accumulate(totals.dropped.begin(), totals.dropped.end(), std::uint64_t{});
         std::array<char, 256> text{};
         const auto length = std::snprintf(
             text.data(), text.size(), "logging totals: dropped=%llu, truncated=%llu, discarded at stop=%llu",
-            static_cast<unsigned long long>(drops), static_cast<unsigned long long>(stats.truncated),
-            static_cast<unsigned long long>(stats.discardedAtStop));
+            static_cast<unsigned long long>(drops), static_cast<unsigned long long>(totals.truncated),
+            static_cast<unsigned long long>(totals.discardedAtStop));
         if (length > 0) {
             const auto record = makeLogRecord(Category::App, Level::Warn, text.data());
             emitRecord(record, false);

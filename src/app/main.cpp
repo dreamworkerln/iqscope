@@ -620,23 +620,28 @@ bool checkSpectrogramWheel(iqscope::app::SpectrogramPrototype& spectrogram, QWid
     const auto beforeTime = spectrogram.visibleFrames();
     const auto initialFrequencySpan = frequency->pageStep();
     sendPlotWheel(plot, Qt::NoModifier);
+    // Qt delivers the input or control change before this viewport snapshot.
+    // cppcheck-suppress knownConditionTrueFalse
     if (spectrogram.visibleFrames() != beforeTime || frequency->pageStep() != initialFrequencySpan) {
         return false;
     }
     sendPlotWheel(plot, Qt::ControlModifier);
     const auto timeZoomed = spectrogram.visibleFrames();
+    // cppcheck-suppress knownConditionTrueFalse
     if (timeZoomed.count() >= beforeTime.count() || frequency->pageStep() != initialFrequencySpan) {
         return false;
     }
 
     sendPlotWheel(plot, Qt::AltModifier);
     const auto frequencyZoomed = frequency->pageStep();
+    // cppcheck-suppress knownConditionTrueFalse
     if (frequencyZoomed >= initialFrequencySpan || spectrogram.visibleFrames() != timeZoomed) {
         return false;
     }
 
     sendPlotWheel(plot, Qt::AltModifier, QPoint(120, 0));
     const auto horizontalZoom = frequency->pageStep();
+    // cppcheck-suppress knownConditionTrueFalse
     if (horizontalZoom >= frequencyZoomed || spectrogram.visibleFrames() != timeZoomed) {
         return false;
     }
@@ -644,6 +649,7 @@ bool checkSpectrogramWheel(iqscope::app::SpectrogramPrototype& spectrogram, QWid
     const auto frequencyStart = frequency->value();
     sendPlotWheel(plot, Qt::ShiftModifier);
     const auto panned = spectrogram.visibleFrames();
+    // cppcheck-suppress knownConditionTrueFalse
     return panned.first < timeZoomed.first && panned.count() == timeZoomed.count() &&
            frequency->pageStep() == horizontalZoom && frequency->value() == frequencyStart;
 }
@@ -844,6 +850,8 @@ bool checkSpectrogramFftZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
     const auto changed = spectrogram.visibleFrames();
     const auto unavailableAtEdges =
         static_cast<std::uint64_t>((4096 - originalFft + originalHop - 1) / originalHop);
+    // Qt delivers the input or control change before this viewport snapshot.
+    // cppcheck-suppress knownConditionTrueFalse
     if (hop->value() != originalHop || changed.count() > original.count() ||
         changed.count() + unavailableAtEdges < original.count() ||
         !waitForSample([&] { return spectrogram.snapshot().fullViewReady; }, 8000)) {
@@ -867,6 +875,8 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
     const auto full = spectrogram.visibleFrames();
     zoomIn->click();
     const auto zoomed = spectrogram.visibleFrames();
+    // Qt delivers the input or control change before this viewport snapshot.
+    // cppcheck-suppress knownConditionTrueFalse
     if (zoomed.count() >= full.count() ||
         !waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); })) {
         return false;
@@ -891,6 +901,8 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
     const auto frequencySpan = frequency->pageStep();
     sendPlotDrag(*plot, {center, center - QPoint(60, 45)}, Qt::MiddleButton);
     const auto panned = spectrogram.visibleFrames();
+    // Qt delivers the input or control change before this viewport snapshot.
+    // cppcheck-suppress knownConditionTrueFalse
     return panned.first > beforePan.first && panned.count() == beforePan.count() &&
            frequency->value() > frequencyStart && frequency->pageStep() == frequencySpan &&
            waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); });

@@ -21,15 +21,16 @@ Numerator durationNumerator(std::uint64_t whole, bool half) noexcept {
     constexpr std::uint64_t mask = 0xffffffffULL;
     constexpr std::uint64_t scale = 1'000'000'000;
     const auto low = (whole & mask) * scale + (half ? scale / 2 : 0);
-    const auto high = (whole >> 32) * scale + (low >> 32);
-    return {(high << 32) | (low & mask), high >> 32};
+    const auto high = (whole >> 32U) * scale + (low >> 32U);
+    return {(high << 32U) | (low & mask), high >> 32U};
 }
 
 bool numeratorBit(Numerator n, int bit) noexcept {
     if (bit < 0 || bit >= 96) {
         return false;
     }
-    return bit >= 64 ? ((n.high >> (bit - 64)) & 1U) != 0 : ((n.low >> bit) & 1U) != 0;
+    const auto offset = static_cast<unsigned>(bit);
+    return offset >= 64U ? ((n.high >> (offset - 64U)) & 1U) != 0 : ((n.low >> offset) & 1U) != 0;
 }
 
 struct Division {

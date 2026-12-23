@@ -40,7 +40,7 @@ TEST(StftTile, AppendKeepsFullTileAndExtendsTailWithoutChangingOldLease) {
     EXPECT_EQ(tail->key(), longer->key());
     ASSERT_LT(tail->request().frames.count(), longer->request().frames.count());
 
-    resources::ResourceBudget budget(1 << 20);
+    resources::ResourceBudget budget(1U << 20U);
     StftTileCache cache(budget);
     ASSERT_TRUE(cache.advanceRevision(initial.snapshot().id, 0));
     auto oldValue = compute(budget, initial, *tail);
@@ -62,7 +62,7 @@ TEST(StftTile, AppendKeepsFullTileAndExtendsTailWithoutChangingOldLease) {
 }
 
 TEST(FftContextPool, ReusesIdleContextAndKeepsLeaseAcrossShrink) {
-    resources::ResourceBudget budget(1 << 20);
+    resources::ResourceBudget budget(1U << 20U);
     FftContextPool pool(budget, 1);
     auto first = pool.checkout(1024);
     ASSERT_EQ(first.status, FftCheckoutStatus::Granted);

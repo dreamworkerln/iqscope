@@ -9,7 +9,7 @@ namespace {
 
 TEST(StftPrefetch, ShiftsFixedDepthForwardAndCountsOneSubsequentUse) {
     using namespace std::chrono_literals;
-    resources::ResourceBudget budget(1 << 20);
+    resources::ResourceBudget budget(1U << 20U);
     StftTilePipeline pipeline(budget, SchedulerLimits{.workers = 1});
     const auto source = std::make_shared<const io::IqSynthesizer>(
         io::SourceId{"prefetch-test"}, io::IqSynthesisParameters{.sampleCount = 64 + 9 * 32,
@@ -50,7 +50,7 @@ TEST(StftPrefetch, ShiftsFixedDepthForwardAndCountsOneSubsequentUse) {
 
 TEST(StftPrefetch, ExplicitCorridorUsesTheViewportWidthAndSourceBounds) {
     using namespace std::chrono_literals;
-    resources::ResourceBudget budget(1 << 20);
+    resources::ResourceBudget budget(1U << 20U);
     StftTilePipeline pipeline(budget, SchedulerLimits{.workers = 1});
     const auto source = std::make_shared<const io::IqSynthesizer>(
         io::SourceId{"prefetch-corridor"}, io::IqSynthesisParameters{.sampleCount = 64 + 15 * 32,

@@ -261,22 +261,22 @@ class SpectrogramCanvas final : public QWidget {
         update();
     }
 
-    void refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
-        if (!live_ || !source_ || snapshot.segments.empty()) {
+    void refreshLive(const io::SourceSnapshot& sourceState, bool follow) {
+        if (!live_ || !source_ || sourceState.segments.empty()) {
             return;
         }
         const auto oldEnd = frameCount_;
         const auto oldFloor = frameFloor_;
-        const auto& segment = snapshot.segments.front();
-        setLiveFrameBounds(snapshot);
+        const auto& segment = sourceState.segments.front();
+        setLiveFrameBounds(sourceState);
         followLive_ = follow;
         sampleRate_ = segment.metadata.sampleRateHz;
         centerFrequency_ = segment.metadata.centerFrequencyHz;
-        liveSnapshot_ = snapshot;
+        liveSnapshot_ = sourceState;
         if (frameCount_ == frameFloor_) {
             return;
         }
-        if (follow && !snapshot.completed && isVisible() && count_ != 0 &&
+        if (follow && !sourceState.completed && isVisible() && count_ != 0 &&
             static_cast<std::uint64_t>(start_) >= frameFloor_ && !presentsExactViewport() &&
             (dirty_ || !tiles_.empty()) && std::ranges::none_of(tiles_, &Tile::failed)) {
             // Finish the current viewport before jumping to the latest publication.
@@ -524,8 +524,8 @@ class SpectrogramCanvas final : public QWidget {
         }
     }
 
-    void zoom(ViewZoom zoom) {
-        const auto [factor, anchor] = zoom;
+    void zoom(ViewZoom viewZoom) {
+        const auto [factor, anchor] = viewZoom;
         if (count_ == 0 || factor <= 0 || !std::isfinite(factor)) {
             return;
         }
@@ -681,11 +681,11 @@ class SpectrogramCanvas final : public QWidget {
             event->accept();
             return;
         }
-        if (panDrag_) {
+        if (const auto drag = panDrag_) {
             const auto area = plot();
-            const auto delta = panDrag_->origin - event->position();
-            setRange(panDrag_->startFrame + std::llround(delta.x() * count_ / area.width()), count_);
-            setFrequencyView(panDrag_->frequencyTop + delta.y() * frequencySpan_ / area.height(),
+            const auto delta = drag->origin - event->position();
+            setRange(drag->startFrame + std::llround(delta.x() * count_ / area.width()), count_);
+            setFrequencyView(drag->frequencyTop + delta.y() * frequencySpan_ / area.height(),
                              frequencySpan_, FrequencyLimit::Margin);
             event->accept();
             return;
@@ -756,10 +756,9 @@ class SpectrogramCanvas final : public QWidget {
                 viewport = previous->viewport;
             }
         }
-        if (previous && !sameGrid(previous->grid, grid_)) {
-            viewport = previous->viewport;
-        } else if (previous && !changingDetail_ && !previous->covers(viewport)) {
-            // A cold pan holds the complete raster and its matching time axis.
+        // A grid change or cold pan holds the complete raster and its matching time axis.
+        if (previous &&
+            (!sameGrid(previous->grid, grid_) || (!changingDetail_ && !previous->covers(viewport)))) {
             viewport = previous->viewport;
         }
         displayedFrames_ = viewport;
@@ -920,13 +919,13 @@ class SpectrogramCanvas final : public QWidget {
                                static_cast<double>(selection->count()) / sampleRate_);
     }
 
-    void setLiveFrameBounds(const io::SourceSnapshot& snapshot) {
-        if (snapshot.segments.empty()) {
+    void setLiveFrameBounds(const io::SourceSnapshot& sourceState) {
+        if (sourceState.segments.empty()) {
             frameFloor_ = frameCount_ = 0;
             return;
         }
-        const auto& segment = snapshot.segments.front();
-        const auto coverage = fft::StftGrid(segment.range, grid_).containedIn(snapshot.available);
+        const auto& segment = sourceState.segments.front();
+        const auto coverage = fft::StftGrid(segment.range, grid_).containedIn(sourceState.available);
         // Every supported live display LOD has a tile width dividing this
         // alignment. Keep the expired partial tile outside the viewport.
         constexpr std::uint64_t liveTileAlignment = 512;
@@ -990,8 +989,8 @@ class SpectrogramCanvas final : public QWidget {
         }
     }
 
-    void zoomFrequency(ViewZoom zoom) {
-        const auto [factor, anchor] = zoom;
+    void zoomFrequency(ViewZoom viewZoom) {
+        const auto [factor, anchor] = viewZoom;
         if (sampleRate_ <= 0.0 || !std::isfinite(factor) || factor <= 0.0) {
             return;
         }
@@ -1982,8 +1981,8 @@ void SpectrogramPrototype::onTimeSelection(std::function<void()> started,
     canvas_->onTimeSelection(std::move(started), std::move(selected));
 }
 
-void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& snapshot, bool follow) {
-    canvas_->refreshLive(snapshot, follow);
+void SpectrogramPrototype::refreshLive(const io::SourceSnapshot& sourceState, bool follow) {
+    canvas_->refreshLive(sourceState, follow);
     centerFrequencyButton_->setEnabled(canvas_->canCenterFrequency());
 }
 

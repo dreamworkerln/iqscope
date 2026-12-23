@@ -17,7 +17,7 @@ class SpectrogramPrototype final : public QWidget {
   public:
     SpectrogramPrototype(QWidget* parent, std::shared_ptr<ViewerCompute> compute);
     void setSource(std::shared_ptr<const io::IIqDataSource> source, bool live = false);
-    void refreshLive(const io::SourceSnapshot& snapshot, bool follow);
+    void refreshLive(const io::SourceSnapshot& sourceState, bool follow);
     void setFrequencyBand(std::optional<coordinates::BasebandBand> band);
     void onFullBand(std::function<void()> handler);
     void onTimeSelection(std::function<void()> started, std::function<void(std::optional<io::SampleRange>)> selected);

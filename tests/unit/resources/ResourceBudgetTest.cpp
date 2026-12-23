@@ -93,6 +93,8 @@ TEST(ResourceBudgetTest, MoveOnlyTokenReleasesExactlyOnce) {
     EXPECT_FALSE(first.reservation);
     EXPECT_EQ(first.reservation.bytes(), 0U);
     EXPECT_EQ(budget.snapshot().usedBytes, 100U);
+    // Move assignment releases the reservation currently held by moved.
+    // cppcheck-suppress redundantInitialization
     moved = std::move(second.reservation);
     EXPECT_FALSE(second.reservation);
     EXPECT_EQ(moved.bytes(), 40U);

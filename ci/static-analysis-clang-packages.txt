@@ -1,0 +1,6 @@
+352aee753982760045d204853e9aa2b954c1ea34633a5bf4a9ef0dc7e2b4efae https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23/clang-23_23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108_amd64.deb
+b6b1dc9b3de01e6e60ec9248fe87b2db987d55e58987fdc598c9735ebe4afd65 https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23/libclang-common-23-dev_23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108_amd64.deb
+7dc57d579a41b7fb43d50702317a6d0d8d2660cb7bf315ddc44670d04043448f https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23/libclang-cpp23_23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108_amd64.deb
+ce29f1fd33981c1a9438a23a81f706e4a4d96136784bec258f8925fa2528613b https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23/libclang-rt-23-dev_23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108_amd64.deb
+db429d708795d37738dfce574217e2d63714bc57c99380fc8ef30a86dc0f6d8b https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-23/libllvm23_23.1.8~++20261215074230+8bd1f7f0e771-1~exp1~20261215074251.108_amd64.deb
+67ceb432593fe62afbaf3bd85c73d46c66fa19433a6b58326a3248162f139b19 https://archive.ubuntu.com/ubuntu/pool/universe/z/z3/libz3-4_4.8.12-3.1build1_amd64.deb

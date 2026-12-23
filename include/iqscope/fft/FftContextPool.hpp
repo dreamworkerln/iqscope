@@ -20,7 +20,7 @@ class FftContextLease {
     FftContextLease() noexcept;
     ~FftContextLease();
     FftContextLease(FftContextLease&&) noexcept;
-    FftContextLease& operator=(FftContextLease&&) noexcept;
+    FftContextLease& operator=(FftContextLease&& other) noexcept;
     FftContextLease(const FftContextLease&) = delete;
     FftContextLease& operator=(const FftContextLease&) = delete;
 
