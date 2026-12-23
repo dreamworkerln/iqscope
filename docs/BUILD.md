@@ -68,6 +68,8 @@ CMake и закреплённой версии spdlog. Release собирает�
 `build/iqscope-local-release.tar.gz`, лог — в `scripts/build_local_release.log`.
 Для запуска бинарника на хосте нужны совместимые runtime-библиотеки Qt/OpenGL.
 Полный набор тестов выполняется через отдельный workflow CI.
+Порядок подготовки RC, приёмки и публикации описан в
+[процессе выпуска версии](development/WORKFLOW_IQSCOPE.md#выпуск-версии).
 
 ## Отзывчивость осциллограммы
 
