@@ -315,11 +315,11 @@ bool SpectrogramSurface::wheel(QWheelEvent* event) {
     return true;
 }
 
-bool SpectrogramSurface::mouse(QMouseEvent* e) {
-    if (e->type() == QEvent::MouseButtonPress &&
-        (e->button() == Qt::RightButton || e->button() == Qt::MiddleButton)) {
-        panning_ = e->button() == Qt::MiddleButton;
-        drag_ = e->position();
+bool SpectrogramSurface::mouse(QMouseEvent* event) {
+    if (event->type() == QEvent::MouseButtonPress &&
+        (event->button() == Qt::RightButton || event->button() == Qt::MiddleButton)) {
+        panning_ = event->button() == Qt::MiddleButton;
+        drag_ = event->position();
         if (!panning_ && pointOrbit_) {
             // A press may precede the first hover paint at this pixel.
             if (!hit_ || cursor_ != *drag_) {
@@ -337,15 +337,15 @@ bool SpectrogramSurface::mouse(QMouseEvent* e) {
         parentWidget()->setCursor(panning_ ? Qt::ClosedHandCursor : Qt::SizeAllCursor);
         return true;
     }
-    if (e->type() == QEvent::MouseButtonRelease && drag_ &&
-        e->button() == (panning_ ? Qt::MiddleButton : Qt::RightButton)) {
+    if (event->type() == QEvent::MouseButtonRelease && drag_ &&
+        event->button() == (panning_ ? Qt::MiddleButton : Qt::RightButton)) {
         drag_.reset();
         parentWidget()->unsetCursor();
         return true;
     }
-    if (e->type() == QEvent::MouseMove) {
+    if (event->type() == QEvent::MouseMove) {
         hit_.reset();
-        cursor_ = e->position();
+        cursor_ = event->position();
         if (drag_) {
             const auto movement = cursor_ - *drag_;
             if (panning_)
