@@ -1,3 +1,4 @@
+#include "ViewerHotkeys.hpp"
 #include "iqscope/Version.hpp"
 #include "iqscope/io/GqrxFilename.hpp"
 #include "iqscope/io/PacedIqSource.hpp"
@@ -143,6 +144,12 @@ class MainWindow final : public QMainWindow {
         instruments_->addTab(fullSpanPage, QStringLiteral("Full Span"));
         instruments_->addTab(timeOverview, QStringLiteral("Time Overview"));
         instruments_->addTab(spectrogram, QStringLiteral("Spectrogram"));
+        auto* surfacePage = spectrogram->createSurfacePage();
+        surfacePage->setObjectName(QStringLiteral("spectrogram3dPage"));
+        instruments_->addTab(surfacePage, QStringLiteral("3D Spectrogram"));
+        connect(instruments_, &QTabWidget::currentChanged, this, [this, surfacePage](int) {
+            spectrogram->showSurface(instruments_->currentWidget() == surfacePage ? surfacePage : nullptr);
+        });
         instruments_->addTab(waveform, QStringLiteral("I/Q Waveform"));
         instruments_->setCurrentWidget(fullSpanPage);
         layout->addWidget(instruments_, 1);
@@ -296,6 +303,25 @@ class MainWindow final : public QMainWindow {
     }
 
   protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        // Qt handles normal shortcuts first. Only handle an unmatched
+        // physical combination that the focused widget has passed up.
+        const int key = iqscope::app::shortcutKey(*event);
+        if (key != event->key() && key >= Qt::Key_A && key <= Qt::Key_Z && !event->isAutoRepeat()) {
+            const QKeySequence sequence(QKeyCombination(event->modifiers(), static_cast<Qt::Key>(key)));
+            for (auto* action : actions()) {
+                if (action->isEnabled() && action->isVisible() &&
+                    action->shortcutContext() == Qt::WindowShortcut &&
+                    action->shortcuts().contains(sequence)) {
+                    event->accept();
+                    action->trigger();
+                    return;
+                }
+            }
+        }
+        QMainWindow::keyPressEvent(event);
+    }
+
     void closeEvent(QCloseEvent* event) override {
         using iqscope::logging::Category;
         using iqscope::logging::Level;
@@ -761,6 +787,32 @@ bool checkLinkedTimeSelection(MainWindow& window, QTabWidget& tabs) {
         qWarning("Linked selection: spectrogram selection did not narrow the waveform range");
         return false;
     }
+    auto* surfacePage = tabs.findChild<QWidget*>(QStringLiteral("spectrogram3dPage"));
+    if (!surfacePage) {
+        return false;
+    }
+    const auto originalViewport = window.spectrogram->visibleSamples();
+    const auto nativeWindow = window.winId();
+    tabs.setCurrentWidget(surfacePage);
+    const auto limited = window.spectrogram->visibleSamples();
+    if (window.winId() != nativeWindow || !limited.count() || limited.first.value < nested.first.value ||
+        limited.end.value > nested.end.value ||
+        limited.count() + 2 * static_cast<std::uint64_t>(hop->value()) < nested.count()) {
+        qWarning("3D Spectrogram did not keep the window and the selected interval");
+        return false;
+    }
+    spectrogramPlot->repaint();
+    sendPlotDrag(*spectrogramPlot, {subCenter - subOffset, subCenter + subOffset});
+    if (window.waveform->visibleRange() != nested || window.spectrogram->visibleSamples() != limited) {
+        qWarning("3D measurement affected linked instruments");
+        return false;
+    }
+    tabs.setCurrentWidget(window.spectrogram);
+    if (window.spectrogram->visibleSamples() != originalViewport ||
+        window.waveform->visibleRange() != nested ||
+        !waitForSample([&] { return window.spectrogram->snapshot().fullViewReady; }))
+        return false;
+    spectrogramPlot->repaint();
     sendPlotDrag(*spectrogramPlot, {subCenter, subCenter});
     if (window.waveform->visibleRange() != selected) {
         qWarning("Linked selection: clearing spectrogram selection did not restore the overview range");
@@ -1053,6 +1105,7 @@ int main(int argc, char* argv[]) {
     auto* file = window.menuBar()->addMenu(QStringLiteral("&File"));
     auto* openIq = file->addAction(QStringLiteral("&Open I/Q…"));
     openIq->setShortcut(QKeySequence::Open);
+    window.addAction(openIq);
     QObject::connect(openIq, &QAction::triggered, &window, [&window] { window.openIq(); });
     auto* replayIq = file->addAction(QStringLiteral("Replay I/Q as stream…"));
     QObject::connect(replayIq, &QAction::triggered, &window, [&window] { window.openIq(true); });

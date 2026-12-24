@@ -6,6 +6,8 @@
 
 ## Active Work
 
+Локальный эксперимент [3D Spectrogram](todos/TODO_007_VIEWER_WORKSPACE/TODO.md) на основе полного обзора времени.
+
 [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) принят владельцем
 2026-12-16 и закрыт (CLOSED / PASS). [Финальная приёмка](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md):
 Standard CI `full`, job `f18c48b3bf6344daa0f4072338efd1b9`, PASS без
