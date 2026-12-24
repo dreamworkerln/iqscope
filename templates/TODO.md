@@ -43,9 +43,16 @@ fields and validation_gates must follow TODO_MANAGEMENT_POLICY. -->
 
 <Actual completed/remaining work and dated significant checkpoints.>
 
+## Решение владельца
+
+<Дата, кто согласовал, версия или объём, разрешённые действия и ограничения.
+Сохраните предыдущие решения. Последним укажите, что именно изменилось.>
+
 ## Architecture Coverage
 
-<Actual target identity, impact and scope, affected mechanisms, L1–L4 applicability,
+<For an operational task with NONE and no affected mechanisms, one line suffices:
+scope, reason and verified reference. Otherwise include target identity, impact
+and scope, affected mechanisms, L1–L4 applicability,
 updated docs or no-impact rationale, result and limitations. When applicable,
 set assessment in metadata to #architecture-coverage. Do not copy fixture PASS.>
 

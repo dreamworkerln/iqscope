@@ -11,8 +11,9 @@
    reading и checkpoint; команды — в [TOOLING](docs/development/TOOLING.md).
    При обязательном блокере остановить затронутое действие. Правила разрешений
    и предварительных предложений в чате — в [WORKFLOW](docs/development/WORKFLOW.md).
-2. Открыть [TODO_INVENTORY](TODO_INVENTORY.md) и нужный TODO. READY не разрешает
-   работу. Перед новой задачей — dedup по [TODO policy](docs/development/TODO_MANAGEMENT_POLICY.md).
+2. Определить, [нужна ли карточка](docs/development/WORKFLOW.md#когда-нужна-карточка).
+   Для работы по TODO открыть [реестр](TODO_INVENTORY.md) и нужный TODO. READY не разрешает работу.
+   Перед созданием задачи проверить дубли по [TODO policy](docs/development/TODO_MANAGEMENT_POLICY.md).
    Приложенный результат проверять по read-only части
    [WF-08](docs/development/PLAYBOOK.md#wf-08-validate-and-close) и
    [EVIDENCE_POLICY](docs/development/EVIDENCE_POLICY.md), включая диагностику
@@ -28,9 +29,8 @@
    [review policy](docs/development/REVIEW_MANAGEMENT_POLICY.md).
    Архитектурная ревизия — [WF-21](docs/development/PLAYBOOK.md#wf-21-architecture-and-documentation-audit).
    Отдельно согласовывать изменения, triage, импорт и закрытие.
-5. Работать малыми проверяемыми шагами; синхронизировать затронутые нормативы,
-   tests, TODO/evidence, inventory и PROGRESS. Перед закрытием проверить
-   Architecture Coverage в обе стороны, включая обоснование NONE.
+5. Работать малыми проверяемыми шагами. Обновлять затронутые нормативы и тесты. Вести записи по [WORKFLOW](docs/development/WORKFLOW.md#когда-нужна-карточка).
+   Перед закрытием TODO проверить Architecture Coverage в обе стороны и обосновать NONE, если применимо.
    [Индекс документации](docs/README.md) · [ROADMAP](ROADMAP.md).
 
 ## Непереговорные правила
