@@ -22,6 +22,8 @@ class SpectrogramPrototype final : public QWidget {
     void onFullBand(std::function<void()> handler);
     void onTimeSelection(std::function<void()> started, std::function<void(std::optional<io::SampleRange>)> selected);
     void clearTimeSelection();
+    QWidget* createSurfacePage();
+    void showSurface(QWidget* page);
     void setTimeLimit(std::optional<io::SampleRange> range);
     void beginShutdown();
     [[nodiscard]] bool shutdownComplete();
@@ -45,6 +47,9 @@ class SpectrogramPrototype final : public QWidget {
     [[nodiscard]] io::SampleRange visibleSamples() const;
 
   private:
+    QWidget* body_{};
+    QWidget* surfaceTools_{};
+    QWidget* cameraTools_{};
     SpectrogramCanvas* canvas_;
     QPushButton* fullBandButton_;
     QPushButton* centerFrequencyButton_;

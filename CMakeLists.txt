@@ -81,6 +81,7 @@ if(IQSCOPE_BUILD_GUI)
         src/app/StftTilePipeline.cpp
         src/app/StftPrefetch.cpp
         src/app/SpectrogramPrototype.cpp
+        src/app/SpectrogramSurface.cpp
         src/app/FullSpanPrototype.cpp
         src/app/WaveformPrototype.cpp
         src/app/WaveformTiles.cpp
