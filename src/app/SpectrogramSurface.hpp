@@ -15,6 +15,12 @@
 class QHBoxLayout;
 class QVBoxLayout;
 namespace iqscope::app {
+struct SpectrogramLevels {
+    int low;
+    int high;
+    bool operator==(const SpectrogramLevels&) const = default;
+};
+
 class SpectrogramSurface final : public QOpenGLWidget, protected QOpenGLExtraFunctions {
   public:
     explicit SpectrogramSurface(QWidget* canvas);
@@ -24,7 +30,7 @@ class SpectrogramSurface final : public QOpenGLWidget, protected QOpenGLExtraFun
     void accumulate(int x, int y, float power);
     void publish();
     void describe(double first, double last, std::function<QString(double)> frequency,
-                  const QList<QRgb>& colors, int low, int high, double floor, bool sparse,
+                  const QList<QRgb>& colors, SpectrogramLevels levels, double floor, bool sparse,
                   std::optional<std::pair<double, double>> selection);
     QPointF dataPoint(QPointF pixel) const;
     bool wheel(QWheelEvent* event);
@@ -55,7 +61,11 @@ class SpectrogramSurface final : public QOpenGLWidget, protected QOpenGLExtraFun
     QVector3D target_{.5F, .5F, .5F};
     bool perspective_{};
     bool pointOrbit_{};
-    void orbit(float yawDelta, float tiltDelta);
+    struct OrbitDelta {
+        float yaw;
+        float tilt;
+    };
+    void orbit(OrbitDelta delta);
     std::optional<QVector3D> orbitPoint_;
     float zoom_{1};
     bool panning_{};

@@ -95,7 +95,7 @@ void SpectrogramSurface::tools(QHBoxLayout* layout, QVBoxLayout* cameras) {
         linear_ = index == 1;
         update();
     });
-    auto button = [&](QString title, auto action) {
+    auto button = [&](const QString& title, auto action) {
         auto* b = new QPushButton(title);
         b->setFocusPolicy(Qt::NoFocus);
         layout->addWidget(b);
@@ -149,12 +149,12 @@ void SpectrogramSurface::resetCamera() {
 void SpectrogramSurface::beginGrid(int columns, int rows) {
     cols_ = std::clamp(columns, 2, 1024);
     rows_ = std::clamp(rows, 2, 512);
-    power_.assign(static_cast<size_t>(cols_ * rows_), -1.F);
+    power_.assign(static_cast<size_t>(cols_) * static_cast<size_t>(rows_), -1.F);
 }
 void SpectrogramSurface::accumulate(int x, int y, float power) {
     if (x < 0 || x >= cols_ || y < 0 || y >= rows_ || !std::isfinite(power))
         return;
-    auto& cell = power_[static_cast<size_t>(y * cols_ + x)];
+    auto& cell = power_[static_cast<size_t>(y) * static_cast<size_t>(cols_) + static_cast<size_t>(x)];
     cell = std::max(cell, power);
 }
 void SpectrogramSurface::publish() {
@@ -163,7 +163,7 @@ void SpectrogramSurface::publish() {
     update();
 }
 void SpectrogramSurface::describe(double first, double last, std::function<QString(double)> frequency,
-                                  const QList<QRgb>& colors, int low, int high, double floor, bool sparse,
+                                  const QList<QRgb>& colors, SpectrogramLevels levels, double floor, bool sparse,
                                   std::optional<std::pair<double, double>> selection) {
     if (first_ != first || last_ != last) {
         orbitPoint_.reset();
@@ -176,11 +176,11 @@ void SpectrogramSurface::describe(double first, double last, std::function<QStri
         colors_ = colors;
         paletteDirty_ = true;
     }
-    low_ = low;
-    high_ = high;
+    low_ = levels.low;
+    high_ = levels.high;
     floor_ = floor;
     sparse_ = sparse;
-    selection_ = selection;
+    selection_ = std::move(selection);
     update();
 }
 void SpectrogramSurface::initializeGL() {
@@ -287,12 +287,12 @@ void SpectrogramSurface::moveCamera(QPointF pixels) {
     update();
 }
 
-void SpectrogramSurface::orbit(float yawDelta, float tiltDelta) {
+void SpectrogramSurface::orbit(OrbitDelta delta) {
     // Preserve the pivot's screen position and depth for both input devices.
     const auto anchor = orbitPoint_.value_or(target_);
     const auto previous = projection().map(anchor);
-    yaw_ = std::remainder(yaw_ + yawDelta, 360.F);
-    tilt_ = std::clamp(tilt_ + tiltDelta, 7.F, 90.F);
+    yaw_ = std::remainder(yaw_ + delta.yaw, 360.F);
+    tilt_ = std::clamp(tilt_ + delta.tilt, 7.F, 90.F);
     if (orbitPoint_)
         target_ += anchor - projection().inverted().map(previous);
     hit_.reset();
@@ -351,7 +351,8 @@ bool SpectrogramSurface::mouse(QMouseEvent* e) {
             if (panning_)
                 moveCamera(movement);
             else {
-                orbit(static_cast<float>(movement.x()) * .35F, static_cast<float>(movement.y()) * .35F);
+                orbit({.yaw = static_cast<float>(movement.x()) * .35F,
+                       .tilt = static_cast<float>(movement.y()) * .35F});
             }
             drag_ = cursor_;
         }
@@ -413,7 +414,7 @@ void SpectrogramSurface::advanceCamera() {
     const QPointF direction(axis(Qt::Key_A, Qt::Key_D), axis(Qt::Key_W, Qt::Key_S));
     const auto turn = axis(Qt::Key_E, Qt::Key_Q);
     if (turn)
-        orbit(static_cast<float>(seconds * 85 * turn), 0);
+        orbit({.yaw = static_cast<float>(seconds * 85 * turn), .tilt = 0.F});
     moveCamera(direction *
                (seconds * height() * .65 / std::max(1., std::hypot(direction.x(), direction.y()))));
 }
@@ -433,7 +434,7 @@ void SpectrogramSurface::pick() {
     pickedPosition_ = pt;
     const int x = std::clamp(qRound(pt.x() * static_cast<float>(cols_ - 1)), 0, cols_ - 1);
     const int y = std::clamp(qRound(pt.y() * static_cast<float>(rows_ - 1)), 0, rows_ - 1);
-    const auto p = power_[static_cast<size_t>(y * cols_ + x)];
+    const auto p = power_[static_cast<size_t>(y) * static_cast<size_t>(cols_) + static_cast<size_t>(x)];
     if (p < 0)
         return;
     hit_ = QPointF(pt.x(), pt.y());

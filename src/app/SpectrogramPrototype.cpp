@@ -55,12 +55,7 @@ constexpr int rowsPerTile = 64;
 constexpr int imageFloorDb = -150;
 constexpr int minimumContrastDb = 15;
 
-struct DisplayLevels {
-    int low;
-    int high;
-    bool operator==(const DisplayLevels&) const = default;
-};
-
+using DisplayLevels = SpectrogramLevels;
 constexpr DisplayLevels defaultLevels{-90, 0};
 
 bool sameGrid(fft::StftDimensions a, fft::StftDimensions b) {
@@ -1969,8 +1964,8 @@ class SpectrogramCanvas final : public QWidget {
         const auto lastBin = std::min(n, static_cast<std::uint64_t>(std::max(endBin, 0)));
         surface_->describe(
             timeAt(visibleSamples_, 0), timeAt(visibleSamples_, 1),
-            [this](double y) { return frequencyLabel(frequencyAt(1 - y)); }, colors_, activeLevels_.low,
-            activeLevels_.high, imageFloorDb,
+            [this](double y) { return frequencyLabel(frequencyAt(1 - y)); }, colors_, activeLevels_,
+            imageFloorDb,
             displayingSparseOverview() || std::ranges::any_of(tiles_, &Tile::showsSparse), edges);
         if (!surfaceDirty_)
             return;
@@ -1993,8 +1988,8 @@ class SpectrogramCanvas final : public QWidget {
                 const auto end = std::min(start + stride, range.end);
                 if (start >= frames.end || end <= frames.first)
                     continue;
-                const auto offset = static_cast<double>(start / span - frames.first / span);
-                const int x = static_cast<int>(offset * nx / static_cast<double>(aggregates));
+                const auto offset = start / span - frames.first / span;
+                const int x = static_cast<int>(offset * static_cast<std::uint64_t>(nx) / aggregates);
                 for (size_t bin = firstBin; bin < lastBin; ++bin) {
                     const int y = (static_cast<int>(bin) - first) * ny / binCount;
                     float power{};
@@ -2063,7 +2058,7 @@ class SpectrogramCanvas final : public QWidget {
   private:
     // A retained raster may outlive its numeric cache entry. Its index encodes
     // dB before contrast and palette mapping. Never resubmit STFT from paint.
-    inline static const auto rasterPower_ = [] {
+    inline static const auto rasterPower_ = []() noexcept {
         std::array<float, 256> table{};
         for (size_t i = 1; i < table.size(); ++i) {
             table[i] =
