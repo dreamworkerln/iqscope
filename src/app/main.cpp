@@ -886,7 +886,12 @@ bool checkSpectrogramHopZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
     }
     hop->setValue(originalHop);
     fit->click();
-    return waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
+    const auto recording = spectrogram.visibleFrames();
+    const auto* scroll = spectrogram.findChild<QScrollBar*>(QStringLiteral("spectrogramTimeScroll"));
+    // The demo recording uses more frames on the startup grid than the initial view.
+    return scroll && scroll->maximum() == 0 && recording.first == 0 &&
+           recording.count() > iqscope::app::demoSpectrogramFrames &&
+           waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
 }
 
 bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram) {
@@ -1108,7 +1113,7 @@ int main(int argc, char* argv[]) {
         }
         if (!checkSpectrogramHopZoom(*window.spectrogram)) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
-                       "Changing Hop unexpectedly changed the Spectrogram time interval");
+                       "Spectrogram failed to preserve the Hop interval or fit the recording");
             return EXIT_FAILURE;
         }
         if (!checkSpectrogramNavigation(*window.spectrogram)) {
