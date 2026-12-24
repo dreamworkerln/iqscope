@@ -1,4 +1,7 @@
 #include "SpectrogramSurface.hpp"
+#include "ViewerWheelTrace.hpp"
+#include "ViewerX11Wheel.hpp"
+#include <QScopeGuard>
 #include "ViewerHotkeys.hpp"
 #include <QAbstractButton>
 #include <QApplication>
@@ -17,13 +20,105 @@
 #include <cmath>
 
 namespace iqscope::app {
+class SpectrogramSurface::WheelFilter final : public QAbstractNativeEventFilter {
+  public:
+    WheelFilter(SpectrogramSurface& surface, int opcode) : surface_(surface), opcode_(opcode) {
+        qApp->installNativeEventFilter(this);
+    }
+    ~WheelFilter() override { qApp->removeNativeEventFilter(this); }
+
+    bool nativeEventFilter(const QByteArray& type, void* message, qintptr*) override {
+#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+        if (type != "xcb_generic_event_t" || !message)
+            return false;
+        if ((static_cast<const xcb_generic_event_t*>(message)->response_type & 0x7f) != XCB_GE_GENERIC)
+            return false;
+        const auto step = x11wheel::decode(*static_cast<const xcb_ge_generic_event_t*>(message), opcode_);
+        if (!step)
+            return false;
+        const auto reject = [&](const char* reason) {
+            if (wheeltrace::enabled)
+                traceRejection(*step, reason);
+            return false;
+        };
+        if (step->device == step->source || !step->source)
+            return reject("source");
+        if (step->modifiers)
+            return reject("modifier");
+        if (!surface_.isVisible())
+            return reject("hidden");
+        if (QApplication::activeModalWidget() || QApplication::activePopupWidget())
+            return reject("modal_or_popup");
+        const auto* host = QWidget::find(step->window);
+        if (!host)
+            return reject("unknown_window");
+        if (host->window() != surface_.window())
+            return reject("other_window");
+        const auto position = step->position / host->devicePixelRatioF();
+        const auto* hit = host->childAt(position.toPoint());
+        if (host != surface_.parentWidget() && hit != surface_.parentWidget())
+            return reject("child");
+        const auto local = surface_.mapFrom(host, position);
+        if (!surface_.rect().contains(local.toPoint()))
+            return reject("outside");
+        if (wheeltrace::enabled) {
+            ++wheeltrace::inputId;
+            wheeltrace::log("WTRACE step t_us=%lld id=%llu x_ms=%u device=%d source=%d dir=%d x=%.1f y=%.1f",
+                            wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId), step->timestamp,
+                            step->device, step->source, step->direction, local.x(), local.y());
+        }
+        surface_.zoomAt(local, step->direction);
+#else
+        Q_UNUSED(type);
+        Q_UNUSED(message);
+#endif
+        // Qt still needs the motion stream to track smooth-scroll axes.
+        return false;
+    }
+
+  private:
+#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+    static void traceRejection(const x11wheel::Step& step, const char* why) {
+        const auto* host = QWidget::find(step.window);
+        const auto position = step.position / (host ? host->devicePixelRatioF() : 1.);
+        const auto* hit = host ? host->childAt(position.toPoint()) : nullptr;
+        const auto widget = [](const QWidget* w) { return w ? w->metaObject()->className() : "-"; };
+        wheeltrace::log("WTRACE reject t_us=%lld x_ms=%u device=%u source=%u dir=%d reason=%s "
+                        "window=%u host=%s hit=%s object=%s popup=%s modal=%s x=%.1f y=%.1f mods=%x",
+                        wheeltrace::nowUs(), step.timestamp, step.device, step.source, step.direction,
+                        why, step.window, widget(host), widget(hit), hit ? qPrintable(hit->objectName()) : "-",
+                        widget(QApplication::activePopupWidget()), widget(QApplication::activeModalWidget()),
+                        position.x(), position.y(), step.modifiers);
+    }
+#endif
+    SpectrogramSurface& surface_;
+    int opcode_;
+};
+
 SpectrogramSurface::SpectrogramSurface(QWidget* canvas) : QOpenGLWidget(canvas) {
     setObjectName(QStringLiteral("spectrogramSurface"));
+#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+    if (qEnvironmentVariableIntValue("IQSCOPE_X11_WHEEL") == 1) {
+        const int opcode = x11wheel::opcode(*qApp);
+        if (opcode)
+            wheelFilter_ = std::make_unique<WheelFilter>(*this, opcode);
+        wheeltrace::log("WTRACE x11_mode t_us=%lld active=%d", wheeltrace::nowUs(), bool(wheelFilter_));
+    }
+#endif
     QSurfaceFormat fmt;
     fmt.setVersion(3, 3);
     fmt.setDepthBufferSize(24);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     setFormat(fmt);
+    if (wheeltrace::enabled) {
+        connect(this, &QOpenGLWidget::frameSwapped, this, [this] {
+            const auto now = wheeltrace::nowUs();
+            if (paintSerial_)
+                wheeltrace::log("WTRACE swap t_us=%lld frame=%llu grid=%llu id=%llu paint_to_swap_us=%lld",
+                      now, static_cast<qulonglong>(paintSerial_), static_cast<qulonglong>(paintedGrid_),
+                      static_cast<qulonglong>(paintedInput_), now - paintStartUs_);
+        });
+    }
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setFocusPolicy(Qt::NoFocus);
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget* previous, QWidget* current) {
@@ -147,6 +242,12 @@ void SpectrogramSurface::resetCamera() {
     update();
 }
 void SpectrogramSurface::beginGrid(int columns, int rows) {
+    if (wheeltrace::enabled) {
+        gridStartUs_ = wheeltrace::nowUs();
+        ++gridSerial_;
+        wheeltrace::log("WTRACE grid_begin t_us=%lld grid=%llu id=%llu cols=%d rows=%d", gridStartUs_,
+              static_cast<qulonglong>(gridSerial_), static_cast<qulonglong>(wheeltrace::inputId), columns, rows);
+    }
     cols_ = std::clamp(columns, 2, 1024);
     rows_ = std::clamp(rows, 2, 512);
     power_.assign(static_cast<size_t>(cols_) * static_cast<size_t>(rows_), -1.F);
@@ -159,6 +260,11 @@ void SpectrogramSurface::accumulate(int x, int y, float power) {
 }
 void SpectrogramSurface::publish() {
     peak_ = std::max(0.F, *std::max_element(power_.begin(), power_.end()));
+    if (wheeltrace::enabled) {
+        const auto now = wheeltrace::nowUs();
+        wheeltrace::log("WTRACE grid_end t_us=%lld grid=%llu id=%llu build_us=%lld", now,
+              static_cast<qulonglong>(gridSerial_), static_cast<qulonglong>(wheeltrace::inputId), now - gridStartUs_);
+    }
     dirty_ = true;
     update();
 }
@@ -305,14 +411,24 @@ bool SpectrogramSurface::wheel(QWheelEvent* event) {
         return true;
     if (event->modifiers() != Qt::NoModifier)
         return false;
-    const auto steps = event->angleDelta().y() / 120.;
+    // The native path already applies each detent, even when Qt delivers
+    // one summed delta before the corresponding XI button notifications.
+    if (!wheelFilter_)
+        zoomAt(event->position(), event->angleDelta().y() / 120.);
+    return true;
+}
+
+void SpectrogramSurface::zoomAt(QPointF position, double steps) {
     const float next = std::clamp(zoom_ * static_cast<float>(std::pow(1.2, steps)), .5F, 12.F);
     const auto center = QPointF(width() * .5, height() * .5);
-    const auto anchor = event->position() - center;
+    const auto anchor = position - center;
     const auto ratio = next / zoom_;
+    if (wheeltrace::enabled)
+        wheeltrace::log("WTRACE camera t_us=%lld id=%llu old=%.6f new=%.6f limit=%d",
+              wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId),
+              static_cast<double>(zoom_), static_cast<double>(next), next == .5F || next == 12.F);
     zoom_ = next;
     moveCamera(anchor * (1 - ratio));
-    return true;
 }
 
 bool SpectrogramSurface::mouse(QMouseEvent* event) {
@@ -446,6 +562,22 @@ void SpectrogramSurface::pick() {
                 .arg((last_ - first_) / cols_, 0, 'g', 4);
 }
 void SpectrogramSurface::paintGL() {
+    if (wheeltrace::enabled) {
+        paintStartUs_ = wheeltrace::nowUs();
+        ++paintSerial_;
+        paintedInput_ = wheeltrace::inputId;
+        paintedGrid_ = gridSerial_;
+        wheeltrace::log("WTRACE paint_begin t_us=%lld frame=%llu grid=%llu id=%llu upload=%d zoom=%.6f",
+              paintStartUs_, static_cast<qulonglong>(paintSerial_), static_cast<qulonglong>(paintedGrid_),
+              static_cast<qulonglong>(paintedInput_), dirty_, static_cast<double>(zoom_));
+    }
+    const auto finishTrace = qScopeGuard([this] {
+        if (wheeltrace::enabled) {
+            const auto now = wheeltrace::nowUs();
+            wheeltrace::log("WTRACE paint_end t_us=%lld frame=%llu paint_us=%lld", now,
+                  static_cast<qulonglong>(paintSerial_), now - paintStartUs_);
+        }
+    });
     glClearColor(.07F, .095F, .135F, 1.F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!shader_ || !cols_ || colors_.size() != 256) {
@@ -485,12 +617,20 @@ void SpectrogramSurface::paintGL() {
     shader_->setUniformValue(
         "scaleZ", QVector3D(static_cast<float>(std::min(low_, static_cast<int>(10 * std::log10(top_)) - 1)),
                             top_, linear_ ? 1.F : 0.F));
+    const auto drawStart = wheeltrace::enabled ? wheeltrace::nowUs() : 0;
     glDrawArrays(GL_TRIANGLES, 0, 6 * (cols_ - 1) * (rows_ - 1));
+    const auto drawEnd = wheeltrace::enabled ? wheeltrace::nowUs() : 0;
     glBindVertexArray(0);
     shader_->release();
     glActiveTexture(GL_TEXTURE0);
     glDisable(GL_DEPTH_TEST);
+    const auto pickStart = wheeltrace::enabled ? wheeltrace::nowUs() : 0;
     pick();
+    if (wheeltrace::enabled) {
+        const auto now = wheeltrace::nowUs();
+        wheeltrace::log("WTRACE gl t_us=%lld frame=%llu draw_call_us=%lld pick_us=%lld cols=%d rows=%d",
+              now, static_cast<qulonglong>(paintSerial_), drawEnd - drawStart, now - pickStart, cols_, rows_);
+    }
     p.endNativePainting();
     labels(p);
 }

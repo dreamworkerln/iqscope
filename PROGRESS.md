@@ -7,6 +7,10 @@
 ## Active Work
 
 Локальный эксперимент [3D Spectrogram](todos/TODO_007_VIEWER_WORKSPACE/TODO.md) на основе полного обзора времени.
+В `dev_exp_merge` собран Release с пошаговым зумом 3D на X11 по флагу.
+Проверены обе записи колеса на виртуальном дисплее после устранения
+конфликта с подсказкой 2D. Следующий шаг — проверка на рабочем столе
+владельца. [Сеансы и проверка](HANDOFF.md).
 
 [TODO_001](todos/TODO_001_RESOURCE_BUDGET_CI/TODO.md) принят владельцем
 2026-12-16 и закрыт (CLOSED / PASS). [Финальная приёмка](todos/TODO_001_RESOURCE_BUDGET_CI/evidence/ACCEPTANCE.md):

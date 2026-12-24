@@ -1,4 +1,5 @@
 #include "ViewerHotkeys.hpp"
+#include "ViewerWheelRecorder.hpp"
 #include "iqscope/Version.hpp"
 #include "iqscope/io/GqrxFilename.hpp"
 #include "iqscope/io/PacedIqSource.hpp"
@@ -46,6 +47,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMouseEvent>
+#include <QToolTip>
 #include <QMovie>
 #include <QPushButton>
 #include <QScrollBar>
@@ -730,6 +732,17 @@ void sendPlotDrag(QWidget& plot, QLine drag, Qt::MouseButton button = Qt::LeftBu
     QCoreApplication::sendEvent(&plot, &release);
 }
 
+bool checkSurfaceHover(QWidget& plot) {
+    const auto point = plot.rect().center();
+    QMouseEvent move(QEvent::MouseMove, point, plot.mapToGlobal(point), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&plot, &move);
+    if (QToolTip::isVisible()) {
+        qWarning("3D hover opened a floating 2D tooltip over the wheel target");
+        return false;
+    }
+    return true;
+}
+
 bool checkLinkedTimeSelection(MainWindow& window, QTabWidget& tabs) {
     auto* overviewPlot = window.timeOverview->findChild<QWidget*>(QStringLiteral("timeOverviewPlot"));
     auto* spectrogramPlot = window.spectrogram->findChild<QWidget*>(QStringLiteral("spectrogramPlot"));
@@ -794,6 +807,8 @@ bool checkLinkedTimeSelection(MainWindow& window, QTabWidget& tabs) {
     const auto originalViewport = window.spectrogram->visibleSamples();
     const auto nativeWindow = window.winId();
     tabs.setCurrentWidget(surfacePage);
+    if (!checkSurfaceHover(*spectrogramPlot))
+        return false;
     const auto limited = window.spectrogram->visibleSamples();
     if (window.winId() != nativeWindow || !limited.count() || limited.first.value < nested.first.value ||
         limited.end.value > nested.end.value ||
@@ -1090,6 +1105,9 @@ int main(int argc, char* argv[]) {
     iqscope::app::applyLogLevels(settings, logger);
     const iqscope::app::QtLogBridge bridge(logger);
     QApplication app(argc, argv);
+    std::optional<iqscope::app::wheeltrace::Recorder> wheelRecorder;
+    if (iqscope::app::wheeltrace::enabled)
+        wheelRecorder.emplace(app);
     app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName(QStringLiteral("IQScope"));
     app.setApplicationName(QStringLiteral("IQScope"));

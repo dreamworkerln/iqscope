@@ -98,6 +98,14 @@ if(IQSCOPE_BUILD_GUI)
         FILES src/app/resources/femme-soule-drunken-goddess-reflux-transparent.gif
     )
     target_link_libraries(iqscope PRIVATE iqscope_core Qt6::Widgets Qt6::OpenGLWidgets OpenGL::GL)
+    # Native wheel tracing is optional on platforms without XCB development files.
+    find_path(IQSCOPE_XCB_INCLUDE xcb/xcb.h)
+    find_library(IQSCOPE_XCB_LIBRARY xcb)
+    if(IQSCOPE_XCB_INCLUDE AND IQSCOPE_XCB_LIBRARY)
+        target_include_directories(iqscope PRIVATE ${IQSCOPE_XCB_INCLUDE})
+        target_link_libraries(iqscope PRIVATE ${IQSCOPE_XCB_LIBRARY})
+        target_compile_definitions(iqscope PRIVATE IQSCOPE_TRACE_XCB=1)
+    endif()
     iqscope_target_options(iqscope)
 endif()
 

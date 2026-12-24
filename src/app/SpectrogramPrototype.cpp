@@ -1,5 +1,6 @@
 #include "SpectrogramPrototype.hpp"
 #include "SpectrogramSurface.hpp"
+#include "ViewerWheelTrace.hpp"
 #include <QKeyEvent>
 #include <QGuiApplication>
 #include "PlotCursorHint.hpp"
@@ -697,7 +698,9 @@ class SpectrogramCanvas final : public QWidget {
         QWidget::focusOutEvent(event);
     }
     void wheelEvent(QWheelEvent* event) override {
-        if (surface_ && surface_->isVisible() && surface_->wheel(event)) {
+        const bool in3d = surface_ && surface_->isVisible();
+        wheeltrace::input(*event, in3d, in3d && surface_->usesNativeWheel());
+        if (in3d && surface_->wheel(event)) {
             event->accept();
             return;
         }
@@ -728,6 +731,10 @@ class SpectrogramCanvas final : public QWidget {
             QWidget::wheelEvent(event);
             return;
         }
+        if (wheeltrace::enabled)
+            wheeltrace::log("WTRACE viewport t_us=%lld id=%llu first=%lld count=%lld span_y=%.6f",
+                  wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId),
+                  static_cast<qlonglong>(start_), static_cast<qlonglong>(count_), frequencySpan_);
         event->accept();
     }
 
@@ -950,6 +957,10 @@ class SpectrogramCanvas final : public QWidget {
         }
         painter.restore();
         drawAxes(painter, area, viewport);
+        if (wheeltrace::enabled && wheeltrace::inputId)
+            wheeltrace::log("WTRACE paint2d t_us=%lld id=%llu previous=%d missing=%d samples=%llu",
+                  wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId), previous != nullptr,
+                  missing, static_cast<qulonglong>(viewport.count()));
     }
 
   private:
@@ -1195,6 +1206,10 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     QString cursorText(QPointF point) const {
+        // The surface labels the depth-picked point itself. A floating 2D hint
+        // can become the X11 wheel target when the pointer crosses its window.
+        if (surfaceMode_)
+            return {};
         const auto area = plot();
         if (displayedSamples_.count() == 0 || sampleRate_ <= 0.0 || !QRectF(area).contains(point)) {
             return {};
@@ -2029,6 +2044,7 @@ class SpectrogramCanvas final : public QWidget {
             return;
         timeDrag_.reset();
         panDrag_.reset();
+        cursorHint_.reset();
         surfaceMode_ = enabled;
         std::swap(timeSelection_, inactiveSelection_);
         const auto& parent = enabled ? inactiveSelection_ : timeSelection_;
