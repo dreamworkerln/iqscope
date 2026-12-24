@@ -4,7 +4,7 @@
 #include <QPointF>
 #include <optional>
 
-#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+#if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -14,6 +14,8 @@ namespace iqscope::app::x11wheel {
 inline int opcode(QApplication& app) {
     if (auto* x11 = app.nativeInterface<QNativeInterface::QX11Application>()) {
         auto* connection = x11->connection();
+        if (!connection)
+            return 0;
         constexpr char extension[] = "XInputExtension";
         const auto request = xcb_query_extension(connection, sizeof(extension) - 1, extension);
         const std::unique_ptr<xcb_query_extension_reply_t, decltype(&std::free)> reply(

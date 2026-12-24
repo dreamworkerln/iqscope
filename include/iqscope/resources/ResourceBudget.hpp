@@ -131,6 +131,7 @@ class ResourceBudget {
     // Blocking snapshot for non-GUI callers. GUI can skip a contended sample.
     [[nodiscard]] BudgetSnapshot snapshot() const;
     [[nodiscard]] std::optional<BudgetSnapshot> trySnapshot() const;
+    // Only profile builds collect mutex timings. Other builds ignore this request.
     void setProfilingEnabled(bool enabled);
     void resetStatistics();
 

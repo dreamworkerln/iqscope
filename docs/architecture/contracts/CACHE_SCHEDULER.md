@@ -116,7 +116,8 @@ rollback и resize. `availabilityRevision` меняется при release/shrin
 это не механизм уведомления. Повторный допуск, eviction и уведомления
 реализуются в Cache/Scheduler, не внутри бюджета. `trySnapshot` не ждёт mutex
 (при contention пропускает выборку), `snapshot` — для вызывающих вне GUI.
-Profiling mutex wait: только при включённом режиме, последние 256 наблюдений,
+Profiling mutex wait: только в [сборке profile](../../BUILD.md#режимы-сборки-viewer)
+при включённом режиме, последние 256 наблюдений,
 nearest-rank Median/P95/Max, сортировка копии вне mutex, N/A без наблюдений.
 Сброс статистики сохраняет charge, лимит, active reservations и availability
 revision; peak начинается с текущего used. Тот же класс можно использовать

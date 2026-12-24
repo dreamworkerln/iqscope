@@ -1,5 +1,7 @@
 #include "ViewerHotkeys.hpp"
+#ifdef IQSCOPE_PROFILING
 #include "ViewerWheelRecorder.hpp"
+#endif
 #include "iqscope/Version.hpp"
 #include "iqscope/io/GqrxFilename.hpp"
 #include "iqscope/io/PacedIqSource.hpp"
@@ -1105,9 +1107,11 @@ int main(int argc, char* argv[]) {
     iqscope::app::applyLogLevels(settings, logger);
     const iqscope::app::QtLogBridge bridge(logger);
     QApplication app(argc, argv);
+#ifdef IQSCOPE_PROFILING
     std::optional<iqscope::app::wheeltrace::Recorder> wheelRecorder;
     if (iqscope::app::wheeltrace::enabled)
         wheelRecorder.emplace(app);
+#endif
     app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName(QStringLiteral("IQScope"));
     app.setApplicationName(QStringLiteral("IQScope"));

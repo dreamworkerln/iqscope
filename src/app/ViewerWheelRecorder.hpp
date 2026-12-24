@@ -11,7 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
-#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+#if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
 #include <xcb/xcb.h>
 #endif
 
@@ -30,7 +30,7 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
             return;
         }
         output = &file_;
-#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+#if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
         opcode_ = x11wheel::opcode(app);
 #endif
         log("WTRACE start t_us=%lld unix_ms=%lld platform=%s xi_opcode=%d", nowUs(),
@@ -65,7 +65,7 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
     }
 
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr*) override {
-#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+#if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
         if (type != "xcb_generic_event_t" || !message)
             return false;
         const int kind = static_cast<xcb_generic_event_t*>(message)->response_type & 0x7f;
@@ -87,7 +87,7 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
     }
 
   private:
-#if defined(IQSCOPE_TRACE_XCB) && QT_CONFIG(xcb)
+#if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
     void deviceEvent(const xcb_ge_generic_event_t& event) {
         // XI2 DeviceEvent: the first 32 wire bytes precede XCB's full_sequence.
         // Do not inspect keyboard events or record pointer coordinates.

@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(IQSCOPE_BUILD_GUI "Build the Qt viewer" ON)
+option(IQSCOPE_ENABLE_PROFILING "Compile optional probes in RelWithDebInfo" OFF)
 option(IQSCOPE_FETCH_DEPS "Fetch pinned missing project dependencies" ON)
 set(IQSCOPE_SANITIZER "none" CACHE STRING "none, address-undefined, or thread")
 set_property(CACHE IQSCOPE_SANITIZER PROPERTY STRINGS none address-undefined thread)
@@ -58,6 +59,9 @@ add_library(iqscope_core STATIC
     src/core/logging/Logger.cpp
 )
 target_include_directories(iqscope_core PUBLIC include)
+if(IQSCOPE_ENABLE_PROFILING)
+    target_compile_definitions(iqscope_core PUBLIC "$<$<CONFIG:RelWithDebInfo>:IQSCOPE_PROFILING=1>")
+endif()
 target_link_libraries(iqscope_core PRIVATE PkgConfig::FFTW3F spdlog::spdlog Threads::Threads)
 iqscope_target_options(iqscope_core)
 
@@ -98,13 +102,13 @@ if(IQSCOPE_BUILD_GUI)
         FILES src/app/resources/femme-soule-drunken-goddess-reflux-transparent.gif
     )
     target_link_libraries(iqscope PRIVATE iqscope_core Qt6::Widgets Qt6::OpenGLWidgets OpenGL::GL)
-    # Native wheel tracing is optional on platforms without XCB development files.
+    # Native wheel input is optional on platforms without XCB development files.
     find_path(IQSCOPE_XCB_INCLUDE xcb/xcb.h)
     find_library(IQSCOPE_XCB_LIBRARY xcb)
     if(IQSCOPE_XCB_INCLUDE AND IQSCOPE_XCB_LIBRARY)
         target_include_directories(iqscope PRIVATE ${IQSCOPE_XCB_INCLUDE})
         target_link_libraries(iqscope PRIVATE ${IQSCOPE_XCB_LIBRARY})
-        target_compile_definitions(iqscope PRIVATE IQSCOPE_TRACE_XCB=1)
+        target_compile_definitions(iqscope PRIVATE IQSCOPE_HAVE_XCB=1)
     endif()
     iqscope_target_options(iqscope)
 endif()

@@ -40,10 +40,11 @@ ctest --test-dir build/release --parallel "$(bash ci/parallel_jobs.sh)" --output
 Требуются зависимости [Release](docs/BUILD.md), Qt xcb, заголовки и
 библиотека XCB, XInput2 и OpenGL 3.3 для поверхности. Проверить в логе
 `platform=xcb`, ненулевой `xi_opcode` и `x11_mode ... active=1`.
-На исходном хосте Release уже собран. Запускать так:
+Для записи трассы собрать [profile](docs/BUILD.md#режимы-сборки-viewer).
+Release поддерживает пошаговый зум, журнал колеса в него не входит.
 
 ```bash
-QT_QPA_PLATFORM=xcb IQSCOPE_X11_WHEEL=1 IQSCOPE_WHEEL_TRACE=1 ~/coding/c++/iqscope/build/release/iqscope
+QT_QPA_PLATFORM=xcb IQSCOPE_X11_WHEEL=1 IQSCOPE_WHEEL_TRACE=1 ~/coding/c++/iqscope/build/profile/iqscope
 ```
 
 Для сравнения оставить только `QT_QPA_PLATFORM=xcb IQSCOPE_WHEEL_TRACE=1`.

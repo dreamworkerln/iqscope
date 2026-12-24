@@ -36,6 +36,13 @@
       }
     },
     {
+      "name": "profile",
+      "inherits": "relwithdebinfo",
+      "cacheVariables": {
+        "IQSCOPE_ENABLE_PROFILING": true
+      }
+    },
+    {
       "name": "asan-ubsan",
       "inherits": "base",
       "cacheVariables": {
@@ -81,6 +88,10 @@
     {
       "name": "relwithdebinfo",
       "configurePreset": "relwithdebinfo"
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile"
     },
     {
       "name": "asan-ubsan",
@@ -129,6 +140,11 @@
       "execution": {
         "noTestsAction": "error"
       }
+    },
+    {
+      "name": "profile",
+      "inherits": "relwithdebinfo",
+      "configurePreset": "profile"
     },
     {
       "name": "asan-ubsan",

@@ -38,12 +38,37 @@ ctest --preset debug
 ./build/debug/iqscope
 ```
 
-Предусмотрены presets `debug`, `release`, `relwithdebinfo`, `gcc`, `clang`,
+Предусмотрены presets `debug`, `release`, `profile`, `relwithdebinfo`, `gcc`, `clang`,
 `asan-ubsan`, `tsan`. Санитайзеры выполняются раздельно, пока только для
 Qt-free ядра и его тестов. Для сборки только ядра можно передать
 `-DIQSCOPE_BUILD_GUI=OFF`; для запрета сетевой загрузки зависимостей —
 `-DIQSCOPE_FETCH_DEPS=OFF`. У каждого preset собственный каталог `build/` и
 `compile_commands.json`. Не переключайте компилятор в существующем build-dir.
+
+### Режимы сборки Viewer
+
+| Preset | Назначение | Встроенные профилировочные замеры |
+| --- | --- | --- |
+| `release` | Оптимизированная сборка для работы | Выключены при компиляции |
+| `debug` | Отладка с символами и проверками | Выключены при компиляции |
+| `relwithdebinfo` | Оптимизация с символами | Выключены при компиляции |
+| `profile` | RelWithDebInfo с `IQSCOPE_ENABLE_PROFILING=ON` | Компилируются с `IQSCOPE_PROFILING=1` |
+
+```bash
+cmake --preset profile
+cmake --build --preset profile --parallel "$(bash ci/parallel_jobs.sh)"
+IQSCOPE_WHEEL_TRACE=1 ./build/profile/iqscope
+```
+
+В `profile` таймер растеризации спектрограммы работает сразу. Переменная
+`IQSCOPE_WHEEL_TRACE=1` дополнительно включает запись ввода и отрисовки
+в `wheel-iqscope-*.log`. Замеры ожидания мьютекса бюджета требуют вызова
+`setProfilingEnabled(true)` для конкретного бюджета. В остальных сборках
+запрос игнорируется, `mutexWait` пуст. CMake ограничивает профилирование
+конфигурацией RelWithDebInfo даже при повторном использовании каталога.
+Отдельный флаг `IQSCOPE_X11_WHEEL=1` управляет обработкой ввода во всех
+сборках с поддержкой XCB. Панель Performance Monitor, штатная статистика
+и запуск бенчмарков доступны во всех режимах.
 
 Текущий каркас: минимальное Qt-окно, `iqscope_core`, проверка версии ядра,
 линковки FFTW3f/spdlog и offscreen-запуск GUI. Это не готовый Viewer; тест

@@ -293,6 +293,7 @@ TEST(ResourceBudgetTest, ProfilingIsOptionalAndBounded) {
         ADD_FAILURE() << "Expected a budget snapshot without contention";
         return;
     }
+#ifdef IQSCOPE_PROFILING
     const auto& wait = stats->mutexWait;
     if (!wait) {
         ADD_FAILURE() << "Expected mutex wait observations";
@@ -301,6 +302,10 @@ TEST(ResourceBudgetTest, ProfilingIsOptionalAndBounded) {
     EXPECT_EQ(wait->sampleCount, 256U);
     EXPECT_LE(wait->median, wait->p95);
     EXPECT_LE(wait->p95, wait->max);
+#else
+    EXPECT_FALSE(stats->mutexWait.has_value());
+    EXPECT_FALSE(budget.snapshot().mutexWait.has_value());
+#endif
     budget.resetStatistics();
     EXPECT_FALSE(budget.snapshot().mutexWait.has_value());
     budget.setProfilingEnabled(false);

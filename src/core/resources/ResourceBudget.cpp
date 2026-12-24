@@ -11,7 +11,9 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 using Duration = std::chrono::nanoseconds;
+#ifdef IQSCOPE_PROFILING
 constexpr std::size_t profileCapacity = 256;
+#endif
 
 std::size_t index(MemoryCategory category) noexcept { return static_cast<std::size_t>(category); }
 
@@ -38,6 +40,7 @@ void removeCharge(CategoryUsage& usage, ReservationRequest request) noexcept {
     }
 }
 
+#ifdef IQSCOPE_PROFILING
 struct WaitSamples {
     std::array<Duration, profileCapacity> values{};
     std::size_t count{};
@@ -60,6 +63,7 @@ struct WaitSamples {
                               values[count - 1]};
     }
 };
+#endif
 
 } // namespace
 
@@ -72,10 +76,13 @@ struct BudgetState {
     BudgetSnapshot data;
     std::optional<Clock::time_point> overBudgetSince;
     Duration completedOverBudget{};
+#ifdef IQSCOPE_PROFILING
     std::atomic<bool> profiling{false};
     WaitSamples waits;
+#endif
 
     [[nodiscard]] std::unique_lock<std::mutex> lock() {
+#ifdef IQSCOPE_PROFILING
         if (!profiling.load(std::memory_order_relaxed)) {
             return std::unique_lock{mutex};
         }
@@ -85,6 +92,9 @@ struct BudgetState {
             waits.add(std::chrono::duration_cast<Duration>(Clock::now() - start));
         }
         return guard;
+#else
+        return std::unique_lock{mutex};
+#endif
     }
 
     void updateOverBudget() noexcept {
@@ -248,9 +258,11 @@ void ResourceBudget::setLimit(std::size_t bytes) {
 BudgetSnapshot ResourceBudget::snapshot() const {
     std::unique_lock guard{state_->mutex};
     auto result = state_->copySnapshot();
+#ifdef IQSCOPE_PROFILING
     auto waits = state_->waits;
     guard.unlock();
     result.mutexWait = waits.summarize();
+#endif
     return result;
 }
 
@@ -260,17 +272,21 @@ std::optional<BudgetSnapshot> ResourceBudget::trySnapshot() const {
         return std::nullopt;
     }
     auto result = state_->copySnapshot();
+#ifdef IQSCOPE_PROFILING
     auto waits = state_->waits;
     guard.unlock();
     result.mutexWait = waits.summarize();
+#endif
     return result;
 }
 
-void ResourceBudget::setProfilingEnabled(bool enabled) {
+void ResourceBudget::setProfilingEnabled([[maybe_unused]] bool enabled) {
+#ifdef IQSCOPE_PROFILING
     const std::lock_guard guard{state_->mutex};
     if (state_->profiling.exchange(enabled, std::memory_order_relaxed) != enabled) {
         state_->waits = {};
     }
+#endif
 }
 
 void ResourceBudget::resetStatistics() {
@@ -281,7 +297,9 @@ void ResourceBudget::resetStatistics() {
     if (state_->overBudgetSince) {
         state_->overBudgetSince = Clock::now();
     }
+#ifdef IQSCOPE_PROFILING
     state_->waits = {};
+#endif
 }
 
 } // namespace iqscope::resources

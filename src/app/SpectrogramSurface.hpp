@@ -35,7 +35,9 @@ class SpectrogramSurface final : public QOpenGLWidget, protected QOpenGLExtraFun
                   const QList<QRgb>& colors, SpectrogramLevels levels, double floor, bool sparse,
                   std::optional<std::pair<double, double>> selection);
     QPointF dataPoint(QPointF pixel) const;
+#ifdef IQSCOPE_PROFILING
     [[nodiscard]] bool usesNativeWheel() const { return wheelFilter_ != nullptr; }
+#endif
     bool wheel(QWheelEvent* event);
     bool key(QKeyEvent* event);
     void stopMotion();
@@ -59,12 +61,14 @@ class SpectrogramSurface final : public QOpenGLWidget, protected QOpenGLExtraFun
     QVector3D unproject(QPointF pixel, float depth) const;
     void moveCamera(QPointF pixels);
     void advanceCamera();
+#ifdef IQSCOPE_PROFILING
     std::uint64_t gridSerial_{};
     std::uint64_t paintSerial_{};
     std::uint64_t paintedInput_{};
     std::uint64_t paintedGrid_{};
     qint64 gridStartUs_{};
     qint64 paintStartUs_{};
+#endif
     QTimer motion_;
     QElapsedTimer clock_;
     QSet<int> keys_;

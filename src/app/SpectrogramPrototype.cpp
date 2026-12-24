@@ -1,6 +1,8 @@
 #include "SpectrogramPrototype.hpp"
 #include "SpectrogramSurface.hpp"
+#ifdef IQSCOPE_PROFILING
 #include "ViewerWheelTrace.hpp"
+#endif
 #include <QKeyEvent>
 #include <QGuiApplication>
 #include "PlotCursorHint.hpp"
@@ -582,7 +584,9 @@ class SpectrogramCanvas final : public QWidget {
         result.prefetchedRasters = preparedRasters_.size();
         result.rasterPrefetchHits = rasterPrefetchHits_;
         result.visibleRasterBuilds = visibleRasterBuilds_;
+#ifdef IQSCOPE_PROFILING
         result.rasterBuildNs = rasterBuildNs_;
+#endif
         result.showingPreviousView = previousView() != nullptr;
         result.fullViewReady = !historyExpired_ && !result.showingPreviousView && presentsTargetViewport();
         if (runtime_) {
@@ -699,7 +703,9 @@ class SpectrogramCanvas final : public QWidget {
     }
     void wheelEvent(QWheelEvent* event) override {
         const bool in3d = surface_ && surface_->isVisible();
+#ifdef IQSCOPE_PROFILING
         wheeltrace::input(*event, in3d, in3d && surface_->usesNativeWheel());
+#endif
         if (in3d && surface_->wheel(event)) {
             event->accept();
             return;
@@ -731,10 +737,12 @@ class SpectrogramCanvas final : public QWidget {
             QWidget::wheelEvent(event);
             return;
         }
+#ifdef IQSCOPE_PROFILING
         if (wheeltrace::enabled)
             wheeltrace::log("WTRACE viewport t_us=%lld id=%llu first=%lld count=%lld span_y=%.6f",
                   wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId),
                   static_cast<qlonglong>(start_), static_cast<qlonglong>(count_), frequencySpan_);
+#endif
         event->accept();
     }
 
@@ -957,10 +965,12 @@ class SpectrogramCanvas final : public QWidget {
         }
         painter.restore();
         drawAxes(painter, area, viewport);
+#ifdef IQSCOPE_PROFILING
         if (wheeltrace::enabled && wheeltrace::inputId)
             wheeltrace::log("WTRACE paint2d t_us=%lld id=%llu previous=%d missing=%d samples=%llu",
                   wheeltrace::nowUs(), static_cast<qulonglong>(wheeltrace::inputId), previous != nullptr,
                   missing, static_cast<qulonglong>(viewport.count()));
+#endif
     }
 
   private:
@@ -1560,9 +1570,13 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     QImage timedRaster(const fft::StftBlock& block) {
+#ifdef IQSCOPE_PROFILING
         const auto start = Clock::now();
+#endif
         auto image = makeImage(block);
+#ifdef IQSCOPE_PROFILING
         rasterBuildNs_ += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+#endif
         return image;
     }
 
@@ -2094,7 +2108,9 @@ class SpectrogramCanvas final : public QWidget {
     std::vector<PreparedRaster> preparedRasters_;
     std::uint64_t rasterPrefetchHits_{};
     std::uint64_t visibleRasterBuilds_{};
+#ifdef IQSCOPE_PROFILING
     qint64 rasterBuildNs_{};
+#endif
     ViewportPresentation<RasterView> presentation_;
     std::optional<RasterView> overview_;
     QTimer timer_;
