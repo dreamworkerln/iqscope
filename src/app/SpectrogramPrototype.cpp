@@ -37,15 +37,17 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 constexpr fft::StftDimensions defaultStft{256, 64};
-// Initial and Fit time span on the current grid. Grid changes can retain a wider physical interval.
-constexpr std::uint64_t maxVisibleFrames = demoSpectrogramFrames;
-constexpr auto maxVisibleRasterBins = maxVisibleFrames * 1024;
+// Initial file view only. Fit and manual zoom use the available STFT interval.
+constexpr std::uint64_t initialVisibleFrames = demoSpectrogramFrames;
+// Limit the rendered time/frequency cells, not the number of input frames.
+constexpr std::uint64_t maxVisibleRasterBins = 8 * 1024 * 1024;
 constexpr std::uint64_t maxLiveFrames = 1024;
 // Avoid flooding the visible queue with exact tiles for a very dense grid.
 constexpr auto maxExactVisibleFrames = 64 * fft::maxExactStftFramesPerTile;
-constexpr auto firstSparseOnlyLod = static_cast<std::uint8_t>(fft::maxExactStftLod + 1);
+// A Sparse overview can have many narrow tiles on grids shared with Exact.
+constexpr int overviewBatchSize = 32;
 constexpr int defaultLiveFrames = 256;
-constexpr int minimumVisibleFrames = 16;
+constexpr std::int64_t minimumVisibleFrames = 16;
 constexpr int rowsPerTile = 64;
 constexpr int imageFloorDb = -150;
 constexpr int minimumContrastDb = 15;
@@ -256,7 +258,7 @@ class SpectrogramCanvas final : public QWidget {
             (void)changed;
         }
         start_ = 0;
-        count_ = maxWindow();
+        count_ = std::min<std::int64_t>(initialVisibleFrames, maxWindow());
         visibleSamples_ = frameSamples(visibleFrames(), grid_);
         syncTimeScroll();
         unsetCursor();
@@ -539,10 +541,11 @@ class SpectrogramCanvas final : public QWidget {
         }
         const auto maxCount = maxWindow();
         const auto lower = std::min(minimumVisibleFrames, maxCount);
-        const auto newCount = static_cast<int>(std::lround(
-            std::clamp(count_ * factor, static_cast<double>(lower), static_cast<double>(maxCount))));
+        const auto scaled = static_cast<long double>(count_) * factor;
+        const auto newCount = std::llround(
+            std::clamp(scaled, static_cast<long double>(lower), static_cast<long double>(maxCount)));
         if (live_) liveFrames_ = newCount;
-        const auto newStart = start_ + std::llround((count_ - newCount) * anchor);
+        const auto newStart = start_ + std::llround(static_cast<long double>(count_ - newCount) * anchor);
         setRange(newStart, newCount);
     }
 
@@ -644,7 +647,7 @@ class SpectrogramCanvas final : public QWidget {
             zoom(time);
             break;
         case Qt::ShiftModifier:
-            setRange(start_ - std::llround(steps * wheelPanFraction * count_), count_);
+            setRange(start_ - std::llround(steps * wheelPanFraction * static_cast<double>(count_)), count_);
             break;
         case Qt::AltModifier:
             zoomFrequency(frequency);
@@ -693,7 +696,7 @@ class SpectrogramCanvas final : public QWidget {
         if (const auto drag = panDrag_) {
             const auto area = plot();
             const auto delta = drag->origin - event->position();
-            setRange(drag->startFrame + std::llround(delta.x() * count_ / area.width()), count_);
+            setRange(drag->startFrame + std::llround(delta.x() * static_cast<double>(count_) / area.width()), count_);
             setFrequencyView(drag->frequencyTop + delta.y() * frequencySpan_ / area.height(),
                              frequencySpan_, FrequencyLimit::Margin);
             event->accept();
@@ -842,8 +845,12 @@ class SpectrogramCanvas final : public QWidget {
             status = QStringLiteral("Sparse Preview · refining");
         } else if (!previous && (waitingForLiveFrame || awaitingPlan || missing > 0 || tiles_.empty())) {
             status = QStringLiteral("Calculating…");
-        } else if ((previous ? previous->level : level_.value_or(0)) >= firstSparseOnlyLod) {
-            status = QStringLiteral("Sparse · zoom in for exact detail");
+        } else if (previous ? previous->tiles.front().key.lod.mode == fft::StftLodMode::Sparse
+                            : displayingSparseOverview()) {
+            status = !live_ && !previous && count_ == maxWindow() &&
+                             static_cast<std::uint64_t>(count_) < viewFrameBounds().count()
+                         ? QStringLiteral("Sparse overview · increase Hop to fit the full interval")
+                         : QStringLiteral("Sparse overview · zoom in for exact detail");
         }
         if (!status.isEmpty()) {
             const auto tag = painter.fontMetrics().boundingRect(status).adjusted(-8, -4, 8, 4);
@@ -943,11 +950,11 @@ class SpectrogramCanvas final : public QWidget {
         frameCount_ = coverage.end;
     }
 
-    int resizedFrameCount(long double samples, int limit) const {
+    std::int64_t resizedFrameCount(long double samples, std::int64_t limit) const {
         const auto minimum = std::min(minimumVisibleFrames, limit);
-        return static_cast<int>(std::llround(std::clamp(samples / grid_.hopSize,
-                                                        static_cast<long double>(minimum),
-                                                        static_cast<long double>(limit))));
+        const auto frames = std::clamp(samples / grid_.hopSize, static_cast<long double>(minimum),
+                                       static_cast<long double>(limit));
+        return std::llround(frames);
     }
 
     fft::StftFrameRange viewFrameBounds() const {
@@ -1014,9 +1021,15 @@ class SpectrogramCanvas final : public QWidget {
                          usingMargin ? FrequencyLimit::Margin : FrequencyLimit::Band);
     }
 
-    [[nodiscard]] int maxWindow() const {
-        const auto nominal = live_ ? maxLiveFrames : maxVisibleFrames;
-        return static_cast<int>(std::min(viewFrameBounds().count(), std::max(nominal, extendedWindow_)));
+    [[nodiscard]] std::int64_t maxWindow() const {
+        const auto frames = viewFrameBounds().count();
+        if (live_) {
+            return static_cast<std::int64_t>(std::min(frames, std::max(maxLiveFrames, extendedWindow_)));
+        }
+        // The maximum sparse level still has to fit the existing raster budget.
+        const auto columns = maxVisibleRasterBins / grid_.windowSize;
+        const auto capacity = columns * fft::stftFramesPerAggregate(fft::maxSparseStftLod);
+        return static_cast<std::int64_t>(std::min(frames, capacity));
     }
 
     QString frequencyLabel(double baseband) const {
@@ -1062,9 +1075,16 @@ class SpectrogramCanvas final : public QWidget {
         const auto offset = first + width - halfWindow;
         const auto end = offset / grid_.hopSize + (offset % grid_.hopSize != 0);
         start_ = static_cast<std::int64_t>(begin);
-        // A grid switch can at most convert the old viewport to one frame per sample.
-        count_ = static_cast<int>(end - begin);
-        extendedWindow_ = static_cast<std::uint64_t>(count_);
+        count_ = static_cast<std::int64_t>(end - begin);
+        if (live_) {
+            extendedWindow_ = end - begin;
+        } else if (count_ > maxWindow()) {
+            // Even the coarsest Sparse LOD cannot cover this span within the raster budget.
+            const auto limit = maxWindow();
+            start_ += (count_ - limit) / 2;
+            count_ = limit;
+            visibleSamples_ = frameSamples(visibleFrames(), grid_);
+        }
     }
 
     static long double sampleOffset(io::SampleIndex sample, io::SampleRange viewport) {
@@ -1136,17 +1156,20 @@ class SpectrogramCanvas final : public QWidget {
         const auto pixels =
             static_cast<std::size_t>(std::clamp(plot().width(), 1, std::clamp(maxPixels, 1, 1024)));
         const auto frames = static_cast<std::uint64_t>(count_);
-        const auto previous = level_ && *level_ >= firstSparseOnlyLod && frames <= maxExactVisibleFrames
-                                  ? std::nullopt : level_;
-        const auto level = chooseStftLod(frames, pixels, previous);
-        if (level && frames > maxExactVisibleFrames) {
-            return std::max(*level, firstSparseOnlyLod);
-        }
-        return level;
+        return chooseStftLod(frames, pixels, level_);
+    }
+
+    [[nodiscard]] bool needsSparseOverview() const {
+        return static_cast<std::uint64_t>(count_) > maxExactVisibleFrames ||
+               level_.value_or(0) > fft::maxExactStftLod;
+    }
+
+    [[nodiscard]] bool displayingSparseOverview() const {
+        return !tiles_.empty() && tiles_.front().exact.key().lod.mode == fft::StftLodMode::Sparse;
     }
 
     [[nodiscard]] bool presentsTargetViewport() const {
-        if (!level_ || (dirty_ && viewportLod() != level_)) {
+        if (!level_ || (dirty_ && (viewportLod() != level_ || needsSparseOverview() != displayingSparseOverview()))) {
             return false;
         }
         const auto visible = visibleFrames();
@@ -1255,7 +1278,7 @@ class SpectrogramCanvas final : public QWidget {
         dirty_ = true;
     }
 
-    void setRange(std::int64_t start, int count) {
+    void setRange(std::int64_t start, std::int64_t count) {
         count = std::min(count, maxWindow());
         if (!runtime_ || count == 0) {
             return;
@@ -1458,9 +1481,13 @@ class SpectrogramCanvas final : public QWidget {
         auto sparse = settings;
         sparse.lod.mode = fft::StftLodMode::Sparse;
         sparse.lod.previewSamples = 2;
-        const bool sparseOnly = settings.lod.level >= firstSparseOnlyLod;
+        const bool sparseOnly = needsSparseOverview();
         if (sparseOnly) {
             settings = sparse;
+            // Sample at roughly one FFT window per time step, within the Sparse budget.
+            const auto samples = fft::stftFramesPerAggregate(settings.lod.level) * grid_.hopSize;
+            settings.lod.previewSamples = static_cast<std::uint16_t>(std::clamp<std::uint64_t>(
+                1 + (samples - 1) / grid_.windowSize, fft::defaultSparseStftSamples, fft::maxSparseStftSamples));
         }
         auto geometry = source;
         geometry.available.first = source.segments.front().range.first;
@@ -1522,15 +1549,27 @@ class SpectrogramCanvas final : public QWidget {
                 tile.previewHandle = submit(*tile.preview);
             }
         }
-        for (auto& tile : tiles_) {
-            if ((tile.image.isNull() || tile.approximate) && !tile.exactHandle) {
-                tile.exactHandle = submit(tile.exact);
-                tile.failed = !tile.exactHandle;
-            }
-        }
+        submitVisibleTiles();
         updatePrefetch(view);
         planned_ = view;
         plannedFrameEnd_ = frameCount_;
+    }
+
+    void submitVisibleTiles() {
+        const bool overview = displayingSparseOverview();
+        int outstanding = 0;
+        for (auto& tile : tiles_) {
+            if (tile.failed || (!tile.image.isNull() && !tile.approximate)) {
+                continue;
+            }
+            if (!tile.exactHandle) {
+                tile.exactHandle = submit(tile.exact);
+                tile.failed = !tile.exactHandle;
+            }
+            if (overview && ++outstanding >= overviewBatchSize) {
+                break;
+            }
+        }
     }
 
     StftRequestHandle submit(const fft::StftTilePlan& plan) {
@@ -1710,17 +1749,22 @@ class SpectrogramCanvas final : public QWidget {
         }
         const bool holdSparse = atomicUpdates_ && previousView() == nullptr &&
                                 std::ranges::none_of(tiles_, &Tile::failed);
-        bool redraw = false;
+        const auto overview = displayingSparseOverview();
+        const auto tickStart = Clock::now();
         int ready = 0;
         for (auto& tile : tiles_) {
-            if (!tile.failed && acceptImage(tile, holdSparse)) {
-                redraw = true;
-                if (++ready == 4) {
+            if (!tile.failed && tile.exactHandle && acceptImage(tile, holdSparse)) {
+                ++ready;
+                if ((!overview && ready == 4) || Clock::now() - tickStart >= std::chrono::milliseconds(5)) {
                     break;
                 }
             }
         }
+        const bool redraw = ready != 0;
         const bool complete = completeTarget();
+        if (overview && redraw && !complete) {
+            submitVisibleTiles();
+        }
         const bool failed = std::ranges::any_of(tiles_, &Tile::failed);
         if (complete || failed) {
             releaseDisplayedPreviews();
@@ -1816,14 +1860,14 @@ class SpectrogramCanvas final : public QWidget {
     SpectrogramPrototype::Snapshot stats_;
     Clock::time_point since_{};
     std::int64_t start_{};
-    int count_{};
+    std::int64_t count_{};
     std::uint64_t extendedWindow_{};
     io::SampleRange visibleSamples_;
     std::uint64_t frameCount_{};
     std::uint64_t frameFloor_{};
     std::uint64_t plannedFrameEnd_{};
     io::SourceSnapshot liveSnapshot_;
-    int liveFrames_ = defaultLiveFrames;
+    std::int64_t liveFrames_ = defaultLiveFrames;
     bool live_{};
     bool followLive_{};
     bool historyExpired_{};
@@ -1919,7 +1963,8 @@ SpectrogramPrototype::SpectrogramPrototype(QWidget* parent, std::shared_ptr<View
     zoomOut->setToolTip(QStringLiteral("Show a longer time interval."));
     auto* reset = new QPushButton(QStringLiteral("Fit time window"), this);
     reset->setObjectName(QStringLiteral("spectrogramFitTime"));
-    reset->setToolTip(QStringLiteral("Restore the widest time view."));
+    reset->setToolTip(QStringLiteral("Fit the recording or the selected time interval. "
+                                     "Sparse overviews can miss short signals."));
     auto* fitFrequency = new QPushButton(QStringLiteral("Fit frequency"), this);
     fitFrequency->setObjectName(QStringLiteral("spectrogramFitFrequency"));
     fitFrequency->setToolTip(QStringLiteral("Show the entire selected frequency band."));
