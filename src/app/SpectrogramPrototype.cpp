@@ -1013,8 +1013,13 @@ class SpectrogramCanvas final : public QWidget {
         const auto bandWidth = frequencyBand_ ? frequencyBand_->end.hz - frequencyBand_->first.hz : sampleRate_;
         // The narrowest view is one bin of the stored STFT.
         const auto minimum = std::min(1.0, sampleRate_ / (static_cast<double>(grid_.windowSize) * bandWidth));
-        const auto maximum = std::max(1.0, sampleRate_ / bandWidth);
+        // At maximum zoom-out the active band occupies half the plot height.
+        constexpr double maximum = 2.0;
         const auto span = std::clamp(frequencySpan_ * factor, minimum, maximum);
+        if (span > 1.0) {
+            setFrequencyView((1.0 - span) / 2.0, span);
+            return;
+        }
         const bool usingMargin = frequencySpan_ <= 1.0 &&
                                  (frequencyTop_ < 0.0 || frequencyTop_ > 1.0 - frequencySpan_);
         setFrequencyView(frequencyTop_ + (frequencySpan_ - span) * anchor, span,
