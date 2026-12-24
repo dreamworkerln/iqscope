@@ -40,7 +40,7 @@ constexpr fft::StftDimensions defaultStft{256, 64};
 // Initial file view only. Fit and manual zoom use the available STFT interval.
 constexpr std::uint64_t initialVisibleFrames = demoSpectrogramFrames;
 // Limit the rendered time/frequency cells, not the number of input frames.
-constexpr std::uint64_t maxVisibleRasterBins = 8 * 1024 * 1024;
+constexpr std::uint64_t maxVisibleRasterBins = 8ULL * 1024 * 1024;
 constexpr std::uint64_t maxLiveFrames = 1024;
 // Avoid flooding the visible queue with exact tiles for a very dense grid.
 constexpr auto maxExactVisibleFrames = 64 * fft::maxExactStftFramesPerTile;
