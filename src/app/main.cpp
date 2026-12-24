@@ -888,9 +888,16 @@ bool checkSpectrogramHopZoom(iqscope::app::SpectrogramPrototype& spectrogram) {
     fit->click();
     const auto recording = spectrogram.visibleFrames();
     const auto* scroll = spectrogram.findChild<QScrollBar*>(QStringLiteral("spectrogramTimeScroll"));
-    // The demo recording uses more frames on the startup grid than the initial view.
-    return scroll && scroll->maximum() == 0 && recording.first == 0 &&
-           recording.count() > iqscope::app::demoSpectrogramFrames &&
+    if (!scroll || scroll->maximum() != 0 || recording.first != 0 ||
+        recording.count() <= iqscope::app::demoSpectrogramFrames) {
+        qWarning("Fit time window did not cover the demo recording");
+        return false;
+    }
+
+    // Fit changes the viewport synchronously. Return to a detail view before waiting
+    // for exact STFT so the startup check does not benchmark the entire recording.
+    sendPlotWheel(*plot, Qt::ControlModifier, 9 * 120);
+    return spectrogram.visibleFrames().count() < recording.count() &&
            waitForSample([&] { return spectrogram.snapshot().fullViewReady; });
 }
 
