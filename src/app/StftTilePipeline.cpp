@@ -13,7 +13,9 @@
 namespace iqscope::app {
 namespace {
 
+#ifdef IQSCOPE_PROFILING
 using Clock = std::chrono::steady_clock;
+#endif
 using Lease = cache::CacheLease<fft::StftBlock>;
 using Plan = fft::StftTilePlan;
 using Source = std::shared_ptr<const io::IIqDataSource>;
@@ -94,7 +96,10 @@ struct Flight {
     std::uint64_t priorityVersion{1};
     TaskPriority priority{TaskPriority::Background};
     std::uint64_t group{};
-    std::optional<Clock::time_point> stopped;
+    bool stopped{};
+#ifdef IQSCOPE_PROFILING
+    Clock::time_point stoppedAt{};
+#endif
 };
 
 struct Flights {
@@ -299,7 +304,10 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
         if (job.stopped) {
             return false;
         }
-        job.stopped = Clock::now();
+        job.stopped = true;
+#ifdef IQSCOPE_PROFILING
+        job.stoppedAt = Clock::now();
+#endif
         ++stats.jobStopRequests;
         return true;
     }
@@ -376,7 +384,7 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
             {
                 const std::scoped_lock lock(mutex);
                 job->schedulerId = submission.id;
-                stopNow = closed || static_cast<bool>(job->stopped);
+                stopNow = closed || job->stopped;
                 change = {submission.id, job->priority, job->group, job->priorityVersion};
             }
             if (stopNow) {
@@ -451,13 +459,15 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
             if (outcome == TaskOutcome::Cancelled) {
                 ++stats.cancelledJobs;
             }
-            if (const auto stopped = job->stopped) {
+#ifdef IQSCOPE_PROFILING
+            if (job->stopped) {
                 const auto elapsed =
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - *stopped);
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - job->stoppedAt);
                 cancellationTimes[nextCancellation] = elapsed;
                 nextCancellation = (nextCancellation + 1) % cancellationTimes.size();
                 cancellationCount = std::min(cancellationCount + 1, cancellationTimes.size());
             }
+#endif
             next = std::move(found->second.successor);
             if (next && !closed) {
                 found->second.active = next;
@@ -500,19 +510,25 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
 
     StftRequestSnapshot snapshot() {
         StftRequestSnapshot result;
+#ifdef IQSCOPE_PROFILING
         decltype(cancellationTimes) values;
         std::size_t count;
+#endif
         {
             const std::scoped_lock lock(mutex);
             result = stats;
+#ifdef IQSCOPE_PROFILING
             values = cancellationTimes;
             count = cancellationCount;
+#endif
         }
+#ifdef IQSCOPE_PROFILING
         if (count != 0) {
             std::sort(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count));
             result.cancellationLatency = resources::LatencySummary{
                 count, values[(count - 1) / 2], values[(95 * count + 99) / 100 - 1], values[count - 1]};
         }
+#endif
         return result;
     }
 
@@ -522,9 +538,11 @@ struct StftInFlightState : std::enable_shared_from_this<StftInFlightState> {
     const std::size_t jobLimit;
     Index flights;
     StftRequestSnapshot stats;
+#ifdef IQSCOPE_PROFILING
     std::array<std::chrono::nanoseconds, 256> cancellationTimes{};
     std::size_t cancellationCount{};
     std::size_t nextCancellation{};
+#endif
     std::uint64_t lastRequest{};
     bool closed{};
 };

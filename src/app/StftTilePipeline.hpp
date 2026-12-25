@@ -71,7 +71,9 @@ struct StftRequestSnapshot {
     std::uint64_t staleDeliveries{};
     std::uint64_t stalePublications{};
     std::uint64_t priorityUpdates{};
+#ifdef IQSCOPE_PROFILING
     std::optional<resources::LatencySummary> cancellationLatency;
+#endif
 };
 
 class StftTilePipeline {

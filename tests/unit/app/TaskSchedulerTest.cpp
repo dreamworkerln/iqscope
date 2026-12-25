@@ -35,6 +35,16 @@ TEST(TaskScheduler, SkipsWaitingJobAndRetriesAfterExternalRelease) {
     ASSERT_EQ(first.completion.wait_for(3s), std::future_status::ready);
     EXPECT_EQ(first.completion.get(), TaskOutcome::Completed);
     EXPECT_EQ(budget.snapshot().usedBytes, 0U);
+    const auto stats = scheduler.snapshot();
+    EXPECT_EQ(stats.completed, 2U);
+#ifdef IQSCOPE_PROFILING
+    const auto& wait = stats.queueWait[static_cast<std::size_t>(TaskPriority::Visible)];
+    const auto& execution = stats.execution[static_cast<std::size_t>(TaskKind::Generic)];
+    ASSERT_TRUE(wait.has_value());
+    ASSERT_TRUE(execution.has_value());
+    EXPECT_EQ(wait->sampleCount, 2U);
+    EXPECT_EQ(execution->sampleCount, 2U);
+#endif
 }
 
 } // namespace

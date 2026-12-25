@@ -49,9 +49,11 @@ struct TaskSubmission {
 
 struct SchedulerSnapshot {
     std::array<std::size_t, 4> queued{};
+#ifdef IQSCOPE_PROFILING
     std::array<std::optional<resources::LatencySummary>, 4> queueWait;
     std::array<std::optional<resources::LatencySummary>, 2> execution;
     std::chrono::nanoseconds maxCurrentWait{};
+#endif
     std::size_t ready{};
     std::size_t waitingForMemory{};
     std::size_t waitingForContext{};

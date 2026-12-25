@@ -261,9 +261,14 @@ void PerformanceMonitorDock::refreshDiagnostics() {
         const auto live = viewer_.snapshot();
         scheduler = live.scheduler;
         prefetch = live.prefetch;
+#ifdef IQSCOPE_PROFILING
         exact = live.firstExactNs ? std::optional<BenchmarkBatch>{{1, *live.firstExactNs}} : std::nullopt;
         preview =
             live.firstPreviewNs ? std::optional<BenchmarkBatch>{{1, *live.firstPreviewNs}} : std::nullopt;
+#else
+        exact.reset();
+        preview.reset();
+#endif
         observed = live.observedFrames;
         available = live.availableFrames;
     }
@@ -316,6 +321,11 @@ void PerformanceMonitorDock::refreshDiagnostics() {
     if (available > 0) {
         lodText[4] = QStringLiteral("%1 / %2 frames").arg(format(observed), format(available));
     }
+#ifndef IQSCOPE_PROFILING
+    if (viewerSource) {
+        lodText[5] = lodText[6] = QStringLiteral("Requires profile build");
+    }
+#endif
     if (preview) {
         lodText[5] = formatMs(preview->elapsedNs);
     }

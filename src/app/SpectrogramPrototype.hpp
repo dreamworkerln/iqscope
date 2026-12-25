@@ -31,16 +31,21 @@ class SpectrogramPrototype final : public QWidget {
     struct Snapshot {
         std::optional<SchedulerSnapshot> scheduler;
         std::optional<StftPrefetchSnapshot> prefetch;
+#ifdef IQSCOPE_PROFILING
         std::optional<qint64> firstPreviewNs;
         std::optional<qint64> firstExactNs;
+#endif
         qint64 observedFrames{};
         qint64 availableFrames{};
+        bool exactTilePresented{};
         bool fullViewReady{};
         bool showingPreviousView{};
         std::size_t prefetchedRasters{};
         std::uint64_t rasterPrefetchHits{};
         std::uint64_t visibleRasterBuilds{};
+#ifdef IQSCOPE_PROFILING
         qint64 rasterBuildNs{};
+#endif
     };
     [[nodiscard]] Snapshot snapshot();
     [[nodiscard]] fft::StftFrameRange visibleFrames() const;

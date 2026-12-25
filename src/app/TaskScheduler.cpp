@@ -27,8 +27,10 @@ using resources::ReservationStatus;
 constexpr std::array<std::size_t, 15> weights{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3};
 constexpr auto agingInterval = std::chrono::seconds(2);
 enum class WaitReason : std::uint8_t { Ready, Memory, Context };
-using Duration = std::chrono::nanoseconds;
 constexpr auto idleLifetime = std::chrono::seconds(30);
+
+#ifdef IQSCOPE_PROFILING
+using Duration = std::chrono::nanoseconds;
 
 struct Durations {
     std::array<Duration, 256> values{};
@@ -50,6 +52,7 @@ struct Durations {
                                          values[count - 1]};
     }
 };
+#endif
 
 std::size_t index(TaskPriority priority) { return static_cast<std::size_t>(priority); }
 
@@ -63,6 +66,9 @@ struct Job {
     std::uint64_t id{};
     TaskRequest request;
     Clock::time_point submitted;
+#ifdef IQSCOPE_PROFILING
+    std::optional<Duration> elapsed{};
+#endif
     std::promise<TaskOutcome> completion;
     std::stop_source stop;
     WaitReason wait{WaitReason::Ready};
@@ -384,13 +390,15 @@ struct TaskScheduler::Impl {
         return chosen;
     }
 
-    void finish(const JobPtr& job, TaskOutcome outcome, std::optional<Duration> elapsed = {}) {
+    void finish(const JobPtr& job, TaskOutcome outcome) {
         {
             const std::scoped_lock lock(mutex);
             running.remove(job);
-            if (elapsed) {
-                execution[static_cast<std::size_t>(job->request.kind)].add(*elapsed);
+#ifdef IQSCOPE_PROFILING
+            if (job->elapsed) {
+                execution[static_cast<std::size_t>(job->request.kind)].add(*job->elapsed);
             }
+#endif
             record(outcome);
             signal();
         }
@@ -401,13 +409,17 @@ struct TaskScheduler::Impl {
         // running accounts for every dispatched job until resource release.
         try {
             threads.start([this, job, resources] {
+#ifdef IQSCOPE_PROFILING
                 const auto started = Clock::now();
+#endif
                 const auto outcome = perform(*job, *resources);
-                const auto elapsed = std::chrono::duration_cast<Duration>(Clock::now() - started);
+#ifdef IQSCOPE_PROFILING
+                job->elapsed = std::chrono::duration_cast<Duration>(Clock::now() - started);
+#endif
                 resources->fft.reset();
                 resources->workspace.reset();
                 resources->result.reset();
-                finish(job, outcome, elapsed);
+                finish(job, outcome);
             });
         } catch (...) {
             resources.reset();
@@ -429,8 +441,10 @@ struct TaskScheduler::Impl {
                 record(outcome);
             } else if (admission.resources && running.size() < static_cast<std::size_t>(limits.workers)) {
                 running.splice(running.end(), queue, position);
+#ifdef IQSCOPE_PROFILING
                 queueWait[index(job->admissionClass)].add(
                     std::chrono::duration_cast<Duration>(Clock::now() - job->submitted));
+#endif
                 lastGroup[job->effective] = job->request.group;
                 dispatch = true;
             } else {
@@ -529,8 +543,10 @@ struct TaskScheduler::Impl {
     Queue running;
     std::array<std::uint64_t, 4> lastGroup{};
     SchedulerSnapshot stats;
+#ifdef IQSCOPE_PROFILING
     std::array<Durations, 4> queueWait;
     std::array<Durations, 2> execution;
+#endif
     std::size_t cursor{};
     std::uint64_t lastId{};
     std::uint64_t generation{};
@@ -614,31 +630,39 @@ void TaskScheduler::notifyResourcesChanged() {
 
 SchedulerSnapshot TaskScheduler::snapshot() const {
     SchedulerSnapshot result;
+#ifdef IQSCOPE_PROFILING
     std::array<Durations, 4> queueWait;
     std::array<Durations, 2> execution;
+#endif
     {
         const std::scoped_lock lock(impl_->mutex);
         result = impl_->stats;
         result.running = impl_->running.size();
         result.capacity = impl_->limits.workers;
         result.queued = impl_->counts();
+#ifdef IQSCOPE_PROFILING
         queueWait = impl_->queueWait;
         execution = impl_->execution;
         const auto now = Clock::now();
+#endif
         for (const auto& job : impl_->queue) {
             result.ready += job->wait == WaitReason::Ready ? 1U : 0U;
             result.waitingForMemory += job->wait == WaitReason::Memory ? 1U : 0U;
             result.waitingForContext += job->wait == WaitReason::Context ? 1U : 0U;
+#ifdef IQSCOPE_PROFILING
             result.maxCurrentWait =
                 std::max(result.maxCurrentWait, std::chrono::duration_cast<Duration>(now - job->submitted));
+#endif
         }
     }
+#ifdef IQSCOPE_PROFILING
     for (std::size_t i = 0; i < queueWait.size(); ++i) {
         result.queueWait[i] = queueWait[i].summarize();
     }
     for (std::size_t i = 0; i < execution.size(); ++i) {
         result.execution[i] = execution[i].summarize();
     }
+#endif
     return result;
 }
 

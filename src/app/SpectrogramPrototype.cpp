@@ -1391,10 +1391,12 @@ class SpectrogramCanvas final : public QWidget {
     }
 
     void invalidateView() {
-        since_ = Clock::now();
+        contrastViewChanged_ = Clock::now();
+#ifdef IQSCOPE_PROFILING
+        since_ = contrastViewChanged_;
+#endif
         stats_ = {};
         contrastDirty_ = true;
-        contrastViewChanged_ = since_;
         dirty_ = true;
     }
 
@@ -1592,7 +1594,9 @@ class SpectrogramCanvas final : public QWidget {
             clearRasterPrefetch();
             changingDetail_ = changingDetail_ || level_.has_value();
             presentation_.requestAtomic(atomicUpdates_ && level_.has_value());
+#ifdef IQSCOPE_PROFILING
             since_ = Clock::now();
+#endif
             stats_ = {};
             level_ = level;
         }
@@ -1924,20 +1928,27 @@ class SpectrogramCanvas final : public QWidget {
         // Report the quality currently being presented, including a brief Sparse Preview.
         qint64 observed = 0;
         qint64 available = 0;
+#ifdef IQSCOPE_PROFILING
         const auto elapsed =
             std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since_).count();
+#endif
         for (const auto& tile : tiles_) {
             if (keepsPrevious || tile.image.isNull()) {
                 continue;
             }
             if (tile.showsSparse() || tile.exact.key().lod.mode == fft::StftLodMode::Sparse) {
+#ifdef IQSCOPE_PROFILING
                 if (!stats_.firstPreviewNs) {
                     stats_.firstPreviewNs = elapsed;
                 }
+#endif
                 observed += tile.observed;
                 available += tile.available;
-            } else if (!stats_.firstExactNs) {
+            } else if (!stats_.exactTilePresented) {
+                stats_.exactTilePresented = true;
+#ifdef IQSCOPE_PROFILING
                 stats_.firstExactNs = elapsed;
+#endif
             }
         }
         if (available > 0) {
@@ -2127,7 +2138,9 @@ class SpectrogramCanvas final : public QWidget {
     std::optional<std::uint8_t> level_;
     std::optional<StftPrefetchViewport> planned_;
     SpectrogramPrototype::Snapshot stats_;
+#ifdef IQSCOPE_PROFILING
     Clock::time_point since_{};
+#endif
     std::int64_t start_{};
     std::int64_t count_{};
     std::uint64_t extendedWindow_{};

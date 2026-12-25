@@ -317,6 +317,10 @@ FFT workspace memory total с разделением Active/Idle. При hot shr
 
 #### Scheduler Statistics (утверждён пункт 7.9)
 
+В Viewer замеры времени очереди и выполнения, включая максимальное текущее
+ожидание, доступны в [сборке profile](../../BUILD.md#режимы-сборки-viewer).
+Возраст задания используется для повышения приоритета во всех режимах.
+
 Queued, Running, Capacity, глубина/лимит P0–P3 и peak queue occupancy;
 Ready / Waiting for memory / Waiting for context (причины ожидания с
 неперекрывающимся учётом), queue wait по приоритетам Median/P95/Max,
@@ -395,7 +399,7 @@ joined/(joined + new jobs) для принятых miss. Active subscriptions/li
 In-flight jobs, Peak subscriptions per job, Subscription cancellations,
 Job cancellation requests, Cancelled jobs, Stale deliveries discarded,
 Stale publications rejected, Priority updates, Pending deliveries,
-Coalesced notifications; задержка отмены от request_stop до фактического
+Coalesced notifications; в `profile` — задержка отмены от request_stop до фактического
 завершения Median/P95/Max. Отдельно учитывать отказы и отмены, определять
 знаменатели однозначно и N/A при отсутствии наблюдений; не смешивать
 логические запросы и физические jobs. Статистика ограничена по памяти.
@@ -477,8 +481,11 @@ waste=evicted unused/(used+evicted unused); пока результат жив �
 востребован, он pending evaluation, а не waste. Отдельно время вычислений
 Prefetch, включая отменённую работу. LOD: число тайлов и charge RAM по
 уровню/режиму (Exact и Sparse отдельно без перекрытия), coverage preview
-по исходным кадрам, число exact/preview агрегатов, reuse агрегатов;
-latency First preview, First exact tile, Visible exact completion
+по исходным кадрам, число exact/preview агрегатов, reuse агрегатов.
+
+В Viewer время до первого preview и первого exact измеряется в `profile`.
+Quick Benchmark измеряет собственные сценарии LOD во всех сборках.
+Целевые метрики включают latency First preview, First exact tile, Visible exact completion
 (Median/P95), задержка перехода preview -> exact, Max задержки отображения.
 Единицы наблюдения и точки начала/окончания определить при реализации;
 ограниченная статистика, демонстрационные значения не измерения.

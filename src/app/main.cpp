@@ -606,7 +606,7 @@ void showAbout(QMainWindow& window) {
     animation->setMovie(movie);
     layout->addWidget(animation, 0, Qt::AlignHCenter);
 
-    auto* caption = new QLabel(QStringLiteral("Slopware Division 2007"), dialog);
+    auto* caption = new QLabel(QStringLiteral("Slopware Division 2027"), dialog);
     caption->setObjectName(QStringLiteral("aboutCaption"));
     caption->setAlignment(Qt::AlignCenter);
     layout->addWidget(caption);
@@ -987,7 +987,7 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
     // Qt delivers the input or control change before this viewport snapshot.
     // cppcheck-suppress knownConditionTrueFalse
     if (zoomed.count() >= full.count() ||
-        !waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); })) {
+        !waitForSample([&] { return spectrogram.snapshot().exactTilePresented; })) {
         return false;
     }
 
@@ -1014,7 +1014,7 @@ bool checkSpectrogramNavigation(iqscope::app::SpectrogramPrototype& spectrogram)
     // cppcheck-suppress knownConditionTrueFalse
     return panned.first > beforePan.first && panned.count() == beforePan.count() &&
            frequency->value() > frequencyStart && frequency->pageStep() == frequencySpan &&
-           waitForSample([&] { return spectrogram.snapshot().firstExactNs.has_value(); });
+           waitForSample([&] { return spectrogram.snapshot().exactTilePresented; });
 }
 
 bool checkAlignedPlots(MainWindow& window, QTabWidget& tabs) {
@@ -1188,7 +1188,7 @@ int main(int argc, char* argv[]) {
             return EXIT_FAILURE;
         }
         prototypes->setCurrentWidget(window.spectrogram);
-        if (!waitForSample([&window] { return window.spectrogram->snapshot().firstExactNs.has_value(); })) {
+        if (!waitForSample([&window] { return window.spectrogram->snapshot().exactTilePresented; })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Spectrogram did not present an exact STFT tile");
             return EXIT_FAILURE;
@@ -1310,7 +1310,7 @@ int main(int argc, char* argv[]) {
         }
         const auto* animation = dialog->findChild<QLabel*>(QStringLiteral("aboutAnimation"));
         const auto* caption = dialog->findChild<QLabel*>(QStringLiteral("aboutCaption"));
-        if (!caption || caption->text() != QStringLiteral("Slopware Division 2007") ||
+        if (!caption || caption->text() != QStringLiteral("Slopware Division 2027") ||
             !(caption->alignment() & Qt::AlignHCenter) || !animation ||
             caption->geometry().top() <= animation->geometry().bottom()) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
