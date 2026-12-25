@@ -11,7 +11,7 @@
 | Разработка и проверка | [development](development/README.md) |
 | Рабочие сценарии и инструменты | [PLAYBOOK](development/PLAYBOOK.md), [TOOLING](development/TOOLING.md) |
 | Инженерные задачи и планы | [TODO inventory](../TODO_INVENTORY.md) |
-| Ревью и ИАР | [review policy](development/REVIEW_MANAGEMENT_POLICY.md); REVIEW_INVENTORY при активации |
+| Ревью и ИАР | [review policy](development/REVIEW_MANAGEMENT_POLICY.md); [REVIEW_INVENTORY](../REVIEW_INVENTORY.md) |
 | Evidence и журналы | [EVIDENCE_POLICY](development/EVIDENCE_POLICY.md) |
 | Внешние источники | [references](references/README.md) |
 | Термины | [GLOSSARY](GLOSSARY.md) |
