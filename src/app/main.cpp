@@ -606,6 +606,11 @@ void showAbout(QMainWindow& window) {
     animation->setMovie(movie);
     layout->addWidget(animation, 0, Qt::AlignHCenter);
 
+    auto* caption = new QLabel(QStringLiteral("Slopware Division 2007"), dialog);
+    caption->setObjectName(QStringLiteral("aboutCaption"));
+    caption->setAlignment(Qt::AlignCenter);
+    layout->addWidget(caption);
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, dialog);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
     layout->addWidget(buttons);
@@ -1304,7 +1309,15 @@ int main(int argc, char* argv[]) {
             return EXIT_FAILURE;
         }
         const auto* animation = dialog->findChild<QLabel*>(QStringLiteral("aboutAnimation"));
-        const auto* movie = animation ? animation->movie() : nullptr;
+        const auto* caption = dialog->findChild<QLabel*>(QStringLiteral("aboutCaption"));
+        if (!caption || caption->text() != QStringLiteral("Slopware Division 2007") ||
+            !(caption->alignment() & Qt::AlignHCenter) || !animation ||
+            caption->geometry().top() <= animation->geometry().bottom()) {
+            logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
+                       "Missing or misplaced About caption");
+            return EXIT_FAILURE;
+        }
+        const auto* movie = animation->movie();
         if (!movie || !waitForSample([movie] { return movie->currentFrameNumber() > 0; })) {
             logger.log(iqscope::logging::Category::App, iqscope::logging::Level::Error,
                        "Failed to play the animation in Help > About");
