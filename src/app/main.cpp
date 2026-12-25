@@ -1,4 +1,5 @@
 #include "ViewerHotkeys.hpp"
+#include "ViewerX11Wheel.hpp"
 #ifdef IQSCOPE_PROFILING
 #include "ViewerWheelRecorder.hpp"
 #endif
@@ -1111,7 +1112,18 @@ int main(int argc, char* argv[]) {
     iqscope::logging::Logger logger(iqscope::app::readLogConfig(settings));
     iqscope::app::applyLogLevels(settings, logger);
     const iqscope::app::QtLogBridge bridge(logger);
+#ifdef IQSCOPE_PROFILING
+    const auto& wheelMode = iqscope::app::x11wheel::mode;
+    if (wheelMode != "A" && wheelMode != "B" && wheelMode != "C") {
+        qCritical("IQSCOPE_WHEEL_MODE must be A, B or C");
+        return EXIT_FAILURE;
+    }
+#endif
     QApplication app(argc, argv);
+    // Qt 6.4.2 initializes compression during QApplication construction. Set
+    // the X11 policy after that, before any viewer window receives input.
+    if (app.platformName() == QStringLiteral("xcb") && iqscope::app::x11wheel::mode == "B")
+        QCoreApplication::setAttribute(Qt::AA_CompressHighFrequencyEvents, false);
 #ifdef IQSCOPE_PROFILING
     std::optional<iqscope::app::wheeltrace::Recorder> wheelRecorder;
     if (iqscope::app::wheeltrace::enabled)

@@ -108,14 +108,16 @@ class SpectrogramSurface::WheelFilter final : public QAbstractNativeEventFilter 
 SpectrogramSurface::SpectrogramSurface(QWidget* canvas) : QOpenGLWidget(canvas) {
     setObjectName(QStringLiteral("spectrogramSurface"));
 #if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
-    if (qEnvironmentVariableIntValue("IQSCOPE_X11_WHEEL") == 1) {
+    if (x11wheel::mode == "C") {
         const int opcode = x11wheel::opcode(*qApp);
         if (opcode)
             wheelFilter_ = std::make_unique<WheelFilter>(*this, opcode);
-#ifdef IQSCOPE_PROFILING
-        wheeltrace::log("WTRACE x11_mode t_us=%lld active=%d", wheeltrace::nowUs(), bool(wheelFilter_));
-#endif
     }
+#endif
+#ifdef IQSCOPE_PROFILING
+    wheeltrace::log("WTRACE x11_mode t_us=%lld active=%d", wheeltrace::nowUs(), bool(wheelFilter_));
+    if (x11wheel::mode == "C" && !wheelFilter_)
+        qWarning("Wheel mode C unavailable: using Qt instead of XInput2");
 #endif
     QSurfaceFormat fmt;
     fmt.setVersion(3, 3);

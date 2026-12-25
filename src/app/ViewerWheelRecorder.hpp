@@ -35,6 +35,8 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
 #endif
         log("WTRACE start t_us=%lld unix_ms=%lld platform=%s xi_opcode=%d", nowUs(),
             QDateTime::currentMSecsSinceEpoch(), qPrintable(app.platformName()), opcode_);
+        log("WTRACE mode t_us=%lld requested=%s compress=%d", nowUs(), x11wheel::mode.constData(),
+            QCoreApplication::testAttribute(Qt::AA_CompressHighFrequencyEvents));
         file_.flush();
         qInfo() << "Wheel trace:" << file_.fileName();
         connect(&flush_, &QTimer::timeout, this, [this] { file_.flush(); });
@@ -48,12 +50,17 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
             return;
         qApp->removeNativeEventFilter(this);
         qApp->removeEventFilter(this);
-        log("WTRACE stop t_us=%lld native=%llu qt=%llu handled=%llu", nowUs(), native_, qt_,
-            static_cast<qulonglong>(inputId));
+        log("WTRACE stop t_us=%lld native=%llu qt=%llu handled=%llu moves=%llu",
+            nowUs(), native_, qt_,
+            static_cast<qulonglong>(inputId), moves_);
         output = nullptr;
     }
 
     bool eventFilter(QObject* receiver, QEvent* event) override {
+        // Count window motion without per-move I/O: the compression toggle
+        // changes GUI traffic even on mice with discrete wheel buttons.
+        if (event->type() == QEvent::MouseMove && receiver->isWindowType())
+            ++moves_;
         // One window delivery precedes widget dispatch and parent propagation.
         if (event->type() == QEvent::Wheel && receiver->isWindowType()) {
             const auto& wheel = *static_cast<QWheelEvent*>(event);
@@ -144,5 +151,6 @@ class Recorder final : public QObject, public QAbstractNativeEventFilter {
     int opcode_{};
     qulonglong native_{};
     qulonglong qt_{};
+    qulonglong moves_{};
 };
 } // namespace iqscope::app::wheeltrace

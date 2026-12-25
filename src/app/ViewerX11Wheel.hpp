@@ -1,8 +1,21 @@
 #pragma once
 
 #include <QApplication>
+#include <QByteArray>
 #include <QPointF>
 #include <optional>
+
+namespace iqscope::app::x11wheel {
+// Choose one input path per process. Compression affects every Qt window.
+inline const QByteArray mode = [] {
+#ifdef IQSCOPE_PROFILING
+    const auto requested = qgetenv("IQSCOPE_WHEEL_MODE");
+    if (!requested.isEmpty())
+        return requested;
+#endif
+    return qEnvironmentVariableIntValue("IQSCOPE_X11_WHEEL") == 1 ? QByteArray("C") : QByteArray("B");
+}();
+} // namespace iqscope::app::x11wheel
 
 #if defined(IQSCOPE_HAVE_XCB) && QT_CONFIG(xcb)
 #include <cstdlib>
